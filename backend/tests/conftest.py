@@ -258,8 +258,12 @@ def eager(monkeypatch):
     """Celery görevleri istek içinde, aynı süreçte ve eşzamanlı çalışır (uçtan uca testler için)."""
     from app.worker.celery_app import celery
 
-    monkeypatch.setattr(celery.conf, "task_always_eager", True)
-    monkeypatch.setattr(celery.conf, "task_eager_propagates", True)
+    # Celery 5.7's Settings refuses delattr, so monkeypatch.setattr cannot undo a key it added: restore by value instead.
+    keys = ("task_always_eager", "task_eager_propagates")
+    before = {k: celery.conf.get(k) for k in keys}
+    celery.conf.update({k: True for k in keys})
+    yield
+    celery.conf.update(before)
 
 
 @pytest.fixture
