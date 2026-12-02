@@ -17,6 +17,7 @@ import { Finishing, PlanFinishing, UpscaleConfirm } from "./Finishing";
 import { NoteBox, Section, StatusDot, UploadForm, useSynced } from "./ui";
 import { toggleCut } from "./ShotMenu";
 import { MoreCandidates } from "./MoreCandidates";
+import { ShotEditPanel } from "./timeline/ShotEditPanel";
 
 export function MissingLinks({ list }: { list: SceneAssetRef[] }) {
   const { gotoAsset } = usePanel();
@@ -1388,8 +1389,8 @@ function ColorLink({ sc }: { sc: Scene }) {
   );
 }
 
-type InspTab = "shot" | "sound" | "gen";
-const TAB_TR: Record<InspTab, string> = { shot: "Çekim", sound: "Ses", gen: "Üretim" };
+type InspTab = "shot" | "edit" | "sound" | "gen";
+const TAB_TR: Record<InspTab, string> = { shot: "Çekim", edit: "Kurgu", sound: "Ses", gen: "Üretim" };
 
 /** Denetçi: seçili çekimin bölümleri üç sekmede. Çekim (durum, varlıklar, adaylar), Ses (replikler, sekans), Üretim
     (motor ve plan, yöntem; yönetici modunda yükseltme ve elle düzeltme de). */
@@ -1411,7 +1412,7 @@ export function ClipSplit({ sc }: { sc: Scene }) {
 
 
 export function Inspector({ className = "", onClose }: { className?: string; onClose?: () => void }) {
-  const { scene: sc, sequence: q, varId, meta, admin } = usePanel();
+  const { ov, scene: sc, sequence: q, varId, meta, admin } = usePanel();
   const [tab, setTab] = useState<InspTab>("shot");
   const closeBtn = onClose && <button type="button" className="btn ghost icon-btn" aria-label="Denetçiyi kapat" title="Denetçiyi kapat" onClick={onClose}><Icon.chevron /></button>;
   if (!sc) return <section className={`pnl ${className}`}><header className="pnl-h"><h2>Denetçi</h2><span className="grow" />{closeBtn}</header><p className="empty">Çekim seçin.</p></section>;
@@ -1433,6 +1434,7 @@ export function Inspector({ className = "", onClose }: { className?: string; onC
         ))}
       </div>
       <div className="pnl-b">
+        {tab === "edit" && <ShotEditPanel key={`e${sc.id}`} sc={sc} first={ov?.scenes[0]?.id === sc.id} />}
         {tab === "shot" && (
           <>
             <Shot sc={sc} />

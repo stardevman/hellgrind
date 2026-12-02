@@ -54,7 +54,7 @@ ACTIONS_TR = {
     "sequence_edit": "Sekans düzenlendi", "track_change": "Film kanalı değişti", "track_remove": "Film kanalı kaldırıldı",
     "storyboard_prepare": "Storyboard kareleri istendi", "draft_pass": "Taslak geçiş", "upgrade_pass": "İyileştirme geçişi",
     "finish_pending": "Bekleyen çekimler klipleri korunarak tamamlandı",
-    "method_change": "Üretim yöntemi", "external_upload": "Dış çekim yüklendi", "shot_insert": "Zaman çizelgesine çekim eklendi", "shot_delete": "Zaman çizelgesinden çekim silindi", "overlay_add": "Üst görüntü izine klip eklendi", "overlay_remove": "Üst görüntü izinden klip kaldırıldı", "guide_upload": "Previs rehberi yüklendi",
+    "method_change": "Üretim yöntemi", "external_upload": "Dış çekim yüklendi", "shot_insert": "Zaman çizelgesine çekim eklendi", "shot_delete": "Zaman çizelgesinden çekim silindi", "overlay_add": "Üst görüntü izine klip eklendi", "overlay_remove": "Üst görüntü izinden klip kaldırıldı", "overlay_edit": "Üst iz klibi düzenlendi", "text_add": "Zaman çizelgesine metin eklendi", "shot_edit": "Çekimin kurgu ayarı (geçiş, kırpma, hız, ses)", "shot_reorder": "Çekimlerin sırası değişti", "guide_upload": "Previs rehberi yüklendi",
     "grade_change": "Renk ayarı", "lut_change": "Film LUT'u", "continuity_check": "Süreklilik denetimi",
     "on_twos_change": "Kare tutma (on twos)",
     "fps_lock_change": "Kare hızı kilidi",

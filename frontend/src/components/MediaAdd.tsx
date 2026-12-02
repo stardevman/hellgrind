@@ -13,10 +13,13 @@ import {
   ACCEPT, TRACK_TR, fileKind, insertAt, isVisual, laneTitle, overlayTarget, trackTarget, type DropTarget, type FileKind,
   type LaneInfo, type TrackKind,
 } from "@/lib/timelineDrop";
+import { compose, type Command } from "@/lib/history";
 import type { Scene, StageResult } from "@/lib/types";
+import { created } from "./timeline/commands";
 import { Icon } from "./icons";
 
-export const TL_NOTE = "timeline";
+export { TL_NOTE } from "./timeline/editing";
+import { TL_NOTE } from "./timeline/editing";
 
 interface ShotResult extends StageResult { scene_id: string; scene_code: string; duration_s: number }
 interface TrackResult { track: { id: string; duration_s?: number | null }; stages: string[] }
@@ -27,7 +30,7 @@ export type Place = (files: File[], targetFor: (kind: FileKind) => DropTarget, p
 
 /** Aynı anda birden çok dosya: V1'de görseller art arda dizilir (ilki çekimin yerine geçtiyse sonrakiler onun arkasına
     yeni çekim olur); üst izde ve ses izlerinde her dosya bir öncekinin bittiği yerden başlar. */
-export function useMediaPlacer(lay: Layout): Place {
+export function useMediaPlacer(lay: Layout, remember?: (cmd: Command) => void): Place {
   const { projectId, act, note, selectScene, frozen } = usePanel();
   return (files, targetFor, prepare) => {
     if (!files.length || !projectId) return;
@@ -38,7 +41,7 @@ export function useMediaPlacer(lay: Layout): Place {
     note(TL_NOTE, `Yükleniyor: ${files.map((f) => f.name).join(", ")}…`);
     void act(async () => {
       if (prepare) await prepare();
-      const done: string[] = [], skipped: string[] = [];
+      const done: string[] = [], skipped: string[] = [], cmds: Command[] = [];
       let shift = 0, offset = 0, visuals = 0;
       let last: string | null = null;
       for (const f of files) {
@@ -59,16 +62,19 @@ export function useMediaPlacer(lay: Layout): Place {
           const start = (t.startS + offset).toFixed(2);
           const r = await api.upload<OverlayResult>(`/sequences/${t.sequenceId}/overlays?filename=${name}&lane=${t.lane}&start_s=${start}`, f);
           offset += Number(r.overlay.duration_s || 0);
+          cmds.push(created(`${f.name} eklendi`, { kind: "overlay", id: r.overlay.id }));
           done.push(`V${t.lane} izine klip (${f.name}, ${Number(r.overlay.duration_s).toFixed(1)} sn)`);
         } else {
           const start = (t.startS + offset).toFixed(2);
           const laneQ = t.lane ? `&lane=${t.lane}` : "";
           const r = await api.upload<TrackResult>(`/sequences/${t.sequenceId}/tracks?kind=${t.track}&filename=${name}&start_s=${start}${laneQ}`, f);
           offset += Number(r.track.duration_s || 0);
+          cmds.push(created(`${f.name} eklendi`, { kind: "track", id: r.track.id }));
           done.push(`${t.lane ? `A${t.lane}` : TRACK_TR[t.track]} izine ses (${f.name})`);
         }
       }
       if (last) selectScene(last);
+      if (remember && cmds.length) remember(cmds.length === 1 ? cmds[0] : compose(`${cmds.length} dosya eklendi`, cmds));
       const parts = [
         done.length ? `${done.join(" · ")}.` : "",
         visuals ? "Görüntü üretilmedi, para harcanmadı; filmde görmek için \"birleştir\"." : "",

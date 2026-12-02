@@ -28,7 +28,7 @@ from app.engine.references import EXTENSIONS, MAX_UPLOAD_BYTES, sha_of, streams
 from app.hermes.ingest import music_hash
 from app.models import Project, Scene, Sequence, TimelineTrack
 from app.quality.anomaly import probe_duration
-from app.schemas import SequencePatch, TrackIn, TrackPatch
+from app.schemas import SequencePatch, TrackCopyIn, TrackIn, TrackPatch
 
 router = APIRouter(tags=["sequences"])
 # dialogue = anlatım (dış seslendirme): yalnızca yüklenen dosya; filmde müziği bastırır, teslimde diyalog stem'idir.
@@ -44,7 +44,8 @@ def track_out(t: TimelineTrack) -> dict:
             "source": t.source, "mood": (t.params or {}).get("mood"), "filename": (t.params or {}).get("filename"),
             "duration_s": (t.params or {}).get("duration_s"), "url": _media(t.file_key), "start_s": t.start_s,
             "end_s": t.end_s, "gain_db": t.gain_db, "fade_in_s": t.fade_in_s, "fade_out_s": t.fade_out_s,
-            "is_active": t.is_active, "lane": (t.params or {}).get("lane")}
+            "is_active": t.is_active, "lane": (t.params or {}).get("lane"), "in_s": (t.params or {}).get("in_s") or 0,
+            "enabled": (t.params or {}).get("enabled") is not False}
 
 
 def sequences_out(s: Session, project_id: str) -> list[dict]:
@@ -255,20 +256,92 @@ async def create_film_track(project_id: ProjectId, request: Request, query: dict
     return await _create_track(request, project_id, None, query)
 
 
+PARAM_FIELDS = ("in_s", "enabled", "lane")          # kanalın params'ında tutulur (sütun değil)
+
+
+def _scope_of(s: Session, t: TimelineTrack, sequence_id) -> None:
+    """Kanalı başka bir sekansa taşır: sekans aynı projede olmalı."""
+    q = s.get(Sequence, sequence_id)
+    if q is None or q.project_id != t.project_id:
+        raise HTTPException(422, "Sekans bu projeye ait değil")
+    t.sequence_id = q.id
+
+
+def _apply(s: Session, t: TimelineTrack, changes: dict) -> None:
+    """Kanal alanlarını yazar: params alanları (giriş noktası, aç/kapat, iz) birleştirilir; tür değişikliği kısıtlıdır."""
+    params = dict(t.params or {})
+    for key, value in changes.items():
+        if key in PARAM_FIELDS:
+            if value is None:
+                params.pop(key, None)
+            else:
+                params[key] = value
+        elif key == "sequence_id":
+            if value is not None:
+                _scope_of(s, t, value)
+        elif key == "kind":
+            if value is not None:
+                if value == "dialogue" and t.source != "upload":
+                    raise HTTPException(422, "Prosedürel müzik anlatım izine taşınamaz.")
+                t.kind = value
+        elif value is not None or key == "end_s":
+            setattr(t, key, value)
+    t.params = params
+    if t.end_s is not None and t.end_s <= t.start_s:
+        raise HTTPException(422, "end_s, start_s'den büyük olmalı")
+
+
 @router.patch("/timeline-tracks/{track_id}")
 @curated("track_change")
 def patch_track(track_id: TrackId, body: TrackPatch, s: Session = Depends(get_session)):
+    """Kanalı değiştirir: zaman, süre, kazanç, solma; Kurgu ekranından taşıma (sekans, iz, tür), kırpma (giriş noktası)
+    ve aç/kapat. Hiçbir çekim yeniden üretilmez; film yeniden birleştirilir."""
     t = s.get(TimelineTrack, track_id)
     if t is None or not t.is_active:
         raise HTTPException(404, "Aktif kanal bulunamadı")
-    for key, value in body.model_dump(exclude_unset=True).items():
-        if value is not None or key == "end_s":
-            setattr(t, key, value)
-    if t.end_s is not None and t.end_s <= t.start_s:
-        raise HTTPException(422, "end_s, start_s'den büyük olmalı")
+    _apply(s, t, body.model_dump(exclude_unset=True))
     s.commit()
     killswitch.event(str(t.project_id), "track_changed", track_id=track_id, track_kind=t.kind)
     return {"track": track_out(t), "stages": reassemble(str(t.project_id))}
+
+
+@router.post("/timeline-tracks/{track_id}/duplicate", status_code=201)
+@curated("track_change")
+def duplicate_track(track_id: TrackId, body: TrackCopyIn, s: Session = Depends(get_session)):
+    """Kanalın kopyası (çoğaltma, yapıştırma, bölmenin ikinci parçası): aynı dosya, verilen zaman/iz/giriş noktası.
+    Dosya yeniden yüklenmez."""
+    src = s.get(TimelineTrack, track_id)
+    if src is None or not src.is_active:
+        raise HTTPException(404, "Aktif kanal bulunamadı")
+    t = TimelineTrack(project_id=src.project_id, sequence_id=src.sequence_id, kind=src.kind, source=src.source,
+                      file_key=src.file_key, params=dict(src.params or {}), start_s=src.start_s, end_s=src.end_s,
+                      gain_db=src.gain_db, fade_in_s=src.fade_in_s, fade_out_s=src.fade_out_s,
+                      content_hash=src.content_hash)
+    changes = body.model_dump(exclude_unset=True)
+    if "start_s" in changes and "end_s" not in changes and src.end_s is not None:    # süre korunur
+        changes["end_s"] = src.end_s + (changes["start_s"] - src.start_s)
+    _apply(s, t, changes)
+    s.add(t)
+    s.flush()
+    out = track_out(t)
+    project_id = str(t.project_id)
+    s.commit()
+    killswitch.event(project_id, "track_changed", track_id=out["id"], track_kind=t.kind)
+    return {"track": out, "stages": reassemble(project_id)}
+
+
+@router.post("/timeline-tracks/{track_id}/restore")
+@curated("track_change")
+def restore_track(track_id: TrackId, s: Session = Depends(get_session)):
+    """Kaldırılan kanalı geri getirir (Kurgu ekranında geri al)."""
+    t = s.get(TimelineTrack, track_id)
+    if t is None:
+        raise HTTPException(404, "Kanal bulunamadı")
+    t.is_active = True
+    out = track_out(t)
+    project_id = str(t.project_id)
+    s.commit()
+    return {"track": out, "stages": reassemble(project_id)}
 
 
 @router.delete("/timeline-tracks/{track_id}")

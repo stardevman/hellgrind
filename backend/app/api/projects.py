@@ -89,7 +89,11 @@ def patch_project(project_id: ProjectId, body: ProjectPatch, s: Session = Depend
     if body.settings:
         p.settings = {**(p.settings or {}), **body.settings}
     s.commit()
-    return project_out(p, s)
+    out = project_out(p, s)
+    if body.settings and "timeline_lanes" in body.settings:     # iz gizlendi/susturuldu: film yeniden birleşir
+        from app.api.sequences import reassemble              # sequences -> projects döngüsünü önlemek için geç import
+        out["stages"] = reassemble(str(p.id))
+    return out
 
 
 @router.delete("/projects/{project_id}")

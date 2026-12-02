@@ -117,7 +117,11 @@ export function dropTarget(lane: LaneInfo, kind: FileKind | null, sec: number, l
 
 /* ---------- izler (proje ayarı timeline_lanes + verideki izler) ---------- */
 
-export interface LanesConfig { video?: number; audio?: { n: number; kind: TrackKind }[] }
+export interface LanesConfig {
+  video?: number; audio?: { n: number; kind: TrackKind }[];
+  /** Gizlenen görüntü izleri, susturulan ses izleri (filme girmez) ve kilitli izler (düzenlenmez): ["V2", "A4" …]. */
+  hidden?: string[]; muted?: string[]; locked?: string[];
+}
 export interface LaneUse { overlays: number[]; audio: { n: number; kind: string }[] }
 
 const asTrack = (k: string): TrackKind => (k === "dialogue" || k === "music" ? k : "sfx");

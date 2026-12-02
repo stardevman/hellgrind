@@ -6,7 +6,8 @@ import { BOOK_STEPS, BOOK_TEMPLATE, TOUR_STEPS, tourStepsFor, type TourCtx } fro
 import type { Overview, Scene } from "@/lib/types";
 
 const dir = join(__dirname, "..", "src", "components");
-const SRC = readdirSync(dir).map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+const SRC = readdirSync(dir, { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f))     // alt klasörler dahil
+  .map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
 // Döngüyle üretilen hedefler: data-tour={`insp-${t}`}, {`settings-${id}`}, {`env-${f.env}`}
 const DYNAMIC = [["insp-", "data-tour={`insp-${t}`}"], ["settings-", "data-tour={`settings-${id}`}"], ["env-", "data-tour={`env-${f.env}`}"]];
 const exists = (name: string) => SRC.includes(`data-tour="${name}"`) || SRC.includes(`tour="${name}"`)

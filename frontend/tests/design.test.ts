@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 const root = join(__dirname, "..", "src");
 const CSS = readFileSync(join(root, "app", "globals.css"), "utf8");
 const LAYOUT = readFileSync(join(root, "app", "layout.tsx"), "utf8");
-const SOURCES = readdirSync(join(root, "components")).map((f) => readFileSync(join(root, "components", f), "utf8")).join("\n")
+// bileşenler alt klasörleriyle (ör. components/timeline)
+const SOURCES = readdirSync(join(root, "components"), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f))
+  .map((f) => readFileSync(join(root, "components", f), "utf8")).join("\n")
   + readFileSync(join(root, "lib", "text.ts"), "utf8") + readFileSync(join(root, "lib", "steps.ts"), "utf8") + readFileSync(join(root, "lib", "tour.ts"), "utf8")
   + readFileSync(join(root, "lib", "voice.ts"), "utf8") + readFileSync(join(root, "lib", "client.ts"), "utf8")
   + readFileSync(join(root, "lib", "delivery.ts"), "utf8") + readFileSync(join(root, "lib", "safe.ts"), "utf8");

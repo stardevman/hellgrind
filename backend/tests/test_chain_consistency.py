@@ -427,7 +427,7 @@ def test_continuous_seams_can_crossfade_in_the_film(tmp_path):
     b = timeline.normalize(make_video(tmp_path / "b.mp4", seconds=2.0, fps=24, color="red"), str(tmp_path / "nb.mp4"))
     c = timeline.normalize(make_video(tmp_path / "c.mp4", seconds=2.0, fps=24), str(tmp_path / "nc.mp4"))
     durations = [timeline.probe_duration(x) for x in (a, b, c)]
-    starts = timeline.crossfade_join([a, b, c], durations, [False, True, False], 4, str(tmp_path / "o.mp4"))
+    starts = timeline.crossfade_join([a, b, c], durations, [None, ("fade", 4 / 24), None], str(tmp_path / "o.mp4"))
     assert starts[1] == pytest.approx(durations[0] - 4 / 24, abs=1e-3)              # devam: 4 kare bindirme
     assert starts[2] == pytest.approx(starts[1] + durations[1], abs=1e-3)           # kesme: düz
     assert timeline.probe_duration(str(tmp_path / "o.mp4")) == pytest.approx(sum(durations) - 4 / 24, abs=0.06)

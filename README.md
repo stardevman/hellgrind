@@ -152,8 +152,27 @@ aynı görünüm açılır.
      modunda elenenler gizlidir (**N elenen adayı göster** açar); yönetici modunda hepsi görünür: gri ve kırmızı çapraz
      çizgili kalite kontrolünde elendi, soluk havuza giremedi, mor ve nefes alan üretiliyor. Kazanan klibin parça bölme
      ayrıntısı ve havuzdaki taslak toplamı da yönetici modundadır.
-   - Altta **zaman çizelgesi**: sekans bandı, görüntü izi (her çekim filmde kullanılan klibiyle, süresi kadar, duygu
-     renginde), diyalog, müzik ve efekt izleri. Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası çekimler üzerinde ilerler ve denetçi o çekime geçer.
+   - Altta **zaman çizelgesi** (Premiere / CapCut düzeni): sekans bandı, üst görüntü izleri (V2, V3 …: görsel, video,
+     metin), görüntü izi V1 (çekimler, film şeridiyle), A1 diyalog/anlatım, A2 müzik, A3 efekt ve **Yeni kanal ekle** ile
+     açılan izler (A4 …). Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir; bilgisayardan dosya (video, görsel,
+     ses) izlere sürüklenebilir ya da **Ekle** ile konur. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
+     çekimler üzerinde ilerler ve denetçi o çekime geçer. Düzenleme (hiçbiri görüntü üretmez, para harcamaz; yalnızca film
+     yeniden birleşir, hepsi <kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır):
+     - **Seçim aracı** (<kbd>V</kbd>): klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =
+       kopyala, <kbd>Shift</kbd>+tık = çoklu seçim, <kbd>Delete</kbd> = sil. **Jilet** (<kbd>C</kbd>): klibe tıkla = o anda böl;
+       <kbd>Cmd/Ctrl</kbd>+<kbd>K</kbd> seçili klipleri oynatma kafasında böler. <kbd>Cmd/Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>/<kbd>D</kbd>
+       kopyala/yapıştır/çoğalt, <kbd>,</kbd> <kbd>.</kbd> bir kare kaydır (<kbd>Shift</kbd> ile 10), <kbd>S</kbd> yapışma,
+       <kbd>M</kbd> işaretçi (çift tık: ad ve renk), <kbd>T</kbd> metin, <kbd>Cmd/Ctrl</kbd>+tekerlek ya da <kbd>=</kbd>/<kbd>-</kbd>
+       yakınlaştır, <kbd>\</kbd> sığdır.
+     - **V1**: çekimi sürükle = sırasını değiştir (başka bir sekansın ortasına bırakılan o sekansa katılır; senaryo yeniden
+       işlenirse senaryodaki sıraya döner), kenarı sürükle = baştan/sondan kırp, kesmedeki elmas = **geçiş** (çapraz,
+       siyahtan, beyazdan, dağılma, silme, kaydırma, daire, yakınlaşma; süreyle). Denetçinin **Kurgu** sekmesi çekimin
+       hızını (0,25×–4×), ses düzeyini/sessizliğini, kırpmasını ve giriş geçişini ayarlar.
+     - İz başlığında **göz** (üst iz gizlenir, filme girmez), **hoparlör** (izdeki kanallar susar; çekimlerin kendi sesi
+       değişmez) ve **kilit** (iz düzenlenmez). Ses kliplerinde dalga biçimi görünür.
+     - Seçili klibin özellikleri sağdaki panelde: zaman, süre, aç/kapat; seste ses düzeyi ve solmalar; görsel/videoda
+       opaklık, ölçek, konum, döndürme, sığdır/doldur, solmalar; metinde yazı, boyut, renk, kalınlık, hizalama, kutu,
+       kontur, gölge. Seçili görsel ya da metin izleyicide kutu olarak görünür: sürükle = konum, köşe = ölçek.
    - Sağda **denetçi**, üç sekmede: **Çekim**: çekim bilgisi, **Bu sahneyi baştan üret**, **İyileştir**, **Varlıklar** ve
      **Nesne bağla**, rafine havuz ve **Bunu kullan** (yalnızca ses ve montaj yeniden çalışır), renk bağlantısı. **Ses**:
      diyalog ve **Müziği değiştir** (*Sekansın tamamı* sekans müziğini değiştirir, hiçbir çekim yeniden üretilmez; *Yalnızca bu

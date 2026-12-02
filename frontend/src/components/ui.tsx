@@ -139,5 +139,8 @@ export const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Klavye kısayolu bir yazı alanında basılmadıysa true (kısayollar form doldururken tetiklenmesin). */
-export const shortcutTarget = (e: KeyboardEvent) =>
-  !(e.target as HTMLElement).closest("input, select, textarea, [contenteditable]") && !e.metaKey && !e.ctrlKey && !e.altKey;
+export const shortcutTarget = (e: KeyboardEvent) => {
+  const el = e.target as HTMLElement | null;                 // belge ya da pencere hedefse closest yoktur
+  const typing = typeof el?.closest === "function" && Boolean(el.closest("input, select, textarea, [contenteditable]"));
+  return !typing && !e.metaKey && !e.ctrlKey && !e.altKey;
+};

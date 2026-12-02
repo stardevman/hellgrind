@@ -5,19 +5,33 @@ import type { CutClip, Scene, Sequence, TimelineTrack } from "./types";
 
 export const FPS = 24;
 
-export interface ShotClip { scene: Scene; start: number; end: number }
+/** V1'deki çekim: zaman çizelgesindeki yeri; trans: önceki çekimle bindirilen giriş geçişi (etkin süresiyle). */
+export interface ShotClip { scene: Scene; start: number; end: number; trans?: { type: string; duration: number } }
 export interface Band { id: string; code: string; title: string; start: number; end: number }
-export interface AudioClip { id: string; label: string; start: number; end: number; sceneId?: string; title: string; kind?: string }
+/** Ses izindeki klip. sceneId: çekimin kendi sesi (diyalog, çekim müziği); track: sekans kanalı (taşınır, kırpılır). */
+export interface AudioClip {
+  id: string; label: string; start: number; end: number; sceneId?: string; title: string; kind?: string;
+  track?: TimelineTrack; seq?: string; url?: string | null; inS?: number;
+}
 export interface Layout {
   shots: ShotClip[]; bands: Band[]; dialogue: AudioClip[]; music: AudioClip[]; effects: AudioClip[]; duration: number;
   /** Kurgu ekranında elle açılan ses izleri (A4 …): iz numarası → klipler. */
   extra: Record<number, AudioClip[]>;
 }
 
-/** Üst görüntü izindeki klip (GET /projects/{id}/overlays). */
+/** Üst iz klibinin özellikleri (görsel/video ve metin). */
+export interface OverlayProps {
+  opacity: number; x: number; y: number; fade_in_s: number; fade_out_s: number;
+  scale?: number; rotation?: number; fit?: "contain" | "cover"; in_s?: number;
+  text?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right"; box?: boolean;
+  box_color?: string; box_opacity?: number; outline?: number; shadow?: boolean;
+}
+
+/** Üst görüntü izindeki klip (GET /projects/{id}/overlays): görsel, video ya da metin. */
 export interface Overlay {
   id: string; sequence_id: string | null; lane: number; start_s: number; duration_s: number; filename: string | null;
-  media: "video" | "image"; url: string | null; thumb_url: string | null;
+  media: "video" | "image" | "text"; url: string | null; thumb_url: string | null;
+  kind?: "media" | "text"; source_s?: number | null; enabled?: boolean; props?: OverlayProps;
 }
 export interface OverlayClip { overlay: Overlay; start: number; end: number }
 
@@ -43,12 +57,29 @@ export const TRACK_KIND_TR: Record<string, string> = { dialogue: "Anlatım", mus
 const moodLabel = (mood: string | null) => (mood ? EMOTION_TR[mood] || mood : "");
 
 /** Çekimler sırayla, süreleri kadar yan yana dizilir; sekans bantları ve ses izleri bu konumlara göre yerleşir. */
+/** Çekimin filmdeki uzunluğu: kırpma ve hızdan sonra (montajla aynı kural; en az 0,2 sn). */
+export function shotLength(scene: Scene): number {
+  const e = scene.edit;
+  const full = Math.max(0.1, Number(scene.duration_s) || 0);
+  if (!e) return full;
+  const keep = Math.max(0.2, full - Math.min(e.trim_in || 0, Math.max(0, full - 0.2)) - (e.trim_out || 0));
+  return keep / (e.speed || 1);
+}
+
+/** Geçişin etkin süresi: iki çekimin kısasının %45'ini aşmaz (montajla aynı kural). */
+export const transitionSeconds = (d: number, prev: number, cur: number) => Math.min(d, 0.45 * Math.min(prev, cur));
+
 export function layout(scenes: Scene[], sequences: Sequence[]): Layout {
   let t = 0;
-  const shots = scenes.map((scene) => {
-    const start = t;
-    t += Math.max(0.1, Number(scene.duration_s) || 0);
-    return { scene, start, end: t };
+  let prevLen = 0;
+  const shots: ShotClip[] = scenes.map((scene, i) => {
+    const len = shotLength(scene);
+    const tr = i > 0 ? scene.edit?.transition : null;
+    const d = tr ? transitionSeconds(tr.duration, prevLen, len) : 0;
+    const start = Math.max(0, t - (d >= 0.04 ? d : 0));
+    t = start + len;
+    prevLen = len;
+    return { scene, start, end: t, ...(tr && d >= 0.04 ? { trans: { type: tr.type, duration: d } } : {}) };
   });
   const bands: Band[] = [];
   for (const q of sequences) {
@@ -58,12 +89,16 @@ export function layout(scenes: Scene[], sequences: Sequence[]): Layout {
   const dialogue: AudioClip[] = [], music: AudioClip[] = [], effects: AudioClip[] = [];
   const extra: Record<number, AudioClip[]> = {};
   for (const s of shots) {
+    const e = s.scene.edit;
     for (const tr of s.scene.tracks) {
-      const at = Math.min(s.end, s.start + Number(tr.start_offset_s || 0));
+      // kırpılan baş kadar erken, hız kadar sık: diyalog çekimin içinde kalır
+      const offset = (Number(tr.start_offset_s || 0) - (e?.trim_in || 0)) / (e?.speed || 1);
+      if (offset < -0.05 && tr.kind === "dialogue") continue;
+      const at = Math.min(s.end, s.start + Math.max(0, offset));
       if (tr.kind === "dialogue") {
         const who = tr.character || "Anlatıcı";
-        dialogue.push({ id: tr.id, sceneId: s.scene.id, label: who, title: `${who}: ${tr.text ?? ""}`,
-                        start: at, end: Math.min(s.end, at + (Number(tr.duration_s) || speechSeconds(tr.text))) });   // ölçülen ses varsa o
+        dialogue.push({ id: tr.id, sceneId: s.scene.id, label: who, title: `${who}: ${tr.text ?? ""}`, url: tr.file_url ?? null,
+                        start: at, end: Math.min(s.end, at + (Number(tr.duration_s) || speechSeconds(tr.text)) / (e?.speed || 1)) });   // ölçülen ses varsa o
       } else if (tr.kind === "music") {
         const label = `Çekim müziği${tr.mood ? " · " + moodLabel(tr.mood) : ""}`;
         music.push({ id: tr.id, sceneId: s.scene.id, label, title: `${s.scene.scene_code}: ${label}`, start: s.start, end: s.end });
@@ -77,12 +112,13 @@ export function layout(scenes: Scene[], sequences: Sequence[]): Layout {
     const q = sequences.find((x) => x.id === b.id)!;
     for (const tr of q.tracks) {
       const start = Math.min(b.end, b.start + Number(tr.start_s || 0));
-      // yüklenen kanal dosyanın süresi kadar sürer (end_s verilmemişse), sekansın sonunu aşmaz
-      const own = tr.source === "upload" && tr.duration_s ? start + Number(tr.duration_s) : b.end;
+      // yüklenen kanal dosyanın kalanı kadar sürer (end_s verilmemişse; giriş noktası düşülür), sekansın sonunu aşmaz
+      const own = tr.source === "upload" && tr.duration_s ? start + Math.max(0.05, Number(tr.duration_s) - Number(tr.in_s || 0)) : b.end;
       const end = tr.end_s != null ? Math.min(b.end, b.start + Number(tr.end_s)) : Math.min(b.end, own);
       if (end <= start) continue;
       const label = tr.source === "procedural" ? `Müzik · ${moodLabel(tr.mood)}` : `${TRACK_KIND_TR[tr.kind] ?? tr.kind} · ${tr.filename ?? ""}`;
-      const clip = { id: tr.id, label, title: `${b.code}: ${label} (${Number(tr.gain_db).toFixed(0)} dB)`, start, end, kind: tr.kind };
+      const clip: AudioClip = { id: tr.id, label, title: `${b.code}: ${label} (${Number(tr.gain_db).toFixed(0)} dB)`, start, end, kind: tr.kind,
+                                track: tr, seq: b.id, url: tr.url, inS: Number(tr.in_s || 0) };
       const lane = Number((tr as TimelineTrack & { lane?: number | null }).lane) || 0;   // elle açılan iz (A4 …)
       if (lane >= 4) (extra[lane] ??= []).push(clip);
       else (tr.kind === "dialogue" ? dialogue : tr.kind === "music" ? music : effects).push(clip);

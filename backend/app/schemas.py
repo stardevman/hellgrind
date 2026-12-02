@@ -23,17 +23,34 @@ def _num(lo, hi, open_low=False):
 
 
 # Ayar değerlerinin geçerli aralıkları. wave_size=0 üretimi sonsuz döngüye sokardı; refined_k, veritabanında
-# refined_rank CHECK (1..3) ile sınırlıdır; loudnorm hedefi -70..-5 LUFS dışında FFmpeg'de hata verir.
+LANE_ID = re.compile(r"^[VA]\d{1,2}$")
+MARKER_COLORS = ("orange", "red", "yellow", "green", "blue", "purple")
+
+
 def _lanes(v) -> bool:
-    if not isinstance(v, dict) or set(v) - {"video", "audio"}:
+    """Kurgu ekranının izleri: üst görüntü izi sayısı, ek ses izleri (A4 …), gizlenen/susturulan/kilitli izler."""
+    if not isinstance(v, dict) or set(v) - {"video", "audio", "hidden", "muted", "locked"}:
         return False
     video, audio = v.get("video", 0), v.get("audio", [])
     if type(video) is not int or not 0 <= video <= 8 or not isinstance(audio, list) or len(audio) > 9:
         return False
+    for key in ("hidden", "muted", "locked"):
+        ids = v.get(key, [])
+        if not isinstance(ids, list) or len(ids) > 30 or not all(isinstance(x, str) and LANE_ID.match(x) for x in ids):
+            return False
     return all(isinstance(a, dict) and set(a) == {"n", "kind"} and type(a["n"]) is int and 4 <= a["n"] <= 12
                and a["kind"] in ("music", "sfx", "dialogue") for a in audio)
 
 
+def _markers(v) -> bool:
+    """Zaman çizelgesi işaretçileri: [{"t": saniye, "label": metin, "color": renk}] (en çok 200)."""
+    return isinstance(v, list) and len(v) <= 200 and all(
+        isinstance(m, dict) and set(m) <= {"t", "label", "color"} and isinstance(m.get("t"), (int, float))
+        and 0 <= m["t"] <= 36000 and isinstance(m.get("label", ""), str) and len(m.get("label", "")) <= 80
+        and m.get("color", "orange") in MARKER_COLORS for m in v)
+
+
+# refined_rank CHECK (1..3) ile sınırlıdır; loudnorm hedefi -70..-5 LUFS dışında FFmpeg'de hata verir.
 SETTING_RULES = {
     "clip_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
     "identity_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
@@ -84,7 +101,9 @@ SETTING_RULES = {
     "voice_first": (lambda v: type(v) is bool, "true ya da false"),
     "revision_rounds": (_int(0, 20), "0 ile 20 arasında tam sayı"),
     # Kurgu ekranında elle açılan izler (boş izler de görünsün): üst görüntü izi sayısı ve ek ses izleri (A4 …)
-    "timeline_lanes": (lambda v: _lanes(v), '{"video": 0–8, "audio": [{"n": 4–12, "kind": "music|sfx|dialogue"}]}'),
+    "timeline_lanes": (lambda v: _lanes(v), '{"video": 0–8, "audio": [{"n": 4–12, "kind": "music|sfx|dialogue"}], '
+                                            '"hidden"/"muted"/"locked": ["V2", "A4" …]}'),
+    "timeline_markers": (lambda v: _markers(v), '[{"t": saniye, "label": metin, "color": renk}] (en çok 200)'),
 }
 
 
@@ -413,6 +432,97 @@ class TrackPatch(BaseModel):
     gain_db: float | None = Field(None, ge=-60, le=20)
     fade_in_s: float | None = Field(None, ge=0, le=60)
     fade_out_s: float | None = Field(None, ge=0, le=60)
+    # Kurgu ekranı: kaynağın başından atlanan süre (kırpma/bölme), aç/kapat, iz (A4 …; null = türün izi), sekans, tür
+    in_s: float | None = Field(None, ge=0, le=36000)
+    enabled: bool | None = None
+    lane: int | None = Field(None, ge=4, le=12)
+    sequence_id: UUID | None = None
+    kind: Literal["music", "sfx", "ambience", "dialogue"] | None = None
+
+
+class TrackCopyIn(BaseModel):
+    """Kanalın kopyası (çoğaltma, yapıştırma, bölmenin ikinci parçası): verilmeyen alanlar kaynaktan alınır."""
+    start_s: float | None = Field(None, ge=0, le=36000)
+    end_s: float | None = Field(None, gt=0, le=36000)
+    in_s: float | None = Field(None, ge=0, le=36000)
+    lane: int | None = Field(None, ge=4, le=12)
+    sequence_id: UUID | None = None
+
+
+# ---------- Kurgu ekranı: V1 çekimi, üst iz klipleri, metin ----------
+
+Transition = Literal["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright",
+                     "smoothleft", "circleopen", "zoomin"]
+
+
+class TransitionIn(BaseModel):
+    type: Transition
+    duration: float = Field(0.5, ge=0.1, le=3)
+
+
+class ShotEditIn(BaseModel):
+    """Çekimin kurgu ayarları (verilenler değişir; transition null = geçişi kaldır). Yalnızca film yeniden birleşir."""
+    transition: TransitionIn | None = None
+    trim_in: float | None = Field(None, ge=0, le=600)
+    trim_out: float | None = Field(None, ge=0, le=600)
+    speed: float | None = Field(None, ge=0.25, le=4)
+    gain_db: float | None = Field(None, ge=-60, le=12)
+    muted: bool | None = None
+
+
+class OrderIn(BaseModel):
+    scene_ids: list[UUID] = Field(min_length=1, max_length=2000)
+    moved: UUID | None = None            # sürüklenen çekim: yalnızca o başka bir sekansa geçebilir
+    # Geri alma: çekimlerin sekanslarını aynen geri yazar (verilirse moved kuralı uygulanmaz)
+    sequences: dict[UUID, UUID] | None = None
+
+
+HEX = r"^#[0-9a-fA-F]{6}$"
+
+
+class OverlayProps(BaseModel):
+    """Üst iz klibinin özellikleri (verilenler değişir). Görsel/video ve metin için ortak; metin alanları yalnızca metinde."""
+    opacity: float | None = Field(None, ge=0, le=1)
+    scale: float | None = Field(None, ge=0.05, le=4)
+    x: float | None = Field(None, ge=-0.5, le=1.5)
+    y: float | None = Field(None, ge=-0.5, le=1.5)
+    rotation: float | None = Field(None, ge=-360, le=360)
+    fade_in_s: float | None = Field(None, ge=0, le=30)
+    fade_out_s: float | None = Field(None, ge=0, le=30)
+    fit: Literal["contain", "cover"] | None = None
+    in_s: float | None = Field(None, ge=0, le=36000)
+    enabled: bool | None = None
+    text: str | None = Field(None, min_length=1, max_length=500)
+    size: float | None = Field(None, ge=1, le=40)
+    color: str | None = Field(None, pattern=HEX)
+    bold: bool | None = None
+    align: Literal["left", "center", "right"] | None = None
+    box: bool | None = None
+    box_color: str | None = Field(None, pattern=HEX)
+    box_opacity: float | None = Field(None, ge=0, le=1)
+    outline: float | None = Field(None, ge=0, le=0.3)
+    shadow: bool | None = None
+
+
+class OverlayPatch(OverlayProps):
+    start_s: float | None = Field(None, ge=0, le=36000)
+    duration_s: float | None = Field(None, gt=0, le=36000)
+    lane: int | None = Field(None, ge=2, le=9)
+    sequence_id: UUID | None = None
+
+
+class OverlayCopyIn(BaseModel):
+    start_s: float | None = Field(None, ge=0, le=36000)
+    duration_s: float | None = Field(None, gt=0, le=36000)
+    in_s: float | None = Field(None, ge=0, le=36000)
+    lane: int | None = Field(None, ge=2, le=9)
+    sequence_id: UUID | None = None
+
+
+class TextIn(OverlayProps):
+    lane: int = Field(2, ge=2, le=9)
+    start_s: float = Field(0.0, ge=0, le=36000)
+    duration_s: float = Field(3.0, gt=0, le=600)
 
 
 # ---------- storyboard ve taslak geçiş (Faz 14) ----------

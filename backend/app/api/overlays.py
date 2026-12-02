@@ -21,7 +21,9 @@ from app.curation import curated
 from app.db import get_session, session_scope
 from app.engine.iteration import make_thumb
 from app.models import Sequence
+from app.post.edit import TEXT_DEFAULTS, overlay_props
 from app.post.overlays import TimelineOverlay
+from app.schemas import OverlayCopyIn, OverlayPatch, TextIn
 
 router = APIRouter(tags=["overlays"])
 OverlayId = Annotated[str, Path(pattern=UUID_PATTERN)]
@@ -33,10 +35,55 @@ def _media(key: str | None) -> str | None:
 
 def overlay_out(o: TimelineOverlay) -> dict:
     p = o.params or {}
+    kind = "text" if p.get("kind") == "text" else "media"
     return {"id": str(o.id), "project_id": str(o.project_id),
             "sequence_id": str(o.sequence_id) if o.sequence_id else None, "lane": o.lane,
             "start_s": o.start_s, "duration_s": o.duration_s, "filename": p.get("filename"),
-            "media": p.get("media", "video"), "url": _media(o.file_key), "thumb_url": _media(o.thumb_key)}
+            "kind": kind, "media": "text" if kind == "text" else p.get("media", "video"),
+            "source_s": p.get("source_s"), "enabled": p.get("enabled") is not False,
+            "props": overlay_props(p), "url": _media(o.file_key), "thumb_url": _media(o.thumb_key)}
+
+
+def _active(s: Session, overlay_id: str) -> TimelineOverlay:
+    o = s.get(TimelineOverlay, overlay_id)
+    if o is None or not o.is_active:
+        raise HTTPException(404, "Aktif klip bulunamadı")
+    return o
+
+
+def _apply(s: Session, o: TimelineOverlay, changes: dict) -> None:
+    """Klip alanlarını yazar: zaman, süre, iz, sekans sütunlarda; özellikler params'ta birleştirilir. Video klibin
+    süresi kaynağın kalanını aşamaz; metin alanları yalnızca metin klibinde."""
+    params = dict(o.params or {})
+    text = params.get("kind") == "text"
+    for key, value in changes.items():
+        if key in ("start_s", "duration_s", "lane"):
+            if value is not None:
+                setattr(o, key, value)
+        elif key == "sequence_id":
+            if value is not None:
+                q = s.get(Sequence, value)
+                if q is None or q.project_id != o.project_id:
+                    raise HTTPException(422, "Sekans bu projeye ait değil")
+                o.sequence_id = q.id
+        elif value is not None:
+            if not text and key in TEXT_DEFAULTS and key not in ("opacity", "x", "y", "fade_in_s", "fade_out_s"):
+                raise HTTPException(422, f"{key} yalnızca metin klibinde değişir.")
+            params[key] = value
+    source = params.get("source_s")
+    if not text and params.get("media") == "video" and source:
+        left = float(source) - float(params.get("in_s") or 0)
+        if left < 0.1:
+            raise HTTPException(422, "Giriş noktası videonun sonunu aşıyor.")
+        o.duration_s = min(o.duration_s, round(left, 3))
+    o.params = params
+
+
+def _result(o: TimelineOverlay, s: Session, **extra) -> dict:
+    out = overlay_out(o)
+    project_id = str(o.project_id)
+    s.commit()
+    return {"overlay": out, "project_id": project_id, "stages": reassemble(project_id), **extra}
 
 
 @router.get("/projects/{project_id}/overlays")
@@ -81,13 +128,68 @@ async def add_overlay(sequence_id: SequenceId, request: Request,
                 o = TimelineOverlay(project_id=project_id, sequence_id=sequence_id, lane=lane, file_key=key,
                                     thumb_key=thumb, start_s=start_s, duration_s=duration,
                                     params={"filename": os.path.basename(filename),
-                                            "media": "image" if ext in IMAGE_EXTS else "video"},
+                                            "media": "image" if ext in IMAGE_EXTS else "video",
+                                            **({} if ext in IMAGE_EXTS else {"source_s": duration})},
                                     content_hash=stable_hash({"overlay": sha}))
                 s.add(o)
                 s.flush()
                 out = overlay_out(o)
             return {"overlay": out, "project_id": project_id, "stages": reassemble(project_id)}
         return await run_in_threadpool(store)
+
+
+@router.patch("/timeline-overlays/{overlay_id}")
+@curated("overlay_edit")
+def patch_overlay(overlay_id: OverlayId, body: OverlayPatch, s: Session = Depends(get_session)):
+    """Klibi değiştirir: zaman, süre, iz, sekans; özellikler (opaklık, ölçek, konum, döndürme, solma, sığdırma, giriş
+    noktası, aç/kapat; metinde yazı ve biçimi). Film yeniden birleştirilir."""
+    o = _active(s, overlay_id)
+    _apply(s, o, body.model_dump(exclude_unset=True))
+    return _result(o, s)
+
+
+@router.post("/timeline-overlays/{overlay_id}/duplicate", status_code=201)
+@curated("overlay_add")
+def duplicate_overlay(overlay_id: OverlayId, body: OverlayCopyIn, s: Session = Depends(get_session)):
+    """Klibin kopyası (çoğaltma, yapıştırma, bölmenin ikinci parçası): aynı dosya ve özellikler, verilen zaman/iz."""
+    src = _active(s, overlay_id)
+    o = TimelineOverlay(project_id=src.project_id, sequence_id=src.sequence_id, lane=src.lane, file_key=src.file_key,
+                        thumb_key=src.thumb_key, start_s=src.start_s, duration_s=src.duration_s,
+                        params=dict(src.params or {}), content_hash=src.content_hash)
+    _apply(s, o, body.model_dump(exclude_unset=True))
+    s.add(o)
+    s.flush()
+    return _result(o, s)
+
+
+@router.post("/timeline-overlays/{overlay_id}/restore")
+@curated("overlay_add")
+def restore_overlay(overlay_id: OverlayId, s: Session = Depends(get_session)):
+    """Kaldırılan klibi geri getirir (Kurgu ekranında geri al)."""
+    o = s.get(TimelineOverlay, overlay_id)
+    if o is None:
+        raise HTTPException(404, "Klip bulunamadı")
+    o.is_active = True
+    return _result(o, s)
+
+
+@router.post("/sequences/{sequence_id}/texts", status_code=201)
+@curated("text_add")
+def add_text(sequence_id: SequenceId, body: TextIn, s: Session = Depends(get_session)):
+    """Metin klibi (başlık, alt yazı, jenerik): üst görüntü izinde, sekansın başına göre. Dosyası yoktur; yazı ve biçimi
+    filmin birleştirilmesinde çizilir (DejaVu Sans)."""
+    q = s.get(Sequence, sequence_id)
+    if q is None:
+        raise HTTPException(404, "Sekans bulunamadı")
+    props = body.model_dump(exclude_unset=True, exclude={"lane", "start_s", "duration_s"})
+    params = {"kind": "text", **{k: v for k, v in props.items() if v is not None}}
+    params.setdefault("text", TEXT_DEFAULTS["text"])
+    o = TimelineOverlay(project_id=q.project_id, sequence_id=q.id, lane=body.lane, file_key=None, thumb_key=None,
+                        start_s=body.start_s, duration_s=body.duration_s, params=params,
+                        content_hash=stable_hash({"text": params["text"]}))
+    s.add(o)
+    s.flush()
+    return _result(o, s)
 
 
 @router.delete("/timeline-overlays/{overlay_id}")

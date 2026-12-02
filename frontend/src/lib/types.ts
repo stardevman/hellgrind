@@ -322,6 +322,8 @@ export interface Scene {
   upgrade_requested: boolean; cut_tier: string | null; draft_url: string | null;
   /** false: yönetmen çekimi filmden çıkardı; montaj ve dışa aktarma atlar (video ve kayıtlar durur). */
   in_cut?: boolean;
+  /** Kurgu ayarları (Kurgu ekranı: geçiş, kırpma, hız, ses). */
+  edit?: ShotEdit;
   method: string; method_hint: boolean; external_url: string | null; guide_url: string | null;
   grade: Grade; graded: boolean; lipsync_ready: boolean;
   /** Renk önizleme adreslerinin önbellek anahtarı (kaynak video değişince değişir). */
@@ -377,6 +379,16 @@ export interface TimelineTrack {
   id: string; sequence_id: string | null; kind: string; source: string; mood: string | null;
   filename: string | null; duration_s: number | null; url: string | null;
   start_s: number; end_s: number | null; gain_db: number; fade_in_s: number; fade_out_s: number; is_active: boolean;
+  /** Kurgu ekranı: elle açılan iz (A4 …; null = türün izi), kaynağın başından atlanan süre, açık/kapalı. */
+  lane?: number | null; in_s?: number; enabled?: boolean;
+}
+
+/** V1 çekiminin kurgu ayarları (yalnızca montajı etkiler): giriş geçişi, kırpma, hız, ses. */
+export type TransitionType = "fade" | "fadeblack" | "fadewhite" | "dissolve" | "wipeleft" | "wiperight" | "slideleft"
+  | "slideright" | "smoothleft" | "circleopen" | "zoomin";
+export interface ShotEdit {
+  transition: { type: TransitionType; duration: number } | null;
+  trim_in: number; trim_out: number; speed: number; gain_db: number; muted: boolean;
 }
 
 export interface Sequence {
