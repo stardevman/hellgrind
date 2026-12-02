@@ -33,8 +33,8 @@ ASSETS = {"Nora": ("character", "a slim teenage girl with long straight copper-r
 
 @pytest.fixture
 def ref_defaults(monkeypatch):
-    """Uygulamanın gerçek varsayılanları (conftest eski testler için kare yolunu ve H3/RunPod'u sabitler)."""
-    for name in ("h3_platform", "keyframe_platform", "video_draft_engine", "video_final_engine", "video_input_mode",
+    """Uygulamanın gerçek varsayılanları (conftest eski testler için kare yolunu ve H3'ü sabitler)."""
+    for name in ("h3_platform", "video_draft_engine", "video_final_engine", "video_input_mode",
                  "scene_render_mode"):
         monkeypatch.setattr(settings, name, type(settings).model_fields[name].default)
 

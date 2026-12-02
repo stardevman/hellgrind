@@ -103,7 +103,7 @@ function priceNote(c: ServiceCall): string {
       ? "Rezervasyon bütçeye iade edildi. İstek sağlayıcının kuyruğuna girdi: hata sonuç alınırken olduysa sağlayıcı yine de ücretlendirmiş olabilir. İstek kimliğini sağlayıcının panelinde kontrol edin."
       : "Rezervasyon bütçeye iade edildi; istek sağlayıcıya ulaşmadı.";
   }
-  if (c.service === "runpod") return "Tutar, RunPod'un bildirdiği çalışma süresi (ve worker'ın ilk işiyse soğuk başlatma) × GPU tipinin saniye ücretiyle hesaplandı. Boşta bekleyen worker'lar ayrı satırda; kesin tutar RunPod faturasındadır.";
+  if (c.service === "runpod") return "RunPod (kaldırıldı): tutar, RunPod'un bildirdiği çalışma süresi (ve worker'ın ilk işiyse soğuk başlatma) × GPU tipinin saniye ücretiyle hesaplandı. Boşta bekleyen worker'lar ayrı satırda; kesin tutar RunPod faturasındadır.";
   if (c.service === "vast") return "Tutar, sunucunun bildirdiği GPU süresi × fiyat tablosundaki saatlik ücretle hesaplandı. Makinenin boşta geçen süresi buraya yansımaz; kesin tutar vast.ai faturasındadır.";
   if (c.service === "fal") return "fal.ai yanıtı fatura tutarı döndürmez: işlenen tutar fiyat tablosundan hesaplanır. Kesin tutar için istek kimliğini fal.ai panelinde arayın.";
   if (c.service === "higgsfield") return "Higgsfield yanıtı fatura tutarı döndürmez: tutar istenen video saniyesi × fiyat tablosundaki ücretle hesaplandı. Kesin tutar Higgsfield konsolundadır.";

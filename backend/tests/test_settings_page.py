@@ -45,10 +45,9 @@ def cfg(tmp_path, monkeypatch, api):
     for f in rc.FIELDS:
         monkeypatch.setattr(settings, f.attr, getattr(settings, f.attr))
     monkeypatch.setattr(settings, "dry_run", True)
-    # RunPod Ayarlar'dan kaldırıldı: panelin dünyası varsayılan platformlardır (video ve kareler fal.ai'de), testlerin
-    # H3 (RunPod) dönemi sabitleri değil (conftest.LEGACY_VIDEO).
+    # Panelin dünyası varsayılan platformdur (video ve kareler fal.ai'de, kendi H3 kapalı), testlerin H3 dönemi sabitleri
+    # değil (conftest.LEGACY_VIDEO).
     monkeypatch.setattr(settings, "h3_platform", "kapali")
-    monkeypatch.setattr(settings, "keyframe_platform", "fal")
     monkeypatch.setattr(settings, "config_env_file", str(path))
     monkeypatch.setattr(rc, "VERSION_KEY", "hg:test:config:version")
     monkeypatch.setattr(rc, "AUDIT_KEY", "hg:test:config:audit")
@@ -247,11 +246,10 @@ def test_paid_mode_needs_the_fal_key_and_refuses_a_leftover_runpod_platform(api,
     cfg.write_text(ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))
     rc._redis().incr(rc.VERSION_KEY)
     monkeypatch.setattr(services, "_busy", lambda s: [])
-    for name in ("h3_platform", "keyframe_platform"):              # elle düzenlenmiş eski .env: RunPod kaldırıldı
-        monkeypatch.setattr(settings, name, "runpod")
-        r = api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION})
-        assert r.status_code == 422 and "RunPod servisi kaldırıldı" in r.json()["detail"] and settings.dry_run is True
-        monkeypatch.setattr(settings, name, "kapali" if name == "h3_platform" else "fal")
+    monkeypatch.setattr(settings, "h3_platform", "runpod")          # elle düzenlenmiş eski .env: RunPod kaldırıldı
+    r = api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION})
+    assert r.status_code == 422 and "RunPod kaldırıldı" in r.json()["detail"] and settings.dry_run is True
+    monkeypatch.setattr(settings, "h3_platform", "kapali")
     try:
         assert api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION}).status_code == 200
     finally:

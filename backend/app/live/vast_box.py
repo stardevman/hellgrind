@@ -421,16 +421,6 @@ def retrieve_outputs(instance_id: str, destroy_after: bool = False) -> str:
     if settings.dry_run:
         return "skip"
     instance_id = str(instance_id)
-    if instance_id.startswith("runpod:"):                        # RunPod: makine yok, sonuç /status'tan alınır
-        try:
-            _set_retrieval(state="downloading")
-            counts = h3_outputs.retrieve(instance_id, "", "")
-            _set_retrieval(state="done", counts=counts, message=f"{counts['stored']} çıktı indirildi ve doğrulandı; "
-                                                                f"{counts['remaining']} eksik kaldı.")
-            return "done"
-        except Exception as e:                                   # noqa: BLE001
-            _set_retrieval(state="failed", message=f"{type(e).__name__}: {str(e)[:300]}")
-            return "failed"
     current = instance_id == str(settings.vast_instance_id)
     started = False
     try:

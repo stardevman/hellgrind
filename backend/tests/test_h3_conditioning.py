@@ -1,6 +1,6 @@
 """MiniMax H3 koşullandırma: kompozisyon seed'le değil koşulla kontrol edilir (storyboard karesi / yüklenen ilk kare ->
 FL2VA; karakter referans seti -> Ref2VA), negatifler pozitif kısıt olur, gerçek H3 çıktılarından türeyen kararlar eğitim
-verisine girmez. Sahte fal, sahte H3 sunucusu ve sahte ComfyUI ile; gerçek veritabanı, nesne deposu ve FFmpeg ile.
+verisine girmez. Sahte fal ve sahte H3 sunucusu ile; gerçek veritabanı, nesne deposu ve FFmpeg ile.
 """
 import json
 import uuid
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app import storage
 from app.config import settings
@@ -20,8 +20,6 @@ from app.engine.iteration import reference_set, run_tiered_generation
 from app.live import fal_video, vast_h3
 from app.models import CurationEvent, Scene, Variation
 from app.style.constraints import constrained_prompt, positive_constraints
-from tests.h3_fake import FakeComfy
-from tests.media_utils import make_video
 from tests.test_live_production import commits, fake_scorer, ledger, studio, variations  # noqa: F401 (fikstür)
 
 SHORT = dict(probe_n=2, full_n=2, wave_size=2, refined_k=1, max_correction_rounds=0)
@@ -160,28 +158,6 @@ def test_ref2va_runs_without_a_frame_and_seedance_ignores_the_h3_flow(sample_sce
     assert {j["task"] for j in h3.submits} == {"ref2va"}
     assert run_tiered_generation(pid, codes["S001_SH02"]) == "refined"     # fal yolu: kendi Flux karesi, H3 yok
     assert len(h3.submits) == 4 and fal_video.SEEDANCE in [app for app, _, _ in studio.calls]
-
-
-def test_the_storyboard_frame_can_be_drawn_on_the_h3_box_with_comfyui(sample_scene, h3, monkeypatch, tmp_path):
-    video = make_video(tmp_path / "c.mp4", seconds=4.0, size="320x180", fps=24)
-    pixels = np.random.default_rng(1).integers(0, 255, (180, 320, 3), dtype=np.uint8)
-    still = tmp_path / "kf.png"
-    Image.fromarray(pixels).save(still)
-    comfy = FakeComfy(open(video, "rb").read(), still.read_bytes())
-    comfy.output_ext = ".png"
-    monkeypatch.setattr(vast_h3, "TRANSPORT", comfy.transport())
-    monkeypatch.setattr(settings, "h3_backend", "comfyui")
-    flows = tmp_path / "comfy"
-    flows.mkdir(exist_ok=True)
-    (flows / "keyframe.json").write_text(json.dumps({"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{prompt}}"}},
-                                                     "3": {"class_type": "KSampler", "inputs": {"seed": "{{seed}}"}}}))
-    pid, codes = sample_scene()
-    fake_scorer(monkeypatch)
-    storyboard.make_board(pid, codes["S001_SH01"], standalone=True)
-    sc = scene(codes["S001_SH01"])
-    (sent,) = comfy.prompts
-    assert sc.board_source == "comfyui" and sent["6"]["inputs"]["text"] and isinstance(sent["3"]["inputs"]["seed"], int)
-    assert commits(pid, "h3:storyboard") == [pytest.approx(0.95 / 3600 * 30, abs=0.0001)]
 
 
 # ---------- panel ve API ----------

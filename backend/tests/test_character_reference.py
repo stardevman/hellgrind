@@ -132,7 +132,8 @@ def test_a_shot_without_the_character_still_uses_flux(api, sample_scene, studio,
 def refine(pid, sid):
     run_tiered_generation(pid, sid)
     with session_scope() as s:
-        assert s.get(Scene, sid).status == "refined"
+        sc = s.get(Scene, sid)
+        assert sc.status == "refined", (sc.board_note, sc.last_error)
 
 
 def test_without_paid_audio_a_dialogue_shot_is_voiced_locally_and_never_lip_synced(sample_scene, studio, monkeypatch):
@@ -178,6 +179,7 @@ def test_an_h3_shot_without_a_fal_key_is_never_lip_synced(sample_scene, studio, 
 
 
 def test_h3_ref2va_sends_the_character_reference_set_when_chosen(api, sample_scene, h3, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "fal_key", "")                  # yalnızca MiniMax H3: kare zinciri ve kare onayı yok
     pid, codes = sample_scene(probe_n=1, full_n=1, wave_size=1, refined_k=1, max_correction_rounds=0)
     sid = codes["S002_SH01"]                                       # köprü: Kerem ve Ayşe
     with session_scope() as s:

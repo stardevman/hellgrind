@@ -31,10 +31,10 @@ def ledger_kinds(pid) -> list[str]:
 # ---------- etiketler (veritabanı gerekmez) ----------
 
 @pytest.mark.parametrize("label, service, operation, models, resolution", [
-    ("h3:720p", "runpod", "video", ("h3_model",), "720p"),
-    ("h3:480p:reference", "runpod", "reference", ("h3_model",), "480p"),
-    ("h3:480p:motion_test", "runpod", "motion_test", ("h3_model",), "480p"),
-    ("h3:720p:revision", "runpod", "revision", ("h3_model",), "720p"),
+    ("h3:720p", "vast", "video", ("h3_model",), "720p"),
+    ("h3:480p:reference", "vast", "reference", ("h3_model",), "480p"),
+    ("h3:480p:motion_test", "vast", "motion_test", ("h3_model",), "480p"),
+    ("h3:720p:revision", "vast", "revision", ("h3_model",), "720p"),
     ("fal_wan:720p", "fal", "video", ("fal_wan_endpoint",), "720p"),
     ("seedance:720p", "fal", "video", ("fal_seedance_endpoint",), "720p"),
     ("flux_lora:first_frame:480p", "fal", "first_frame", ("fal_flux_endpoint",), "480p"),
@@ -167,7 +167,7 @@ def test_a_reference_names_its_asset(api, sample_scene):
     assert api.post(f"/api/assets/{kerem.id}/references/placeholder").status_code == 201
     [row] = calls(pid)
     assert (row["operation"], row["subject"], row["asset_id"]) == ("reference", "Kerem", kerem.id)
-    assert (row["service"], row["model"], row["dry_run"]) == ("runpod", settings.h3_model, True)  # H3 dönüş videosu
+    assert (row["service"], row["model"], row["dry_run"]) == ("vast", settings.h3_model, True)  # H3 dönüş videosu
 
 
 # ---------- ücretli yollar (sahte istemciler) ----------
@@ -392,6 +392,7 @@ def test_the_settings_page_separates_real_from_virtual_spend(api, api_project):
 
 def test_paid_h3_generation_records_each_job_with_its_gpu_time(sample_scene, h3, give_keyframe, monkeypatch):
     from app.engine.iteration import run_tiered_generation
+    monkeypatch.setattr(settings, "fal_key", "")                  # yalnızca MiniMax H3: kare zinciri ve kare onayı yok
     pid, codes = sample_scene(probe_n=2, full_n=2, wave_size=2, refined_k=1, max_correction_rounds=0)
     sid = codes["S001_SH01"]
     give_keyframe(sid)

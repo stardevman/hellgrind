@@ -60,8 +60,8 @@ def build_chain(project_id: str, scene_id: str, stages: Stage, mode: str = "full
 
 
 # ---------- toplu dağıtım: model türüne göre gruplu kuyruk ----------
-# Aynı RunPod worker'ında model değişimi (Qwen-Image / Qwen-Image-Edit ilk kare -> H3 FL2VA -> H3 Ref2VA) 20-40 GB modeli
-# yeniden yükler (~2-3 dk, faturalanır). Birden çok sahne birlikte işlenirken kuyruk sıraya girer: önce bekleyen bütün
+# Kareler videolardan önce biter (video kareyi bekler) ve H3 makinesinde (vast.ai, deneysel) model değişimi (H3 FL2VA ->
+# H3 Ref2VA) en aza iner. Birden çok sahne birlikte işlenirken kuyruk sıraya girer: önce bekleyen bütün
 # kareler (metinden çizilenler Qwen-Image, karakterliler Qwen-Image-Edit: ayrı gruplar), sonra bütün FL2VA (ve T2V)
 # videoları, sonra bütün Ref2VA videoları; her grup bir öncekinin işleri bitince kuyruğa girer.
 # Celery'de sonuç deposu yok (akor kullanılamaz): bariyer Redis'tedir.

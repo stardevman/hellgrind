@@ -41,8 +41,7 @@ DELIVERIES = "hg:deliveries:{}"
 
 def _delivery(task, project_id: str, scene_id: str) -> int:
     """Görevin kaçıncı teslimi. Celery acks_late + reject_on_worker_lost: worker süreci öldürülürse (ör. bellek: SIGKILL)
-    görev baştan çalışır. Yeniden teslimde önceki denemenin kapanmamış rezervasyonları iade edilir (RunPod işi sürüyorsa
-    yeni deneme aynı işi bekler ve kendi rezervasyonunu alır)."""
+    görev baştan çalışır. Yeniden teslimde önceki denemenin kapanmamış rezervasyonları iade edilir."""
     task_id = getattr(task.request, "id", None)
     if not task_id:
         return 1
@@ -623,13 +622,3 @@ def h3_retrieve(instance_id: str, destroy_after: bool = False):
         return "skip"
     from app.live import vast_box                 # ücretli modül: yalnızca fonksiyon içinde
     return vast_box.retrieve_outputs(instance_id, destroy_after)
-
-
-@celery.task(name="hg.runpod_tick")
-def runpod_tick():
-    """RunPod Serverless: boşta bekleyen worker'ların bedeli, bakiye ve uç nokta ayarı, yarım kalmış indirmeler (dakikada
-    bir). Ücretsiz modda ya da platform RunPod değilse hiçbir şey yapmaz."""
-    if settings.dry_run or settings.h3_platform != "runpod" or not settings.runpod_endpoint_id:
-        return "skip"
-    from app.live import runpod_h3                # ücretli modül: yalnızca fonksiyon içinde
-    return runpod_h3.tick()

@@ -29,7 +29,7 @@ bu dosyaları üretir:
   (`170:151` olumlu, `170:149` olumsuz `{{negative}}`) aynı sırayla gider; gönderilmeyen görselin düğümü ve `image2` /
   `image3` girdileri istekten çıkarılır. Lightning anahtarı `{{lightning}}` (Ayarlar › `QWEN_EDIT_LIGHTNING`).
 
-RunPod worker'ı ComfyUI 0.39.0'a sabitlidir (`backend/runpod/worker/Dockerfile`): düğüm ve girdi adları bu sürüme göredir.
+Şablonlar ComfyUI 0.39.0'a göredir (H3 makinesi, vast.ai: `backend/vast/setup.sh`): düğüm ve girdi adları bu sürüme göredir.
 ComfyUI'yi yükseltirseniz şablonları yeniden dışa aktarıp `make_templates.py`'yi çalıştırın.
 `examples/keyframe.flux-schnell.json` FLUX.1 [schnell] seçeneğidir.
 

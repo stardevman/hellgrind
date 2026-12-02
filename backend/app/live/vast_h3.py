@@ -250,7 +250,7 @@ def ref_url() -> str:
 
 
 def build_job(req: GenRequest, server: str | None = None) -> Job:
-    """server: işin gideceği tek adres (RunPod uç noktası); verilmezse vast.ai ayarlarındaki FL2VA / Ref2VA adresleri."""
+    """server: işin gideceği tek adres ; verilmezse vast.ai ayarlarındaki FL2VA / Ref2VA adresleri."""
     mode = req.extra.get("h3_mode") or "fl2va"
     prompt, constraints = constrained_prompt(req.prompt, req.negative)
     width, height = size_for(req.resolution)
@@ -565,7 +565,7 @@ class Comfy:
         kind = kind or comfy_kind(job)
         values = self.values(job, kind)
         workflow = prune_unfilled(prune_references(copy.deepcopy(load_workflow(kind)), len(job.references)), values)
-        workflow = bypass_unused_loras(workflow, values)      # açı LoRA'sı yalnızca RunPod'un açı karesinde
+        workflow = bypass_unused_loras(workflow, values)      # açı LoRA'sı yalnızca açı karesinde
         workflow = fill(workflow if job.audio else strip_audio(workflow), values)
         r = self.c.post("/prompt", json={"prompt": workflow, "client_id": COMFY_CLIENT_ID})
         if r.status_code == 400:

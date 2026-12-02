@@ -77,11 +77,10 @@ def test_free_mode_is_the_default_and_paid_keys_default_to_empty(monkeypatch):
     assert (defaults.vast_api_key, defaults.h3_api_key, defaults.fal_key, defaults.anthropic_api_key,
             defaults.elevenlabs_api_key) == ("", "", "", "", "")
     assert (defaults.h3_auto_start, defaults.h3_allow_nordic, defaults.h3_idle_stop_minutes) == (False, False, 10)
-    # RunPod uç noktası silindi: kendi barındırdığımız H3 kapalı; video fal.ai'de (taslak H3 Max, final Seedance 2.5)
-    assert defaults.h3_platform == "kapali" and defaults.runpod_api_key == "" and defaults.runpod_idle_timeout_s == 60
+    # Kendi barındırdığımız H3 kapalı (RunPod kaldırıldı); video fal.ai'de (taslak H3 Max, final Seedance 2.5)
+    assert defaults.h3_platform == "kapali" and not any(name.startswith("runpod") for name in type(defaults).model_fields)
     assert defaults.h3_endpoint_url == ""
-    assert (defaults.video_draft_engine, defaults.video_final_engine, defaults.keyframe_platform) == \
-        ("h3max", "seedance25", "fal")
+    assert (defaults.video_draft_engine, defaults.video_final_engine) == ("h3max", "seedance25")
     # test aşaması: en ucuz varsayılanlar (H3 Max 480P, Seedance taslağı 480p; 720p yalnızca taslak kapalıyken)
     assert (defaults.h3max_resolution, defaults.h3max_prompt_expansion, defaults.seedance25_resolution,
             defaults.seedance25_audio, defaults.seedance25_draft) == ("480P", "disabled", "720p", False, True)

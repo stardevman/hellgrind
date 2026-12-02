@@ -29,10 +29,10 @@ URLS = REQUESTS["seedance25_reference"]["body"]["image_urls"]
 
 @pytest.fixture
 def fal_defaults(monkeypatch):
-    """fal.ai motorlarının varsayılanları (taslak H3 Max, final Seedance 2.5, kareler fal.ai'de, RunPod kapalı), ama
+    """fal.ai motorlarının varsayılanları (taslak H3 Max, final Seedance 2.5, kareler fal.ai'de, kendi H3 kapalı), ama
     kare yolu: VIDEO_INPUT_MODE=keyframe, SCENE_RENDER_MODE=per_shot (bu dosya o yolu sınar; referans modu ve tüm sahne
-    tests/test_reference_mode.py'de). conftest eski testler için H3/RunPod'u sabitler."""
-    for name in ("h3_platform", "keyframe_platform", "video_draft_engine", "video_final_engine"):
+    tests/test_reference_mode.py'de). conftest eski testler için H3'ü sabitler."""
+    for name in ("h3_platform", "video_draft_engine", "video_final_engine"):
         monkeypatch.setattr(settings, name, type(settings).model_fields[name].default)
     monkeypatch.setattr(settings, "video_input_mode", "keyframe")
     monkeypatch.setattr(settings, "scene_render_mode", "per_shot")
@@ -173,7 +173,6 @@ def test_tier_resolutions_map_to_each_engines_values():
 
 
 def test_fal_frame_prices_come_from_the_model_pages(monkeypatch):
-    monkeypatch.setattr(settings, "keyframe_platform", "fal")
     assert pricing.estimate_keyframe("h3", model="qwen") == 0.02                     # 1280x704 = 1 MP
     assert pricing.estimate_keyframe("h3", model="qwen_edit", edit_mode="lightning") == 0.03
     assert pricing.estimate_keyframe("h3", model="qwen_edit", angles=True) == 0.035
@@ -410,40 +409,39 @@ def test_a_storyboard_edit_frame_is_drawn_on_fal_with_uploaded_references(falq, 
     from app.engine.storyboard import board_source
     pid = mk_project()
     key = _still(f"assets/{pid}/Nora/still/ref.png")
-    assert frames.platform() == "fal" and board_source("fl2va", False, "qwen_edit") == "qwen_edit"
+    assert board_source("fl2va", False, "qwen_edit") == "qwen_edit"
     made = frames.edit_keyframe_image("Image 1 is Nora.", 21, [{"name": "Nora", "key": key}], "", pid, "medium")
     assert falq.endpoints() == ["fal-ai/qwen-image-edit-2511"] and len(falq.uploads) == 1
     assert falq.submits[0][1]["image_urls"] == ["https://v3b.fal.media/files/test/1"]
     assert made.cost_usd == 0.03 and pathlib.Path(made.local_path).exists()
 
 
-# ---------- RunPod kapalı ----------
+# ---------- kendi H3'ümüz kapalı ----------
 
-def test_with_runpod_off_no_runpod_call_is_ever_made(paid, fal_defaults, monkeypatch, mk_project, mk_scene, s3, api):
+def test_with_our_own_h3_off_no_h3_call_is_ever_made(paid, fal_defaults, monkeypatch, mk_project, mk_scene, s3, api):
     from app.budget import killswitch
     from app.engine import providers
     from app.engine.iteration import run_tiered_generation
-    from app.live import probe, runpod_h3
+    from app.live import vast_h3
     from app.worker import tasks
     calls = []
-    for name in ("tick", "balance", "health", "endpoint_config", "cancel_project", "cancel_scenes", "get_live_provider",
-                 "keyframe_image", "edit_keyframe_image", "apply_config", "preflight"):
-        monkeypatch.setattr(runpod_h3, name, lambda *a, _n=name, **k: calls.append(_n))
+    for name in ("get_live_provider", "keyframe_image"):
+        monkeypatch.setattr(vast_h3, name, lambda *a, _n=name, **k: calls.append(_n))
     assert settings.h3_platform == "kapali"
-    assert tasks.runpod_tick() == "skip" and tasks.h3_idle() == "skip"
+    assert tasks.h3_idle() == "skip"
     pid = mk_project()
     sid = mk_scene(pid)
     with session_scope() as s:
         s.get(Scene, sid).engine = "h3"
     killswitch.freeze(pid, "test")
     killswitch.resume(pid)
-    assert probe.check("runpod", "test-key")["message"].startswith("RunPod: kapalı (endpoint silindi)")
     with pytest.raises(providers.H3Disabled):
         providers.get_provider("h3")
     assert run_tiered_generation(pid, sid) == "needs_review"
     with session_scope() as s:
         assert s.get(Scene, sid).last_error == providers.H3_DISABLED
-    assert api.post("/api/settings/runpod", json={"action": "refresh"}).status_code == 404   # RunPod Ayarlar'dan kaldırıldı
+    assert api.post("/api/settings/runpod", json={"action": "refresh"}).status_code == 404   # RunPod kaldırıldı
+    assert api.post("/api/settings/test/runpod").status_code == 404
     assert "runpod" not in [x["id"] for x in api.get("/api/settings").json()["services"]]
     overview = api.get(f"/api/projects/{pid}/overview").json()
     assert next(x for x in overview["scenes"] if x["id"] == sid)["engine_disabled"] is True

@@ -350,8 +350,8 @@ function OutputsView({ rep, st, onDone }: { rep: OutputsSource; st: SettingsStat
   const go = (instance_id: string, action: "retrieve" | "abandon", destroy_after = false) => act(async () => {
     const res = await api.post<{ lost?: number }>("/settings/vast/outputs", { action, instance_id, destroy_after });
     setSure(null); onDone();
-    const rp = instance_id.startsWith("runpod:");
-    note("settings", action === "retrieve" ? (rp ? "Eksik çıktılar RunPod'dan indiriliyor (sonuçlar 30 dk tutulur)." : "Eksik çıktılar indiriliyor; makine çalışmıyorsa başlatılır.")
+    const rp = instance_id.startsWith("runpod:");          // RunPod kaldırıldı: eski kayıtlar yalnızca kayıp sayılır
+    note("settings", action === "retrieve" ? "Eksik çıktılar indiriliyor; makine çalışmıyorsa başlatılır."
       : rp ? `${res.lost ?? 0} çıktının kaybı kabul edildi.` : `Makine ${instance_id} silindi; ${res.lost ?? 0} çıktının kaybı kabul edildi.`, action === "retrieve" ? "ok" : "err");
   }, "settings");
   const unsafeTotal = o.machines.reduce((n, m) => n + m.unsafe, 0);
@@ -368,14 +368,12 @@ function OutputsView({ rep, st, onDone }: { rep: OutputsSource; st: SettingsStat
               const id = m.instance_id ?? "";
               return (
                 <tr key={id || "yok"}>
-                  <td className="mono">{id || "yönetimsiz"}{m.current && <small>Ayarlardaki makine</small>}{id.startsWith("runpod:") && <small>RunPod uç noktası</small>}</td>
+                  <td className="mono">{id || "yönetimsiz"}{m.current && <small>Ayarlardaki makine</small>}{id.startsWith("runpod:") && <small>RunPod (kaldırıldı)</small>}</td>
                   <td className="r mono">{m.stored}<small>{bytesText(m.stored_bytes)}</small></td>
                   <td className={`r mono ${m.unsafe ? "bad" : ""}`}>{m.unsafe}</td>
                   <td className="r mono">{m.failed} / {m.lost}</td>
                   <td className="r" style={{ whiteSpace: "nowrap" }}>
                     {m.unsafe > 0 && id && id.startsWith("runpod:") && <>
-                      <button className="btn" type="button" disabled={busy || st.dry_run || retrieving} onClick={() => go(id, "retrieve")}
-                        title="RunPod sonuçları tamamlandıktan sonra 30 dk tutulur">Eksikleri indir</button>
                       {sure === id
                         ? <button className="btn danger" type="button" disabled={busy || st.dry_run} onClick={() => go(id, "abandon")}>Eminim: {m.unsafe} çıktıyı kayıp say</button>
                         : <button className="btn ghost" type="button" disabled={busy || st.dry_run} onClick={() => setSure(id)}>Kayıp say</button>}

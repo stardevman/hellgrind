@@ -88,8 +88,6 @@ class Settings(BaseSettings):
     # Sahnenin üretimi: whole_scene (varsayılan) = sahnenin bütün çekimleri tek istekte ("Shot 1 (0-3s) …"), motor
     # sınırını (H3 Max 15 sn, Seedance 2.5 30 sn) aşan sahne çekim sınırlarından parçalara bölünür | per_shot = her çekim ayrı
     scene_render_mode: str = "whole_scene"
-    # Kare çizimi (storyboard ilk karesi, zincir, kesme, referans görselleri): fal (varsayılan; RunPod silindi) | runpod
-    keyframe_platform: str = "fal"
     fal_qwen_image_endpoint: str = "fal-ai/qwen-image-2512"                  # metinden kare (Qwen-Image-2512)
     fal_qwen_edit_endpoint: str = "fal-ai/qwen-image-edit-2511"              # karakter referansından ve zincir kareleri
     fal_qwen_edit_lora_endpoint: str = "fal-ai/qwen-image-edit-2511/lora"    # Multiple Angles LoRA (loras alanıyla)
@@ -97,20 +95,9 @@ class Settings(BaseSettings):
     # /view; 127.0.0.1'de, SSH tüneli ya da portalın kimlik doğrulamalı vekili üzerinden). Ücretli kilidin anahtarı vast.ai
     # API anahtarıdır (makineyi o faturalar; boşta durdurma ve otomatik başlatma da onunla yapılır). Portal belirteci
     # (OPEN_BUTTON_TOKEN ya da WEB_PASSWORD) isteğe bağlıdır: SSH tünelinde gerekmez.
-    # Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; RunPod uç noktası ve volume silindi, video fal.ai'de)
-    # | runpod (Serverless, Network Volume) | vast (deneysel). Kapalıyken RunPod/vast.ai'ye hiçbir çağrı yapılmaz.
+    # Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; video fal.ai'de) | vast (deneysel). Kapalıyken
+    # vast.ai'ye hiçbir çağrı yapılmaz.
     h3_platform: str = "kapali"
-    runpod_api_key: str = ""
-    runpod_endpoint_id: str = ""       # Serverless uç noktası (ComfyUI worker'ı; backend/runpod/worker)
-    runpod_network_volume_id: str = ""
-    runpod_datacenter: str = "CA-MTL-1"   # Network Volume'un veri merkezi; uç nokta yalnızca bu merkezde çalışır
-    runpod_gpu_types: str = "RTX 5090,RTX PRO 6000"
-    runpod_gpu_pools: str = "auto"        # uç noktaya yazılan GPU havuzları: auto (GPU tiplerinden) ya da havuz kimlikleri
-    runpod_idle_timeout_s: int = 60    # worker son işten sonra bu kadar bekler (faturalanır), sonra kapanır
-    runpod_review_idle_s: int = 300    # storyboard şeridi incelemesi: kare işinden sonra geçici boşta bekleme (0: kapalı)
-    runpod_min_balance_usd: float = 10.0   # RunPod bakiyesi bunun altındaysa yeni iş başlamaz
-    runpod_max_pending_jobs: int = 6       # bir projede RunPod'da aynı anda en çok bekleyen/çalışan iş; fazlası yer bekler
-    runpod_workers_max: str = "keep"       # uç noktanın en çok worker'ı: keep (değiştirme) | 1 | 2 | 3
     # H3 DiT dosyası: fp8_scaled (cu128 torch'lu worker; varsayılan) | int8_convrot (Comfy-Org'un önerisi; cu130 torch ister)
     h3_unet_variant: str = "fp8_scaled"
     # Karakterli çekimin ilk karesi: qwen_edit (varsayılan; Qwen-Image-Edit-2511, karakterin onaylı referansından,
@@ -125,7 +112,6 @@ class Settings(BaseSettings):
                                       "qwen-image-edit-2511-multiple-angles-lora.safetensors")
     qwen_edit_angles_strength: float = 0.9
     qwen_edit_angles_mode: str = "full"     # açı karesi: full | medium | lightning (Lightning ile uyumu ilk koşuda sınanacak)
-    reference_fal_fallback: bool = False   # referans görseli: Qwen-Image yoksa fal.ai Flux'a düş (FLUX.1 [dev] ticari değil)
     # İlk kareyi karakter referansıyla fal.ai'de çizme kancası: off (varsayılan) | flux_kontext (Qwen'in önüne geçer)
     h3_keyframe_reference: str = "off"
     vast_api_key: str = ""
@@ -142,7 +128,7 @@ class Settings(BaseSettings):
     h3_idle_stop_minutes: int = 10     # kuyruk bu kadar dakika boşsa makine durdurulur (0: kapalı)
     h3_auto_start: bool = False        # iş gelince durmuş makine başlatılır
     h3_start_timeout_s: int = 900      # otomatik başlatmada sunucunun hazır olmasının beklendiği en uzun süre
-    h3_allow_nordic: bool = False      # izinli bölgelere Kuzey'i ekle: RunPod EUR-NO-1, EUR-IS-*; vast.ai NO, IS (app/core/regions.py)
+    h3_allow_nordic: bool = False      # izinli bölgelere Kuzey'i ekle: vast.ai NO, IS (app/core/regions.py)
     h3_tls_mode: str = "verify"        # verify | pin (ilk başarılı bağlantıda sertifikayı sabitle; yeni makine) | off
     # Yedek makine: otomatik başlatma başarısız olursa (durdurulan makinenin GPU'su başkasına kiralanmış olabilir) uygun
     # bölgelerde aynı GPU tipinde yeni bir teklif bulunur, kiralanır, setup.sh ile kurulur; eski makine silinir.

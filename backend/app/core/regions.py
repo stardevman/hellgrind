@@ -1,4 +1,4 @@
-"""MiniMax H3 için izinli bölgeler (her arka uç: RunPod, vast.ai). Ağ kodu yok; panel de kullanır.
+"""MiniMax H3 için izinli bölgeler (vast.ai). Ağ kodu yok; panel de kullanır.
 
 Yasaklı liste yerine **izinli liste**: yalnızca burada açıkça onaylanmış veri merkezleri ve ülkeler kabul edilir; konumu
 bilinmeyen makine ya da teklif hiçbir zaman seçilmez. Lisans (MiniMax H3 Community License §V.4) AB, Birleşik Krallık,
@@ -6,18 +6,13 @@ Güney Kore ve ABD'yi kapsamaz; bunların denizaşırı toprakları da (ABD: Por
 Samoası, Kuzey Mariana Adaları, ABD Küçük Dış Adaları; AB en dış bölgeleri: Kanarya Adaları, Fransız Guyanası, Réunion,
 Guadeloupe, Martinik, Mayotte, Saint-Martin, Azorlar, Madeira) yasaklıdır ve izinli listede olsalar bile reddedilir.
 
-- RunPod: varsayılan CA-MTL-1, CA-MTL-2, CA-MTL-3 (Kanada, Montreal). EUR-NO-1 (Norveç) ve EUR-IS-* (İzlanda) yalnızca
-  Ayarlar › Kuzey veri merkezleri açıkken (varsayılan kapalı).
-- vast.ai (deneysel): varsayılan yalnızca Kanada; Kuzey açıkken Norveç ve İzlanda.
+vast.ai (deneysel): varsayılan yalnızca Kanada; Ayarlar › Kuzey veri merkezleri açıkken (varsayılan kapalı) Norveç ve
+İzlanda.
 """
 import re
 
 from app.config import settings
 
-RUNPOD_DEFAULT = ("CA-MTL-1", "CA-MTL-2", "CA-MTL-3")
-RUNPOD_NORDIC = ("EUR-NO-1", "EUR-IS-1", "EUR-IS-2", "EUR-IS-3")
-DATACENTER_COUNTRY = {"CA-MTL-1": "CA", "CA-MTL-2": "CA", "CA-MTL-3": "CA", "EUR-NO-1": "NO",
-                      "EUR-IS-1": "IS", "EUR-IS-2": "IS", "EUR-IS-3": "IS"}
 VAST_DEFAULT = ("CA",)
 VAST_NORDIC = ("NO", "IS")
 
@@ -32,20 +27,6 @@ FORBIDDEN_NAMES = re.compile(
     r"madeira|french\s+guiana|guyane|r[eé]union|guadeloupe|martinique|mayotte|saint[\s-]martin", re.I)
 
 COUNTRY_TR = {"CA": "Kanada", "NO": "Norveç", "IS": "İzlanda"}
-
-
-def runpod_datacenters() -> tuple[str, ...]:
-    return RUNPOD_DEFAULT + (RUNPOD_NORDIC if settings.h3_allow_nordic else ())
-
-
-def datacenter_allowed(dc: str | None) -> bool:
-    """RunPod veri merkezi izinli listede mi. EUR-IS-* önekiyle yeni İzlanda merkezleri de Kuzey ayarına bağlıdır."""
-    if not dc:
-        return False
-    dc = dc.strip().upper()
-    if dc in RUNPOD_DEFAULT:
-        return True
-    return bool(settings.h3_allow_nordic) and (dc == "EUR-NO-1" or re.fullmatch(r"EUR-IS-\d+", dc) is not None)
 
 
 def vast_countries() -> tuple[str, ...]:
@@ -72,4 +53,4 @@ def location_allowed(geolocation: str | None) -> bool:
 def allowed_text() -> str:
     """Panel ve hata metinleri için izinli liste."""
     countries = ", ".join(COUNTRY_TR.get(c, c) for c in vast_countries())
-    return f"RunPod: {', '.join(runpod_datacenters())}; vast.ai: {countries}"
+    return f"vast.ai: {countries}"

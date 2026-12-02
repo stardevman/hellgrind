@@ -16,7 +16,6 @@ from app.models import Scene, Variation
 from app.quality import gate, scorer
 from tests.test_chain import chained  # noqa: F401
 from tests.test_qwen_edit import edit, edit_runs  # noqa: F401
-from tests.test_runpod import runpod  # noqa: F401
 
 CFG = dict(DEFAULT_PROJECT_SETTINGS)
 BOLT = scorer.Target(looks=(("Bolt", ("assets/b/still/b.png",)),))
@@ -257,8 +256,8 @@ def test_the_end_frame_of_a_cut_in_close_up_is_tight_and_judged_against_its_firs
     for code in ("S001_SH02", "S001_SH03"):
         character_shot(pid, code, tmp_path)
     sb.make_board(pid, codes["S001_SH03"])
-    ends = [r["input"]["workflow"]["170:151"]["inputs"]["prompt"] for r in edit_runs(edit)
-            if r["input"]["workflow"]["170:151"]["inputs"]["prompt"].startswith("Image 1 is the first frame of this shot")]
+    ends = [r["args"]["prompt"] for r in edit_runs(edit)
+            if r["args"]["prompt"].startswith("Image 1 is the first frame of this shot")]
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH03"])
         kn = sb.clean_key(sc.board_key)

@@ -104,9 +104,7 @@ def fal_shot(cfg: dict, code: str, duration_s: float, engine: str, mode: str = "
 def summarize(shots: list[dict], prices: dict | None = None) -> dict:
     models = {s["frame"] for s in shots if s["frame"] in ("qwen", "qwen_edit")} | \
         {s["mode"] for s in shots if s["engine"] == "h3"} | ({"qwen_edit"} if any(s.get("end_frame") for s in shots) else set())
-    rp = pricing.serverless(prices) if settings.h3_platform == "runpod" else None
-    cold = pricing.estimate_runpod(float(rp.get("cold_start_seconds", 0)), None, prices) if rp else 0.0
-    loads = round(cold * len(models), 4)
+    loads = 0.0                                  # model yükleme bedeli yok: kareler fal.ai'de, H3 saatlik makinede
     return {"shots": shots, "model_loads": len(models), "cold_start_usd": loads,
             "end_frames": sum(bool(s.get("end_frame")) for s in shots),
             "end_frame_usd": round(sum(s.get("end_frame_usd", 0.0) for s in shots), 4),

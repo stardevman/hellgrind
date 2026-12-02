@@ -209,15 +209,9 @@ def reference_prompt(asset, style, kind: str = "still"):
                            "characters": [asset.name] if asset.type == "character" else []}, [asset], style)
 
 
-def still_fallback() -> bool:
-    """Qwen-Image iş akışı RunPod'da yoksa fal.ai Flux'a düşülsün mü (REFERENCE_FAL_FALLBACK; varsayılan kapalı:
-    FLUX.1 [dev] ağırlıkları ticari olmayan lisanslıdır)."""
-    return bool(settings.reference_fal_fallback)
-
-
 def reference_estimate(asset_type: str, kind: str = "still") -> tuple[str, float]:
-    """(defter etiketi, tahmin): dönüş videosu = 4 sn 480p MiniMax H3; durağan görsel = RunPod'da Qwen-Image-2512 karesi
-    (sıcak worker süresi, boyla orantılı). Ücretsiz modda yerel taslak da bu fiyatla sanal olarak bütçeden düşer."""
+    """(defter etiketi, tahmin): dönüş videosu = 4 sn 480p MiniMax H3; durağan görsel = fal.ai'de Qwen-Image-2512 karesi
+    (megapiksel başına). Ücretsiz modda yerel taslak da bu fiyatla sanal olarak bütçeden düşer."""
     from app.budget import pricing
     from app.engine.providers import default_engine
     if kind == "turnaround":
@@ -225,15 +219,13 @@ def reference_estimate(asset_type: str, kind: str = "still") -> tuple[str, float
         return f"{engine}:{TURNAROUND_RESOLUTION}:reference", \
             pricing.estimate_video(engine, TURNAROUND_RESOLUTION, TURNAROUND_S)
     w, h = STILL_SIZES[asset_type]
-    if settings.keyframe_platform == "fal":         # fal.ai Qwen-Image-2512: megapiksel başına (yukarı yuvarlanır)
-        return "h3:reference:qwen", pricing.estimate_fal_image("qwen_image", w, h)
-    return "h3:reference:qwen", round(pricing.estimate_keyframe("h3", model="qwen") * (w * h) / KEYFRAME_PIXELS, 4)
+    return "h3:reference:qwen", pricing.estimate_fal_image("qwen_image", w, h)   # megapiksel başına (yukarı yuvarlanır)
 
 
 def paid_reference(project_id: str, asset, style, lora: dict, out_dir: str, kind: str = "still") -> tuple[str, str, str]:
-    """Ücretli referans (Faz 18). Durağan görsel: RunPod worker'ında Qwen-Image-2512 (keyframe.json; karakter 1328x1328,
+    """Ücretli referans (Faz 18). Durağan görsel: fal.ai'de Qwen-Image-2512 (karakter 1328x1328,
     düz arka plan, tam boy, yüz net). Dönüş videosu (karakter, isteğe bağlı ikinci adım): MiniMax H3, durağan görsel varsa
-    ondan başlar. fal.ai Flux yalnızca REFERENCE_FAL_FALLBACK açıksa. Kilit rezervasyondan önce çalışır; geçici hatalar
+    ondan başlar. Kilit rezervasyondan önce çalışır; geçici hatalar
     yeniden denenir (gönderilmiş iş yeniden ödenmez). (tür, yol, dosya adı)."""
     from dataclasses import replace
     from app.engine import paid
@@ -258,8 +250,8 @@ def paid_reference(project_id: str, asset, style, lora: dict, out_dir: str, kind
         path = os.path.join(out_dir, "turnaround.mp4")
         os.replace(made.local_path, path)
         return "turnaround", path, "turnaround.mp4"
-    from app.engine import frames                   # fal.ai (varsayılan) ya da RunPod worker'ı
-    if (frames.platform() == "fal" or settings.h3_platform == "runpod") and frames.ready("keyframe"):
+    from app.engine import frames                   # fal.ai Qwen-Image-2512
+    if frames.ready("keyframe"):
         w, h = STILL_SIZES[asset.type]
         made = paid.call(project_id, estimate, label, frames.key_name(),
                          lambda: frames.keyframe_image(composed.prompt, seed, project_id, width=w, height=h),
@@ -268,22 +260,8 @@ def paid_reference(project_id: str, asset, style, lora: dict, out_dir: str, kind
         path = os.path.join(out_dir, "still" + ext)
         os.replace(made.local_path, path)
         return "still", path, "still" + ext
-    if not (still_fallback() and paid.available("fal_key")):
-        from app.live import PaidCallBlocked
-        raise PaidCallBlocked("Referans görseli Qwen-Image-2512 ile üretilir: KEYFRAME_PLATFORM=fal için fal.ai anahtarı, "
-                              "runpod için RunPod anahtarı ve keyframe.json iş akışı gerekli (fal.ai Flux'a düşme "
-                              "REFERENCE_FAL_FALLBACK ile açılır; FLUX.1 [dev] ticari olmayan lisanslıdır).")
-    from app.live import fal_video                  # ücretli modül: yalnızca fonksiyon içinde (isteğe bağlı yedek)
-    frame = paid.call(project_id, pricing_image(), "flux_lora:reference", "fal_key",
-                      lambda: fal_video.image(composed.prompt, seed), asset_id=asset.id)
-    path = os.path.join(out_dir, "still.jpg")
-    os.replace(frame.local_path, path)
-    return "still", path, "still.jpg"
-
-
-def pricing_image() -> float:
-    from app.budget import pricing
-    return pricing.estimate_image(1.0)
+    from app.live import PaidCallBlocked
+    raise PaidCallBlocked("Referans görseli fal.ai'de Qwen-Image-2512 ile üretilir: fal.ai anahtarı (FAL_KEY) gerekli.")
 
 
 def motion_source(references: dict) -> str | None:

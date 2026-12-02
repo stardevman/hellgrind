@@ -1,4 +1,4 @@
-/* Video motorları (fal.ai: H3 Max taslak, Seedance 2.5 final; Higgsfield: MAGI-2; RunPod'daki H3 varsayılan olarak kapalı): seçenek
+/* Video motorları (fal.ai: H3 Max taslak, Seedance 2.5 final; Higgsfield: MAGI-2; kendi barındırdığımız H3 varsayılan olarak kapalı): seçenek
    listeleri ve denetçideki değerler. Saf fonksiyonlar (tests/engines.test.ts). */
 import { ENGINE_CHOICES, ENGINE_TR } from "./i18n";
 import type { Scene, VideoMeta } from "./types";

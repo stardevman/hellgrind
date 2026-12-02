@@ -7,7 +7,6 @@ from app.engine import storyboard as sb
 from app.models import Scene
 from app.quality import gate, scorer
 from tests.test_qwen_edit import edit, edit_runs  # noqa: F401
-from tests.test_runpod import runpod  # noqa: F401
 
 CFG = dict(DEFAULT_PROJECT_SETTINGS)
 NORA = scorer.Target(faces=(("Nora", ("assets/n/still/n.png",)),))
@@ -68,7 +67,7 @@ def _kivilcim_cut_in(edit, mk_project, tmp_path, monkeypatch, angles: bool):  # 
 
 
 def _prompts(fake):
-    return [r["input"]["workflow"]["170:151"]["inputs"]["prompt"] for r in edit_runs(fake)]
+    return [r["args"]["prompt"] for r in edit_runs(fake)]
 
 
 @pytest.mark.parametrize("angles,expected", [(True, "<sks>"), (False, "must clearly differ from image 1")])

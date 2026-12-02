@@ -186,8 +186,8 @@ def draw_board(scene_id: SceneId, paid: bool = False, s: Session = Depends(get_s
         chars, assets = load_characters(s, sc.id), load_assets(s, sc.id)
         strict = strict_refs(project_settings(s.get(Project, sc.project_id).settings))
         if board_source("fl2va", True, keyframe_model(sc, chars, assets, strict)) not in PAID_SOURCES:
-            raise HTTPException(409, f"{sc.scene_code}: ücretli kare kaynağı yok (RunPod'da keyframe.json / "
-                                     "edit_keyframe.json iş akışı ya da fal.ai anahtarı); kare yeniden çizilemez.")
+            raise HTTPException(409, f"{sc.scene_code}: ücretli kare kaynağı yok (fal.ai anahtarı "
+                                     "tanımlı değil); kare yeniden çizilemez.")
     sc.status, sc.last_error = "storyboard", None
     s.commit()
     from app.worker import tasks

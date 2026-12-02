@@ -38,12 +38,6 @@ Kontroller:
   T. Sekans tavanı dolunca yalnızca o sekans durur, diğer sekans üretmeye devam eder (Faz 11)
   7. Küçük bütçeli (0,05 USD; MiniMax H3 bir klibi birkaç sentlik GPU süresiyle üretir) projede sahne `frozen`, proje
      `paused` olur; harcama bütçeyi aşmaz, yeni render isteği 423 döner
-  P. Yinelenen RunPod gönderimi yok (scripts/smoke_runpod.py): 4 çekim, sahte RunPod; aynı işler yeniden teslim edilince
-     yenisi gönderilmez, 3 dk boyunca iş sayısı sabit kalır ve proje sınırını aşmaz; Kill-Switch bekleyen işleri iptal eder
-  Q. Kuyruk sırası: kare + video karışık 4 çekimde RunPod'a önce kareler (Qwen-Image, Qwen-Image-Edit) sonra videolar
-     gider, en çok 2 model değişimi
-  Z. Anahtar kare zinciri: 4 çekimlik continuous sekansta kareler sırayla, her biri öncekinden çizilir; video
-     isteklerinde last_frame (sonraki çekimin karesi) vardır, son çekimde yoktur
 Duman testi geliştirme veritabanına "duman-testi" başlıklı projeler ekler; hiçbir şey silmez.
 """
 import os
@@ -409,11 +403,6 @@ def main() -> int:
 
     check_fal(meta)
 
-    from scripts import smoke_runpod                # en sonda: süreç içinde, sahte RunPod'la (ağ yok)
-    smoke_runpod.run(c, check, new_project, meta["sample_script"])
-    smoke_runpod.run_order(c, check, new_project, meta["sample_script"])
-    smoke_runpod.run_chain(c, check, new_project)
-
     print(f"\n{time.time() - t0:.0f} sn")
     if FAILS:
         print("BAŞARISIZ KONTROLLER:\n - " + "\n - ".join(FAILS))
@@ -443,7 +432,7 @@ def check_fal(meta: dict) -> None:
     eski klip varyasyon olarak kalır."""
     print("V) fal.ai motorları: referans + senaryo, tüm sahne tek istekte; taslak H3 Max, Seedance 2.5 ile yükselt (sanal)")
     check(meta["h3_platform"] == "kapali" and meta["video"]["draft_engine"] == "h3max"
-          and meta["video"]["final_engine"] == "seedance25", "RunPod kapalı; taslak h3max, final seedance25")
+          and meta["video"]["final_engine"] == "seedance25", "kendi H3 kapalı; taslak h3max, final seedance25")
     check(meta["video_input_mode"] == "reference" and meta["scene_render_mode"] == "whole_scene",
           "varsayılan: referans modu (kare üretimi yok), tüm sahne tek istekte")
     pid = new_project("duman-testi-fal", 100.0, lint_strictness="off", draft_engine=None, fal_clip_attempts=3)
@@ -550,12 +539,10 @@ def check_history(pid: str) -> None:
     check(bool(calls) and abs(total - spent(pid)) < 1e-3,
           f"{len(calls)} çağrının işlenen toplamı harcamayla aynı (${total:.4f} / ${spent(pid):.4f})")
     check(all(x["mode"] == "virtual" for x in calls), "hepsi sanal: ücretsiz modda hiçbir servis çağrılmadı")
-    check(all(x["model"] and x["service"] in ("runpod", "fal") for x in calls), "her satırda ücretli modda çağrılacak model var")
+    check(all(x["model"] and x["service"] in ("vast", "fal") for x in calls), "her satırda ücretli modda çağrılacak model var")
     h3 = [x for x in calls if x["operation"] == "video"]
-    check(bool(h3) and all(x["service"] == "runpod" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
-          f"video MiniMax H3'e (RunPod Serverless) yazıldı ({len(h3)} çağrı)")
-    services = [x["id"] for x in c.get("/settings").json()["services"]]
-    check("runpod" not in services, f"RunPod Ayarlar'daki servislerde yok ({', '.join(services)})")
+    check(bool(h3) and all(x["service"] == "vast" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
+          f"video MiniMax H3'e (vast.ai) yazıldı ({len(h3)} çağrı)")
     ov = overview(pid)
     modes = {sc["scene_code"]: (sc["h3_mode"], sc["keyframe_model"]) for sc in ov["scenes"]}
     check(all(sc["h3_mode"] == "fl2va" and sc["keyframe_url"] for sc in ov["scenes"])

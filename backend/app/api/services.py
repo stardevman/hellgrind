@@ -99,13 +99,6 @@ def _missing(service: str) -> list[str]:
     return missing_packages(service)
 
 
-def fal_required() -> bool:
-    """Ücretli modda fal.ai zorunlu mu: taslak video motoru (H3 Max / Seedance 2.5) ya da kare çizimi fal.ai'deyse."""
-    from app.engine.fal_plan import is_fal, platform
-    draft = settings.video_draft_engine
-    return (is_fal(draft) and platform(draft) == "fal") or settings.keyframe_platform == "fal"
-
-
 def higgsfield_selected() -> bool:
     """Ayarlar'daki taslak ya da final motoru Higgsfield'de (MAGI-2) mi."""
     from app.engine.fal_plan import HIGGSFIELD_ENGINES
@@ -116,9 +109,6 @@ def _needed(service: str) -> tuple[bool, str]:
     """Servis şu ayarlarla ücretli modda çağrılır mı; çağrılmıyorsa neden."""
     if service == "vast" and settings.h3_platform != "vast":
         return False, "deneysel ve kapalı: video fal.ai'de (H3 Max, Seedance 2.5) üretilir (Platform ayarı)"
-    if service == "fal" and not fal_required() and not _key("FAL_KEY")["set"]:
-        return False, ("isteğe bağlı: taslak motoru ve kare çizimi fal.ai'de değil; anahtar yoksa Seedance seçilemez, "
-                       "storyboard karesi yerel çizilir ve dudak senkronu atlanır")
     if service == "higgsfield" and not higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
         return False, ("isteğe bağlı: taslak ve final motoru MAGI-2 değil; anahtar girilince MAGI-2 projede ya da çekimde "
                        "seçilebilir")
@@ -233,13 +223,13 @@ def set_mode(body: ModeIn, s: Session = Depends(get_session)):
         raise HTTPException(422, "vast.ai API anahtarı tanımlı değil: video MiniMax H3 ile vast.ai makinesinde üretilir. "
                                  "Önce Ayarlar › MiniMax H3 · vast.ai'den anahtarı girin; makineyi sonra \"Yeni makine "
                                  "kirala\" ile kurabilir ya da kimliğini ve adresini elle girebilirsiniz.")
-    if body.paid and "runpod" in (settings.h3_platform, settings.keyframe_platform):
-        raise HTTPException(422, "RunPod servisi kaldırıldı: .env'de H3_PLATFORM ya da KEYFRAME_PLATFORM hâlâ runpod. "
-                                 "H3_PLATFORM=kapali (video fal.ai'de) ve KEYFRAME_PLATFORM=fal yapın.")
+    if body.paid and settings.h3_platform not in ("kapali", "vast"):
+        raise HTTPException(422, f"H3_PLATFORM={settings.h3_platform} geçersiz (RunPod kaldırıldı): .env'de H3_PLATFORM=kapali "
+                                 "(video fal.ai'de) ya da vast (deneysel) yapın.")
     if body.paid and higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
         raise HTTPException(422, "Higgsfield anahtarı tanımlı değil: taslak ya da final video motoru MAGI-2 (Higgsfield). "
                                  "Önce Ayarlar › Higgsfield'den anahtarı (KEY_ID:KEY_SECRET) girin ya da motoru değiştirin.")
-    if body.paid and fal_required() and not _key("FAL_KEY")["set"]:
+    if body.paid and not _key("FAL_KEY")["set"]:                # kareler ve video motorları fal.ai'de
         raise HTTPException(422, "fal.ai anahtarı tanımlı değil: video (H3 Max taslak, Seedance 2.5 final) ve kareler "
                                  "fal.ai'de üretilir. Önce Ayarlar › fal.ai'den anahtarı girin.")
     note = None
@@ -359,7 +349,7 @@ def outputs_action(body: OutputsIn):
         if running and running.get("state") in ("starting", "waiting", "downloading"):
             raise HTTPException(409, "Eksik çıktılar zaten indiriliyor.")
         return {"retrieval": vast_box.start_retrieval(body.instance_id, body.destroy_after)}
-    if body.instance_id.startswith("runpod:"):           # RunPod: silinecek makine yok, yalnızca kayıp kabul edilir
+    if body.instance_id.startswith("runpod:"):           # RunPod kaldırıldı: eski kayıtlar yalnızca kayıp kabul edilir
         from app.live import h3_outputs
         lost = h3_outputs.mark_lost(body.instance_id)
         vast_box._event("h3_outputs_abandoned", instance_id=body.instance_id, lost=lost)

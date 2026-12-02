@@ -115,7 +115,7 @@ function PlanTotal({ projectId }: { projectId: string }) {
         <span className="small dim">Final'e yükseltme <b className="mono">{usdTr(plan.upgrade_total_usd)}</b>
           <span className="faint"> · {ENGINE_TR[plan.engines.draft] ?? plan.engines.draft} → {ENGINE_TR[plan.engines.final] ?? plan.engines.final}</span></span>
       )}
-      {off > 0 && <span className="warn small">{off} çekim kapalı motorda (RunPod): denetçiden H3 Max'e geçin.</span>}
+      {off > 0 && <span className="warn small">{off} çekim kapalı motorda (MiniMax H3): denetçiden H3 Max'e geçin.</span>}
       <button className="btn" type="button" aria-expanded={up} disabled={busy || frozen}
         title={frozen ? "Üretim durduruldu, önce Üretime devam et" : "1080p altındaki bütün kazanan klipler; uç nokta, klip başına tahmin, toplam ve kalan bütçe gösterilir"}
         onClick={() => setUp(!up)}>Bütün filmi 1080p'ye upscale et (son montajdan önce)</button>
@@ -231,7 +231,7 @@ function ShotBin({ onPick }: { onPick: () => void }) {
                         <StatusDot status={sc.status} />
                         <span className="mono faint">{usd(sc.spent_usd)}</span>
                         {sc.cut_tier === "draft" && <span className="tag warn">Taslak</span>}
-                        {sc.engine_disabled && <span className="tag bad" title="MiniMax H3 (RunPod) kapalı: denetçiden H3 Max'e geçin">Motor kapalı</span>}
+                        {sc.engine_disabled && <span className="tag bad" title="MiniMax H3 (vast.ai) kapalı: denetçiden H3 Max'e geçin">Motor kapalı</span>}
                         {sc.upgrade_requested && <span className="tag info">İyileştirilecek</span>}
                         {sc.in_cut === false && <span className="tag" title="Montaj ve dışa aktarma bu çekimi atlar">Filmde yok</span>}
                         {sc.generation && <span className="tag warn" title={`${sc.generation.message} Farklı üretimden: ${sc.generation.mismatched.join(", ")}.`}>karma üretim</span>}

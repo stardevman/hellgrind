@@ -8,11 +8,11 @@ import sys
 
 from app.config import settings
 
-PAID_KEYS = ("runpod_api_key", "vast_api_key", "h3_api_key", "fal_key", "higgsfield_key", "anthropic_api_key",
+PAID_KEYS = ("vast_api_key", "h3_api_key", "fal_key", "higgsfield_key", "anthropic_api_key",
              "elevenlabs_api_key")
 # Servis başına ücretli paketler (requirements-live.txt). ElevenLabs, Higgsfield, vast.ai ve H3 sunucusu yalnızca httpx
 # kullanır.
-PACKAGES = {"runpod": (), "vast": (), "fal": ("fal_client",), "higgsfield": (), "anthropic": ("anthropic", "langgraph", "langchain_anthropic"), "elevenlabs": ()}
+PACKAGES = {"vast": (), "fal": ("fal_client",), "higgsfield": (), "anthropic": ("anthropic", "langgraph", "langchain_anthropic"), "elevenlabs": ()}
 
 
 class PaidCallBlocked(RuntimeError):
@@ -35,7 +35,7 @@ def guard(key_name: str) -> str:
 
 def no_image_generation(what: str = "görsel") -> None:
     """Referans modu (VIDEO_INPUT_MODE=reference): hiçbir kare ya da görsel üretim uç noktası çağrılmaz. Görsel üreten
-    her ücretli giriş noktası (fal Qwen ve Flux, RunPod/vast.ai kare iş akışları) önce bunu çağırır."""
+    her ücretli giriş noktası (fal Qwen ve Flux, vast.ai iş akışları) önce bunu çağırır."""
     if settings.video_input_mode != "keyframe":
         raise PaidCallBlocked(f"Referans modunda {what} üretilmez (VIDEO_INPUT_MODE=reference): video yalnızca onaylı "
                               "referans görselleri ve senaryodan üretilir; referans görselini yükleyin.")

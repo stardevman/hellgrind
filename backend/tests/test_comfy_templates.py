@@ -73,7 +73,7 @@ def test_unused_reference_slots_are_pruned(n, kept):
 
 def test_filled_values_land_as_numbers_and_the_first_frame_is_named_in_the_prompt():
     job = vast_h3.build_job(GenRequest(prompt="Kerem crosses the bridge", seed=7, resolution="720p", duration_s=5.0,
-                                       image_url="data:image/jpeg;base64,AAAA"), server="runpod://ep")
+                                       image_url="data:image/jpeg;base64,AAAA"), server="http://h3.test")
     assert job.prompt.endswith(vast_h3.FIRST_FRAME_NOTE)
     values = {"prompt": job.prompt, "seed": job.seed, "width": job.width, "height": job.height, "duration": job.seconds,
               "first_frame": "hg_1.jpg", "filename_prefix": "hellgrind/i2v_x", "unet_variant": "fp8_scaled"}

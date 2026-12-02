@@ -11,7 +11,7 @@ Senaryodan film üreten otonom bir animasyon hattı. Bu aşamada hattın **tamam
 3. **Tek bir stil dili kullanır.** Işık dili, hareket tarzı ve render kuralları projenin sürümlü *stil kılavuzundan* gelir ve her çekimin prompt'una aynı ifadeyle eklenir. Kılavuz değişince önce hangi çekimlerin yeniden üretileceği ve kaça mal olacağı gösterilir; yönetmen onaylamadan hiçbir şey üretilmez.
 4. **Önce storyboard, sonra kaba kurgu.** Her çekimin storyboard karesi yönetmen onayından geçer (istenirse zorunlu). Taslak geçiş yalnızca test turuyla filmin kaba kurgusunu çıkarır; yalnızca zayıf bulunan çekimler tam turla iyileştirilir.
 5. **Her çekim için yöntem seçtirir.** Çekim yapay zekâyla üretilebilir, bir previs (3D taslak) rehberinden çıkarılabilir ya da dışarıda bitirilip yüklenebilir. Üretilen klipler elle düzeltilip yeniden yüklenebilir; orijinal korunur.
-6. **Çekimleri üretir.** Varsayılan olarak her çekim için **tek aday** üretir. Skor düşükse (kalite kapısından kaldıysa) kendiliğinden yeni aday üretmez: Kurgu sayfasındaki denetçi "Yeni aday üreteyim mi?" diye sorar, kaç aday istendiğine göre tahmini ek maliyeti ve kalan bütçeyi gösterir; yeni adaylar yalnızca onayla üretilir ve en yüksek skorlu olan kurguya girer (önceki aday silinmez). Proje ayarı `candidate_mode: "multi"` eski akışı açar: önce hızlı bir *test turu*, sonra dalgalar halinde *tam tur*. Ücretsiz modda klipler yerel bir prosedürel motorla çizilir; ücretli modda taslak **MiniMax H3 Max**, final **Seedance 2.5** ile fal.ai'de üretilir (kendi barındırdığımız MiniMax H3 / RunPod kapalıdır).
+6. **Çekimleri üretir.** Varsayılan olarak her çekim için **tek aday** üretir. Skor düşükse (kalite kapısından kaldıysa) kendiliğinden yeni aday üretmez: Kurgu sayfasındaki denetçi "Yeni aday üreteyim mi?" diye sorar, kaç aday istendiğine göre tahmini ek maliyeti ve kalan bütçeyi gösterir; yeni adaylar yalnızca onayla üretilir ve en yüksek skorlu olan kurguya girer (önceki aday silinmez). Proje ayarı `candidate_mode: "multi"` eski akışı açar: önce hızlı bir *test turu*, sonra dalgalar halinde *tam tur*. Ücretsiz modda klipler yerel bir prosedürel motorla çizilir; ücretli modda taslak **MiniMax H3 Max**, final **Seedance 2.5** ile fal.ai'de üretilir (kendi barındırdığımız MiniMax H3 kapalıdır).
 7. **Kalite kontrolünden geçirir.** Siyah ya da donmuş klipleri gerçek FFmpeg filtreleriyle bulur, eşiği geçemeyeni anında eler ve geriye en iyi birkaç klibi *rafine havuz* olarak bırakır.
 8. **Rengi ve sürekliliği denetler.** Film geneli bir LUT ve çekim bazında renk ayarı uygular; ardışık çekimler arasındaki renk sıçramalarını bulur ve tek tıkla uygulanabilir bir düzeltme önerir.
 9. **Sesi ve montajı yapar.** Türkçe geçici konuşma (yerel Okur modeli; yedek espeak-ng), sesin replikle uyuştuğunun denetimi (yerel Duyu-small), diyalog altında müziğin kısılması, ses seviyesi dengeleme.
@@ -618,10 +618,9 @@ uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai ve H
 ElevenLabs, Anthropic ve fal.ai olmadan, yalnızca kendi H3 sunucunuzla gerçek üretimi denemek için (sunucu kurulumu:
 *Video motoru: MiniMax H3* bölümü):
 
-1. **RunPod Ayarlar'dan kaldırıldı** (2026-12-02): servis kartı, `RUNPOD_*` alanları ve uç nokta düğmeleri panelde yok;
-   kod `app/live/runpod_h3.py` ve `backend/runpod/` altında duruyor ama panelden seçilemez. `.env`'de `H3_PLATFORM=runpod`
-   ya da `KEYFRAME_PLATFORM=runpod` kalmışsa ücretli moda geçiş reddedilir. Kendi H3 sunucunuzla deneme yalnızca vast.ai
-   (deneysel) ile yapılır: **Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`**.
+1. **RunPod kaldırıldı** (2026-12-02): kodu, worker imajı ve ayarları silindi. `.env`'de `H3_PLATFORM=runpod` kalmışsa
+   ücretli moda geçiş reddedilir. Kendi H3 sunucunuzla deneme yalnızca vast.ai (deneysel) ile yapılır:
+   **Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`**; kareler fal.ai'de çizilir (fal.ai anahtarı gerekir).
 2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (vast.ai ve fal.ai anahtarı ya da kalite
    skorlayıcısı hazır değilse düğme kapalıdır).
 3. **Senaryo › Yeni proje**: yoğunluk olarak **MiniMax H3 denemesi** seçin. Bu seçim:
@@ -644,7 +643,7 @@ bu görselden çizilir: yüz, saç, göz ve kıyafet korunur, sahne, poz ve kadr
 (Seedance) üretilir. Görsel fal deposuna bir kez yüklenir (ücretsiz).
 
 MiniMax H3 çekimlerinde (varsayılan) Flux kullanılmaz: karakterin durağan görseli ilk kareye Qwen-Image-Edit-2511 ile
-girer (RunPod worker'ında, `edit_keyframe.json`; image 1 ana karakter), video bu kareden FL2VA ile üretilir. Çekim elle
+girer (fal.ai'de; image 1 ana karakter), video bu kareden FL2VA ile üretilir. Çekim elle
 Ref2VA'ya alınırsa çekimdeki bütün karakterlerin durağan görselleri (en çok 9) istekte referans olarak gider ve istemde
 `<Picture 1> is Kerem` gibi eşlenir.
 
@@ -681,9 +680,8 @@ dolunca Kill-Switch üretimi durdurur.
 
 ## Video motoru: fal.ai (taslak MiniMax H3 Max, final Seedance 2.5)
 
-RunPod uç noktası ve volume silindi: kendi barındırdığımız MiniMax H3 **kapalıdır** (`H3_PLATFORM=kapali`, varsayılan;
-dakikalık RunPod görevi ve bağlantı sınaması hiçbir RunPod çağrısı yapmaz, Ayarlar kartı "RunPod: kapalı (endpoint
-silindi)" der). Kod duruyor: `H3_PLATFORM=runpod` ile yeniden açılır. Yönetmenin ücretli karşılaştırma testinde (aynı 5
+RunPod kaldırıldı (2026-12-02): kendi barındırdığımız MiniMax H3 **kapalıdır** (`H3_PLATFORM=kapali`, varsayılan); yalnızca
+vast.ai'de deneysel olarak açılır (`H3_PLATFORM=vast`). Yönetmenin ücretli karşılaştırma testinde (aynı 5
 referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak için **MiniMax H3 Max** seçildi; Kling O3 elendi.
 
 - **İş akışı:** yeni çekimler taslak motoruyla (`VIDEO_DRAFT_ENGINE=h3max`, proje ayarı `draft_engine` önce gelir) üretilir:
@@ -707,7 +705,7 @@ referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak iç
 - **Kuru çalıştır:** `POST /api/scenes/{id}/render?dry_run=true` ve `GET /api/projects/{id}/render-plan?dry_run=true`
   fal.ai'ye gitmeden uç noktayı, tam istek gövdesini (dosyalar yerel anahtar ve SHA-256 olarak; yükleme yapılmaz), referans
   numaralandırmasını, maliyet tahminini ve motor/mod gerekçesini döndürür.
-- **Kareler fal.ai'de** (`KEYFRAME_PLATFORM=fal`): Qwen-Image-2512 (`fal-ai/qwen-image-2512`, 0,02 $/MP), Qwen-Image-Edit-2511
+- **Kareler fal.ai'de**: Qwen-Image-2512 (`fal-ai/qwen-image-2512`, 0,02 $/MP), Qwen-Image-Edit-2511
   (`fal-ai/qwen-image-edit-2511`, 0,03 $/MP; zincir, compose, kırp + iyileştir), açı değişimi Multiple Angles LoRA ile
   (`fal-ai/qwen-image-edit-2511/lora`, 0,035 $/MP; `loras[].path` Hugging Face adresi, istem "<sks> azimut yükseklik
   uzaklık" biçiminde). Hazır `fal-ai/qwen-image-edit-2511-multiple-angles` uç noktası açıyı sayıyla ister ve "<sks>" metnini
@@ -891,14 +889,13 @@ kuyruğa iş girmez. Taslak ya da final motoru MAGI-2 iken anahtar yoksa ücretl
   sahne 0,80 $. Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
   "Higgsfield" satırı olarak görünür.
 
-## Video motoru: MiniMax H3 (RunPod Serverless) — kapalı
+## Video motoru: MiniMax H3 (kendi sunucumuz, vast.ai) — kapalı
 
-Ücretli modda test turu, tam tur, hareket testi, karakter dönüş videosu ve düzenlenmiş ilk kareden video **MiniMax H3**
-ile üretilir. Varsayılan platform **RunPod Serverless**: modeller bir Network Volume'da (CA-MTL-1), iş geldikçe worker açılır,
-iş yokken sıfır worker (kurulum, fiyat ve bütçe: `backend/runpod/README.md`). vast.ai arka ucu **deneyseldir ve kapalıdır**
-(Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`; RunPod 2026-12-02'de Ayarlar'dan kaldırıldı); aşağıdaki *Sunucu*, *Yedek makine*, *Sertifika sabitleme* ve *Makine
-yönetimi* bölümleri yalnızca vast.ai içindir, bilinen sorunları *vast.ai: bilinen sorunlar*'dadır. Yeni her çekim H3'e yönlenir; bir çekimi **Seedance** (fal.ai) ile
-üretmek isterseniz Kurgu › denetçi › **Motor** listesinden seçin. Seçim, senaryo yeniden işlense de korunur.
+`H3_PLATFORM=vast` iken test turu, tam tur, hareket testi, karakter dönüş videosu ve düzenlenmiş ilk kareden video
+**MiniMax H3** ile yönetmenin vast.ai'de kiraladığı makinede üretilir (Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`).
+Bu arka uç **deneyseldir ve kapalıdır**; bilinen sorunları *vast.ai: bilinen sorunlar*'dadır. Önceki varsayılan platform
+RunPod Serverless 2026-12-02'de kaldırıldı (kod, worker imajı, ayarlar). H3 çekiminin motoru Kurgu › denetçi › **Motor**
+listesinden seçilir; seçim, senaryo yeniden işlense de korunur.
 
 > **Lisans: önce okuyun.** MiniMax H3 Community License, modelin ve **çıktılarının** (filmin) Avrupa Birliği, Birleşik
 > Krallık, Güney Kore ve ABD'de kullanılmasını, çalıştırılmasını, barındırılmasını, dağıtılmasını ve gösterilmesini ayrı
@@ -908,13 +905,10 @@ yönetimi* bölümleri yalnızca vast.ai içindir, bilinen sorunları *vast.ai: 
 
 ### Bölge: izinli liste
 
-Yasaklı liste yerine **izinli liste** kullanılır (`backend/app/core/regions.py`, her arka uç): yalnızca açıkça onaylanmış
-veri merkezleri ve ülkeler kabul edilir, konumu bilinmeyen makine ya da teklif hiçbir zaman seçilmez.
+Yasaklı liste yerine **izinli liste** kullanılır (`backend/app/core/regions.py`): yalnızca açıkça onaylanmış ülkeler kabul
+edilir, konumu bilinmeyen makine ya da teklif hiçbir zaman seçilmez.
 
-- **RunPod:** varsayılan **CA-MTL-1, CA-MTL-2, CA-MTL-3** (Kanada). **EUR-NO-1** (Norveç) ve **EUR-IS-*** (İzlanda) Ayarlar ›
-  **Kuzey veri merkezleri** açıkken (varsayılan kapalı). Uç noktanın veri merkezi kısıtı RunPod'dan okunur; kısıt yoksa,
-  izinli olmayan bir merkez varsa ya da okunamazsa üretim başlamaz.
-- **vast.ai:** varsayılan yalnızca Kanada; Kuzey açıkken Norveç ve İzlanda.
+- **vast.ai:** varsayılan yalnızca Kanada; Ayarlar › **Kuzey veri merkezleri** açıkken (varsayılan kapalı) Norveç ve İzlanda.
 - **Her zaman yasaklı** (izinli listede olsa da): AB, Birleşik Krallık, Güney Kore, ABD ve denizaşırı toprakları. ABD:
   Porto Riko, Guam, ABD Virjin Adaları, Amerikan Samoası, Kuzey Mariana Adaları, ABD Küçük Dış Adaları. AB en dış bölgeleri:
   Kanarya Adaları, Fransız Guyanası, Réunion, Guadeloupe, Martinik, Mayotte, Saint-Martin, Azorlar, Madeira. Panel daha önce
@@ -927,11 +921,11 @@ Denetçideki **H3 koşulu** her çekim için seçilir:
 
 - **İlk kareden (FL2VA, varsayılan; karakterli çekimlerde de):** çekimin storyboard karesinin yazısız hâli (ya da
   yönetmenin yüklediği kare) her varyasyonun ilk karesidir; test turu (480p) ve tam tur (720p) aynı kareden başlar. Ücretli
-  modda kare RunPod worker'ında çizilir: karakterli çekimde **Qwen-Image-Edit-2511** ile karakterin onaylı referansından
-  (`edit_keyframe.json`; image 1 ana karakter — çekim tarifinde adı ilk geçen —, image 2 / 3 ikinci karakter ya da mekân;
+  modda kare fal.ai'de çizilir: karakterli çekimde **Qwen-Image-Edit-2511** ile karakterin onaylı referansından
+  (image 1 ana karakter — çekim tarifinde adı ilk geçen —, image 2 / 3 ikinci karakter ya da mekân;
   istem "Elif is the person in image 1" diye başlar, ardından çekim tarifi, kamera ve proje stili), karaktersiz çekimde
-  Qwen-Image ile metinden (`keyframe.json`). Ayarlar: `KEYFRAME_CHARACTER_PROVIDER` (qwen_edit varsayılan | qwen) ve
-  `QWEN_EDIT_MODE` (Tam 40 adım cfg 4 / Orta 20 adım cfg 4 / Lightning 4 adım cfg 1; projede Senaryo › Yoğunluk'tan da
+  Qwen-Image-2512 ile metinden. Ayarlar: `KEYFRAME_CHARACTER_PROVIDER` (qwen_edit varsayılan | qwen) ve
+  `QWEN_EDIT_MODE` (Tam 40 adım / Orta 20 adım / Lightning 10 adım, hızlandırma yüksek; projede Senaryo › Yoğunluk'tan da
   seçilir). Kare videoyla aynı kalite kapısından geçer;
   Qwen-Image-Edit karesinde ayrıca karedeki yüz referansa SFace ile en az `identity_threshold` (0,60) benzemelidir. Geçemezse
   yeni seed'le en çok 2 kez yeniden çizilir (her deneme maliyetiyle harcama geçmişine yazılır); yine olmazsa çekim "Kare
@@ -1092,9 +1086,6 @@ Denetçideki **H3 koşulu** her çekim için seçilir:
     **Bu kareyi ve sonrakileri yeniden çiz** aynı işi tek kare için yapar.
   - **Görsel önbelleği:** yeniden çizilen kare aynı dosyaya yazılır; panel adresi kare sürümünü taşır (`&v=`) ve
     `storyboard/` dosyaları ETag ile her seferinde doğrulanır.
-  - **Şerit incelemesinde boşta bekleme:** kare işinden sonra 15 dk boyunca uç noktanın boşta beklemesi
-    `RUNPOD_REVIEW_IDLE_S` (300 sn) olur, sonra `RUNPOD_IDLE_TIMEOUT_S`'e döner; art arda yeniden çizimler soğuk başlatma
-    (~195 sn) ödemez. Boşta süre geçerli değerle faturalanır.
   - **Süre:** H3 kare sayısını 17n+5'e yukarı yuvarlar (4 sn → 4,46 sn); montajda hedef süreye kesilir. Devam eden çekim
     baştan kesilir, varış ucu korunur.
 - **Karakter referanslarıyla (Ref2VA, elle seçilir):** çekim bazında denetçiden seçilir; kare çizilmez. Çekimdeki karakterlerin
@@ -1229,7 +1220,7 @@ da iptal eder. Bu arada aynı sahne ikinci kez kuyruğa verilmez ("toplu üretim
 
 ### vast.ai: bilinen sorunlar (ilk gerçek deneme, Ekim 2026)
 
-vast.ai arka ucu **deneyseldir ve varsayılan olarak kapalıdır** (Ayarlar › MiniMax H3 › Platform: `runpod`). İlk gerçek
+vast.ai arka ucu **deneyseldir ve varsayılan olarak kapalıdır** (Ayarlar › MiniMax H3 · vast.ai › Platform: `kapali`). İlk gerçek
 denemede görülen ve henüz düzeltilmeyen sorunlar; arka uç yeniden açılırsa önce bunlar ele alınmalı:
 
 - **Pazaryeri modeli otonom hatta uymuyor:** durdurulan makinenin GPU'su başkasına kiralandı, makine yeniden başlatılamadı;
@@ -1362,21 +1353,15 @@ Bilinmesi gerekenler:
 | `SCORE_FACE_WEIGHT` | `0.4` | Birleşik skorda yüz kimliğinin payı (karede yüz görünüyorsa) |
 | `PROMPT_TRANSLATION` | `auto` | `auto`: ücretli modda Türkçe tarifler İngilizceye çevrilir; `on`: her zaman; `off`: hiç (senaryoyu İngilizce yazın) |
 | `VAST_API_KEY`, `FAL_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir); MiniMax H3'ün kilidi vast.ai API anahtarıdır |
-| `H3_PLATFORM` | `runpod` | MiniMax H3'ün platformu: `runpod` (Serverless) ya da `vast` (deneysel, kapalı) |
-| `RUNPOD_API_KEY`, `RUNPOD_ENDPOINT_ID`, `RUNPOD_NETWORK_VOLUME_ID` | boş | RunPod anahtarı, Serverless uç nokta ve modellerin volume'u |
-| `RUNPOD_DATACENTER` / `H3_ALLOW_NORDIC` | `CA-MTL-1` / `false` | Volume'un veri merkezi; Kuzey merkezlerini (EUR-NO-1, EUR-IS-*) izinli listeye ekle |
-| `RUNPOD_GPU_TYPES` / `RUNPOD_IDLE_TIMEOUT_S` / `RUNPOD_MIN_BALANCE_USD` | `RTX 5090,RTX PRO 6000` / `60` / `10` | Uç noktanın GPU tipleri, worker'ın boşta bekleme süresi (sn), bakiye eşiği ($) |
-| `RUNPOD_GPU_POOLS` | `auto` | **Ayarları uç noktaya uygula**'nın yazdığı GPU havuzları: `auto` (GPU tiplerinden) ya da ör. yalnızca `ADA_32_PRO` (RTX 5090; RTX PRO 6000 havuzu eklenmeden `RUNPOD_WORKERS_MAX` 2-3 worker) |
-| `RUNPOD_REVIEW_IDLE_S` | `300` | Storyboard şeridi incelemesinde (son kare işinden sonra 15 dk) geçici boşta bekleme, sn; `0` kapalı |
+| `H3_PLATFORM` | `kapali` | Kendi barındırdığımız MiniMax H3: `kapali` (video fal.ai'de) ya da `vast` (deneysel) |
+| `H3_ALLOW_NORDIC` | `false` | Kuzey ülkelerini (Norveç, İzlanda) vast.ai izinli listesine ekle |
 | `H3_UNET_VARIANT` | `fp8_scaled` | H3 DiT dosyası: `fp8_scaled` (cu128 worker imajı) ya da `int8_convrot` (cu130 torch'lu imaj gerekir); klip meta verisine yazılır |
-| `RUNPOD_MAX_PENDING_JOBS` | `6` | Bir projede RunPod'da aynı anda en çok bekleyen/çalışan iş; fazlası yer açılana dek gönderilmez |
 | `KEYFRAME_CHARACTER_PROVIDER` | `qwen_edit` | Karakterli çekimin ilk karesi: `qwen_edit` (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da `qwen` (Qwen-Image, yalnızca metinden; kimlik kayabilir) |
-| `QWEN_EDIT_ANGLES` | `off` | Multiple Angles LoRA (kesmede açı değişimi); `on` yalnızca dosya volume'da `models/loras/` altındaysa |
+| `QWEN_EDIT_ANGLES` | `off` | Multiple Angles LoRA (kesmede açı değişimi); fal.ai'de `QWEN_EDIT_ANGLES_LORA_URL` adresinden yüklenir |
 | `QWEN_EDIT_ANGLES_LORA` | `qwen-image-edit-2511-multiple-angles-lora.safetensors` | LoRA dosya adı (fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA, Apache-2.0) |
 | `QWEN_EDIT_ANGLES_STRENGTH` | `0.9` | LoRA gücü (önerilen 0,8-1,0) |
 | `QWEN_EDIT_ANGLES_MODE` | `full` | Açı karesinin kalitesi (`full` / `medium` / `lightning`; Lightning ile uyumu ilk gerçek koşuda karşılaştırılacak) |
 | `QWEN_EDIT_MODE` | `full` | Karakterli ilk kare kalitesi: `full` 40 adım cfg 4 (~195 sn), `medium` 20 adım cfg 4 (~100 sn), `lightning` 4 adım cfg 1 (~15 sn); proje ayarı `qwen_edit_mode` önce gelir |
-| `REFERENCE_FAL_FALLBACK` | `false` | Referans görseli için RunPod'da Qwen-Image yoksa fal.ai Flux'a düş (FLUX.1 [dev] ağırlıkları ticari olmayan lisanslı) |
 | `VAST_INSTANCE_ID` | boş | H3 makinesinin vast.ai kimliği (boşta durdurma, otomatik başlatma, konum) |
 | `H3_BACKEND` | `comfyui` | `comfyui` ya da `sglang` (deneysel) |
 | `H3_ENDPOINT_URL` / `H3_REF_ENDPOINT_URL` | boş | SGLang FL2VA ya da ComfyUI adresi; Ref2VA sunucusu (ComfyUI'de boşsa aynı sunucu) |
@@ -1434,13 +1419,12 @@ backend/
     api/         projects, scenes, methods, grade, sequences, storyboard, assets, style, budget, history, export, services, panel,
                  plan, deps, uploads
     worker/      celery_app, tasks, dispatch
-    live/        ücretli kilit (guard), runpod_h3 (MiniMax H3, RunPod Serverless), vast_h3, vast_box ve vast_api (deneysel),
+    live/        ücretli kilit (guard), vast_h3, vast_box ve vast_api (MiniMax H3, deneysel), fal_qwen (kareler),
                  h3_outputs (çıktı güvencesi), tls_pin, fal_video, elevenlabs, hermes_llm, probe
-    core/regions izinli bölgeler (RunPod veri merkezleri, vast.ai ülkeleri)
+    core/regions izinli bölgeler (vast.ai ülkeleri)
   requirements-live.txt        yalnızca ücretli entegrasyonlar için ek bağımlılıklar
   requirements-quality.txt     gerçek kalite skorlayıcısı (ücretsiz, yerel modeller; imajda kurulu)
   scripts/smoke.py  scripts/fetch_models.py   duman testi; model dosyalarını indirip doğrulama
-  runpod/                      RunPod: setup_volume.sh (modeller Network Volume'a), worker/ (Dockerfile, handler.py), README.md
   vast/setup.sh                MiniMax H3 makinesi kurulumu (vast.ai, deneysel: ComfyUI, H3 int8 modelleri, görsel modeli)
   tests/
 ```

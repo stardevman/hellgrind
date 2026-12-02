@@ -10,17 +10,17 @@ const video: VideoMeta = {
     { id: "h3max", label: "MiniMax H3 Max (fal.ai)", disabled: false },
     { id: "seedance25", label: "Seedance 2.5 (fal.ai)", disabled: false },
     { id: "seedance", label: "Seedance 2.0 fast (fal.ai)", disabled: false },
-    { id: "h3", label: "MiniMax H3 (RunPod)", disabled: true },
+    { id: "h3", label: "MiniMax H3 (vast.ai)", disabled: true },
   ],
   h3max_resolutions: ["480P", "768P", "1080P"], seedance25_resolutions: ["480p", "720p", "1080p"],
   h3max_resolution: "768P", seedance25_resolution: "720p", seedance25_audio: false,
 };
 
 describe("video motorları", () => {
-  it("H3 Max varsayılan; RunPod'daki H3 kapalı ve seçilemez", () => {
+  it("H3 Max varsayılan; kendi H3'ümüz kapalı ve seçilemez", () => {
     const c = engineChoices(video);
     expect(c.map((e) => e.id)).toEqual(["h3max", "seedance25", "seedance", "h3"]);
-    expect(c[3]).toEqual({ id: "h3", label: "MiniMax H3 (RunPod) (kapalı)", disabled: true });
+    expect(c[3]).toEqual({ id: "h3", label: "MiniMax H3 (vast.ai) (kapalı)", disabled: true });
     expect(c.filter((e) => e.disabled)).toHaveLength(1);
   });
   it("meta yoksa yerel liste; çekimin eski motoru sona eklenir", () => {

@@ -1,14 +1,11 @@
-"""Karakterli çekimin ilk karesi Qwen-Image-Edit-2511 ile, video FL2VA ile (RunPod'daki ikinci test turundan):
-- karakterli çekim varsayılan olarak FL2VA; kare edit_keyframe.json ile karakterin onaylı referansından (image 1 ana
+"""Karakterli çekimin ilk karesi Qwen-Image-Edit-2511 ile (fal.ai), video FL2VA ile:
+- karakterli çekim varsayılan olarak FL2VA; kare Qwen-Image-Edit-2511 ile karakterin onaylı referansından (image 1 ana
   karakter), H3 tuvalinde (1280x704);
 - kare kimlik kapısından geçer (SFace, referansa karşı ≥ identity_threshold), en çok 2 yeniden deneme; geçemezse
   "Kare inceleme gerekiyor" ve video üretilmez; her deneme harcama geçmişine yazılır;
 - kuyrukta Qwen-Image ve Qwen-Image-Edit kareleri ayrı model grupları; Seedance aynı kareyi kullanır;
 - tahmini maliyet (çekim başına ve toplam) ve "Üretim (ekonomik)" ön ayarı.
-Sahte RunPod (ağ yok); gerçek bir RunPod işi çalışmaz."""
-import json
-import pathlib
-
+Sahte fal.ai (ağ yok); gövde gerçek kurulur."""
 import pytest
 from PIL import Image
 from sqlalchemy import select, text
@@ -20,19 +17,12 @@ from app.core.state import load_characters
 from app.db import session_scope
 from app.models import Asset, Scene
 from app.quality import gate, scorer
-from tests.test_runpod import runpod  # noqa: F401  (sahte RunPod fikstürü)
-
-FLOWS = pathlib.Path(__file__).resolve().parents[2] / "comfy-workflows"
-if not FLOWS.exists():                                        # konteynerde depo kökü /comfy-workflows'a bağlanır
-    FLOWS = pathlib.Path("/comfy-workflows")
 
 
 @pytest.fixture
-def edit(runpod, tmp_path):  # noqa: F811
-    """Sahte RunPod + gerçek edit_keyframe.json şablonu (budama ve doldurma yolu sınansın)."""
-    target = pathlib.Path(settings.h3_comfy_workflow_dir) / "edit_keyframe.json"
-    target.write_text((FLOWS / "edit_keyframe.json").read_text())
-    return runpod
+def edit(frames):
+    """Ücretli mod + sahte fal.ai kare çizimi (conftest.frames; Qwen-Image-Edit gövdesi gerçek kurulur)."""
+    return frames
 
 
 def character_shot(pid, code: str, tmp_path, lock: bool = True) -> str:
@@ -68,11 +58,11 @@ def identity(monkeypatch):
 
 
 def edit_runs(fake) -> list[dict]:
-    return [r for r in fake.runs if "170:151" in r["input"]["workflow"]]
+    return fake.edits()
 
 
 def qwen_runs(fake) -> list[dict]:
-    return [r for r in fake.runs if r["input"]["hellgrind"]["kind"] == "keyframe" and "170:151" not in r["input"]["workflow"]]
+    return fake.texts()
 
 
 def ledger(pid, label: str) -> list[float]:
@@ -91,13 +81,13 @@ def test_a_character_shot_gets_its_first_frame_from_qwen_edit_on_the_h3_canvas(e
     assert keyframe_blocks(pid, sid) is False                       # kare çizildi, kapıdan geçti: video üretilebilir
     runs = edit_runs(edit)
     assert len(runs) == 1 and qwen_runs(edit) == []
-    wf, images = runs[0]["input"]["workflow"], runs[0]["input"]["images"]
-    assert (wf["172"]["inputs"]["width"], wf["172"]["inputs"]["height"]) == (1280, 704)
-    assert wf["170:168"]["inputs"]["value"] is False                 # Lightning varsayılan kapalı (40 adım, cfg 4)
-    prompt = wf["170:151"]["inputs"]["prompt"]
+    args = runs[0]["args"]
+    assert runs[0]["endpoint"] == settings.fal_qwen_edit_endpoint and args["image_size"] == {"width": 1280, "height": 704}
+    assert (args["num_inference_steps"], args["acceleration"]) == (40, "none")    # tam kalite varsayılan (40 adım, cfg 4)
+    prompt = args["prompt"]
     assert "must look exactly like image 1" in prompt and "must look exactly like image 2" in prompt and "image 3" not in prompt
-    assert len(images) == 2 and "171" not in wf and "image3" not in wf["170:149"]["inputs"]   # iki karakter, mekân yok
-    assert wf["41"]["inputs"]["image"] == images[0]["name"] and wf["83"]["inputs"]["image"] == images[1]["name"]
+    keys = edit.keys(runs[0])                                       # iki karakter, mekân yok
+    assert len(keys) == 2 and all(k.startswith("assets/") and "/still/" in k for k in keys) and keys[0] != keys[1]
     with session_scope() as s:
         sc = s.get(Scene, sid)
         assert (sc.board_source, sc.board_status, sc.h3_mode) == ("qwen_edit", "pending", None)
@@ -112,7 +102,7 @@ def test_a_frame_that_fails_the_identity_gate_three_times_stops_the_shot(edit, s
     sid = character_shot(pid, "S002_SH01", tmp_path)
     assert keyframe_blocks(pid, sid) is True                        # video üretilmez
     assert len(edit_runs(edit)) == 3                                # ilk deneme + 2 yeniden deneme
-    seeds = [r["input"]["workflow"]["170:169"]["inputs"]["seed"] for r in edit_runs(edit)]
+    seeds = [r["args"]["seed"] for r in edit_runs(edit)]
     assert len(set(seeds)) == 3
     with session_scope() as s:
         sc = s.get(Scene, sid)
@@ -125,7 +115,7 @@ def test_a_frame_that_fails_the_identity_gate_three_times_stops_the_shot(edit, s
         calls = s.execute(text("SELECT details->>'frame_attempt', model, operation FROM service_calls WHERE project_id = :p "
                                "AND label = 'h3:storyboard:qwen_edit' ORDER BY details->>'frame_attempt'"),
                           {"p": pid}).all()
-    assert [tuple(c) for c in calls] == [(f"{i}/3", "Qwen/Qwen-Image-Edit-2511 (ComfyUI edit_keyframe.json, RunPod)", "storyboard") for i in (1, 2, 3)]
+    assert [tuple(c) for c in calls] == [(f"{i}/3", settings.fal_qwen_edit_endpoint, "storyboard") for i in (1, 2, 3)]
 
 
 def test_a_trial_project_uses_the_uploaded_reference_without_approval(edit, sample_scene, identity, tmp_path):
@@ -158,8 +148,7 @@ def test_a_characterless_shot_uses_plain_qwen_and_the_warning_only_follows_a_tex
     pid, codes = sample_scene()
     storyboard.make_board(pid, codes["S001_SH01"])                  # örnek senaryoda referanssız karakter: metinden
     assert len(qwen_runs(edit)) == 1                                 # Qwen-Image-Edit yalnızca çekim sonu karesi (Kn_end)
-    assert all(r["input"]["workflow"]["170:151"]["inputs"]["prompt"].startswith("Image 1 is the first frame of this shot")
-               for r in edit_runs(edit))
+    assert all(r["args"]["prompt"].startswith("Image 1 is the first frame of this shot") for r in edit_runs(edit))
     sid = character_shot(pid, "S002_SH01", tmp_path)
     monkeypatch.setattr(settings, "keyframe_character_provider", "qwen")    # Ayarlar: karakterli kare de metinden
     storyboard.make_board(pid, sid)
@@ -188,10 +177,11 @@ def test_a_text_frame_is_redrawn_from_the_reference_before_the_video(edit, sampl
         assert s.get(Scene, sid).board_source == "qwen_edit"
 
 
-@pytest.mark.parametrize("mode,lightning,steps", [("full", False, 40), ("medium", False, 20), ("lightning", True, 4)])
+@pytest.mark.parametrize("mode,acceleration,steps", [("full", "none", 40), ("medium", "regular", 20), ("lightning", "high", 10)])
 def test_the_edit_quality_is_a_setting_and_a_project_choice(edit, sample_scene, identity, tmp_path, monkeypatch,
-                                                            mode, lightning, steps):
-    """Tam (40 adım, cfg 4) / Orta (20 adım, cfg 4) / Lightning (LoRA anahtarı: 4 adım, cfg 1). Proje ayarı önce gelir."""
+                                                            mode, acceleration, steps):
+    """Tam (40 adım) / Orta (20 adım, hızlandırma regular) / Lightning (10 adım, hızlandırma high). Proje ayarı önce
+    gelir."""
     from app.engine import storyboard
     from app.models import Project
     identity([0.9])
@@ -201,8 +191,8 @@ def test_the_edit_quality_is_a_setting_and_a_project_choice(edit, sample_scene, 
         p = s.get(Project, pid)
         p.settings = {**(p.settings or {}), "qwen_edit_mode": mode}
     storyboard.make_board(pid, character_shot(pid, "S002_SH01", tmp_path))
-    wf = edit_runs(edit)[0]["input"]["workflow"]
-    assert (wf["170:168"]["inputs"]["value"], wf["170:166"]["inputs"]["value"]) == (lightning, steps)
+    args = edit_runs(edit)[0]["args"]
+    assert (args["acceleration"], args["num_inference_steps"]) == (acceleration, steps)
     with session_scope() as s:
         mode_noted = s.execute(text("SELECT details->>'edit_mode' FROM service_calls WHERE project_id = :p AND "
                                     "label = 'h3:storyboard:qwen_edit'"), {"p": pid}).scalar()
@@ -242,25 +232,12 @@ def test_qwen_and_qwen_edit_frames_are_separate_queue_groups():
 
 # ---------- fiyat ve tahmini maliyet ----------
 
-@pytest.mark.parametrize("mode,seconds", [("full", 195), ("medium", 100), ("lightning", 15)])
-def test_the_qwen_edit_frame_is_priced_from_its_own_row(mode, seconds):
-    rp = pricing.serverless()
-    rate = pricing.runpod_rate()
-    assert pricing.estimate_keyframe("h3", model="qwen_edit", edit_mode=mode) == round(rate * seconds, 4)
-    cold = seconds + rp["keyframe_cold_seconds"] - rp["keyframe_seconds"]
-    assert pricing.estimate_keyframe("h3", model="qwen_edit", edit_mode=mode, cold=True) == round(rate * cold, 4)
-    assert pricing.estimate_keyframe("h3") == round(rate * rp["keyframe_seconds"], 4)
-
-
-def test_the_reader_accepts_the_old_pricing_layout():
-    """Kod ve pricing.yaml birlikte devreye girmezse de okunur: düz render_seconds, keyframe_edit_seconds yok."""
-    old = pricing.table()
-    old = {**old, "serverless": {"runpod": {**{k: v for k, v in old["serverless"]["runpod"].items()
-                                               if not k.startswith("keyframe_edit") and k != "pools"},
-                                           "render_seconds": {"480p": 8, "720p": 16.5}}}}
-    pricing.validate_table(json.dumps(old))
-    assert pricing.estimate_video("h3", "480p", 4, old, mode="ref2va") == pricing.estimate_runpod(32, None, old)
-    assert pricing.estimate_keyframe("h3", old, model="qwen_edit") == pricing.estimate_keyframe("h3", old)
+@pytest.mark.parametrize("mode", ["full", "medium", "lightning"])
+def test_the_qwen_edit_frame_is_priced_per_megapixel_whatever_the_mode(mode):
+    """fal.ai'de fiyat adımdan bağımsızdır: megapiksel başına (yukarı yuvarlanır); açı LoRA'sı kendi satırıyla."""
+    assert pricing.estimate_keyframe("h3", model="qwen_edit", edit_mode=mode) == pricing.estimate_fal_image("qwen_edit")
+    assert pricing.estimate_keyframe("h3") == pricing.estimate_fal_image("qwen_image")
+    assert pricing.estimate_keyframe("h3", model="qwen_edit", angles=True) == pricing.estimate_fal_image("qwen_edit_lora")
 
 
 def test_the_economy_preset_and_the_estimate_per_shot_and_total(api):
@@ -279,9 +256,8 @@ def test_the_economy_preset_and_the_estimate_per_shot_and_total(api):
     assert shot["end_frame_usd"] == pytest.approx(end, abs=1e-4)                  # çekim sonu karesi (Kn_end)
     assert shot["expected_usd"] == pytest.approx(frame + end + 3 * probe + 3 * full, abs=1e-4)
     assert shot["max_usd"] == pytest.approx(3 * frame + 3 * end + 6 * probe + 3 * full, abs=1e-4)
-    loads = r["model_loads"] * pricing.estimate_runpod(pricing.serverless()["cold_start_seconds"])
-    assert r["model_loads"] == 2 and r["cold_start_usd"] == pytest.approx(loads, abs=1e-4)   # Qwen-Image-Edit + FL2VA
-    assert r["expected_usd"] == pytest.approx(sum(s["expected_usd"] for s in r["shots"]) + loads, abs=1e-3)
+    assert r["model_loads"] == 2 and r["cold_start_usd"] == 0          # Qwen-Image-Edit + FL2VA; soğuk başlatma bedeli yok
+    assert r["expected_usd"] == pytest.approx(sum(s["expected_usd"] for s in r["shots"]), abs=1e-3)
     brief = api.post("/api/estimate", json={"text": script, "preset": "brief"}).json()
     assert brief["shots"][0]["clips"] == 60 and brief["expected_usd"] > r["expected_usd"]
     assert api.post("/api/estimate", json={"text": script, "preset": "nope"}).status_code == 422

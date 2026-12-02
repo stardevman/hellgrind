@@ -7,7 +7,6 @@ import { api, fetcher } from "@/lib/api";
 import { engineChoices } from "@/lib/engines";
 import { ENGINE_TR } from "@/lib/i18n";
 import { usePanel } from "@/lib/panel";
-import { clipCost } from "@/lib/pricing";
 import { awaitingPlanText } from "@/lib/text";
 import type { CostEstimate, DispatchAll, PricingTable } from "@/lib/types";
 import { NoteBox, Panel } from "./ui";
@@ -34,14 +33,11 @@ export function ScriptPage() {
   const { data: prices } = useSWR<{ table: PricingTable }>(admin && intensity === "trial" ? "/settings/pricing" : null, fetcher, { revalidateOnFocus: false });
   const trial = meta?.presets.trial;
   // Deneme: çekim başına en çok (test + tam) klip; her klip 480p MiniMax H3 videosu (en az 4 sn GPU'da üretilir).
-  // RunPod (varsayılan): en pahalı GPU tipinin saniye ücreti; vast.ai (deneysel): makinenin saatlik ücreti.
-  const runpod = meta?.h3_platform !== "vast" ? prices?.table.serverless?.runpod : undefined;
+  // vast.ai (deneysel): makinenin saatlik ücreti × video saniyesi başına GPU süresi.
   const h3 = prices?.table.self_hosted?.h3;
-  const probeRes = String(trial?.probe_resolution ?? "480p"), fullRes = String(trial?.full_resolution ?? "720p");
-  const perShot = !trial ? null : runpod
-    ? Math.max(...["fl2va", "ref2va"].map((m) => Number(trial.probe_n) * clipCost(runpod, m, probeRes) + Number(trial.full_n) * clipCost(runpod, m, fullRes)))
-    : h3 ? (Number(trial.probe_n) + Number(trial.full_n)) * (h3.gpu_hourly_usd / 3600)
-      * (h3.render_seconds[probeRes] ?? Math.max(...Object.values(h3.render_seconds))) * 4 : null;
+  const probeRes = String(trial?.probe_resolution ?? "480p");
+  const perShot = !trial || !h3 ? null : (Number(trial.probe_n) + Number(trial.full_n)) * (h3.gpu_hourly_usd / 3600)
+    * (h3.render_seconds[probeRes] ?? Math.max(...Object.values(h3.render_seconds))) * 4;
   const pickIntensity = (x: string) => {
     setIntensity(x);
     if (x === "trial") {
@@ -130,7 +126,7 @@ export function ScriptPage() {
                     <span><b>MiniMax H3 denemesi</b><small>
                       {`${trial.probe_n} test ve ${trial.full_n} tam klip, 480p, düzeltme turu yok; varlık onayı ve hareket testleri atlanır; ses yerel (Okur), dudak senkronu yok.`}
                       {perShot != null && ` Çekim başına en çok ~$${perShot.toFixed(3)} GPU süresi (3 sn'lik çekim 4 sn üretilir).`}
-                      {" "}Yalnızca MiniMax H3 ({meta?.h3_platform === "vast" ? "vast.ai makinesi" : "RunPod uç noktası"}) gerekir.
+                      {" "}Yalnızca MiniMax H3 (vast.ai makinesi) gerekir.
                     </small></span>
                   </label>
                 )}

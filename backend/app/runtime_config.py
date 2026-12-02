@@ -84,9 +84,6 @@ FIELDS: tuple[Field, ...] = (
     Field("H3_BOX_IMAGE", "h3_box_image", "text", "vast", "Yeni makinenin Docker imajı"),
     Field("H3_SETUP_SCRIPT_URL", "h3_setup_script_url", "url", "vast", "setup.sh adresi (boş: isteğe gömülür)"),
     Field("FAL_KEY", "fal_key", "secret", "fal", "API anahtarı"),
-    Field("REFERENCE_FAL_FALLBACK", "reference_fal_fallback", "choice", "fal",
-          "Referans görseli: Qwen-Image yoksa Flux'a düş (FLUX.1 [dev] ağırlıkları ticari olmayan lisanslı; "
-          "varsayılan false)", ("false", "true")),
     Field("FAL_FLUX_ENDPOINT", "fal_flux_endpoint", "model", "fal", "İlk kare ve storyboard (Flux LoRA)", url="https://fal.ai/models/{}"),
     Field("FAL_WAN_ENDPOINT", "fal_wan_endpoint", "model", "fal", "Video: Wan 2.2 (yalnızca eski çekimler)", url="https://fal.ai/models/{}"),
     Field("VIDEO_INPUT_MODE", "video_input_mode", "choice", "fal",

@@ -365,8 +365,8 @@ def _generate(c: Ctx, req: GenRequest, vid):
 
 def run_wave(c: Ctx, tier: str, wave_no: int, n: int, resolution: str) -> list[VarResult]:
     """n varyasyonu `gen_concurrency` iş parçacığıyla üretir. Donma ya da başka hata, dalga bitince yükseltilir.
-    Kuyruklu sağlayıcı (RunPod Serverless, `whole_wave`) dalganın bütün işlerini birlikte gönderir: soğuk başlatma işler
-    arasında paylaşılır, eşzamanlılığı uç noktanın worker sayısı belirler."""
+    Kuyruklu sağlayıcı (`whole_wave`) dalganın bütün işlerini birlikte gönderir; eşzamanlılığı sağlayıcının kuyruğu
+    belirler."""
     results, frozen, error = [], None, None
     workers = n if getattr(c.provider, "whole_wave", False) else settings.gen_concurrency
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -531,7 +531,7 @@ def lint_blocks(project_id: str, scene_id: str) -> bool:
 
 def keyframe_of(scene, fp: str) -> str | None:
     """Videoya giden ilk kare: yönetmenin yüklediği kare, yoksa bu görsel özetin storyboard karesinin yazısız hâli.
-    MiniMax H3 (FL2VA) her zaman; Seedance (image-to-video) kare RunPod'da (Qwen-Image-Edit ya da Qwen-Image) çizildiyse:
+    MiniMax H3 (FL2VA) her zaman; Seedance (image-to-video) kare fal.ai'de (Qwen-Image-Edit ya da Qwen-Image) çizildiyse:
     yoksa Seedance her varyasyon için kendi Flux karesini üretir (önce görsel, sonra video)."""
     from app.engine.storyboard import SHARED_SOURCES, clean_key
     engine = scene.engine or "h3"
@@ -764,7 +764,7 @@ def invalidate_next_seam(project_id: str, scene_id: str) -> None:
 def keyframe_blocks(project_id: str, scene_id: str) -> bool:
     """Ücretli modda MiniMax H3 FL2VA çekiminin ilk karesi hazır değilse görüntü üretilmez: storyboard karesi yoksa ya da
     karakterli çekimin karesi metinden çizilmişse önce (karakter referansından) çizilir ve kalite kapısından geçer;
-    kullanılamıyorsa sahne onaya kalır ve neden Türkçe yazılır. Seedance çekimi de aynı kareyi kullanır: RunPod'da
+    kullanılamıyorsa sahne onaya kalır ve neden Türkçe yazılır. Seedance çekimi de aynı kareyi kullanır: fal.ai'de
     çizilebiliyorsa çizilir; kalite kapısından kalırsa video üretilmez, yoksa her varyasyon kendi Flux karesini üretir."""
     from app.core.chain import parent_of, stale
     from app.core.h3mode import keyframe_model, strict_refs
@@ -884,7 +884,7 @@ def run_tiered_generation(project_id: str, scene_id: str, mode: str = "full") ->
         return run_guide(project_id, scene_id, visual_hash, style)
     with session_scope() as s:
         engine = s.get(Scene, scene_id).engine
-    if not settings.dry_run and h3_disabled(engine):      # RunPod/vast.ai H3 kapalı: hiçbir çağrı yapılmaz
+    if not settings.dry_run and h3_disabled(engine):      # vast.ai H3 kapalı: hiçbir çağrı yapılmaz
         advance_scene(project_id, scene_id, status="needs_review", last_error=H3_DISABLED)
         killswitch.event(project_id, "engine_disabled", scene_id=scene_id, engine="h3")
         return "needs_review"

@@ -1,7 +1,7 @@
 """Kıvılcım SH03 koşusu (521361e): kapılar doğru çalıştı ama SH03 üç denemede de SH02'nin son karesiyle aynı kameradan
 çıktı; Qwen-Image-Edit-2511 kompozisyonu koruyor, kamerayı metinle taşımıyor. Kamera artık modelin yapabildiği yollarla
-değişir: kırp + iyileştir (cut-in), Multiple Angles LoRA, geniş plandan çizim; yöntem çekim başına seçilir. Sahte RunPod
-(ağ yok); gerçek kare kalibrasyonu tests/data/kivilcim."""
+değişir: kırp + iyileştir (cut-in), Multiple Angles LoRA, geniş plandan çizim; yöntem çekim başına seçilir. Sahte fal.ai
+kare çizimi (ağ yok); gerçek kare kalibrasyonu tests/data/kivilcim."""
 import json
 import pathlib
 
@@ -14,12 +14,11 @@ from app.core import chain
 from app.db import session_scope
 from app.engine import cutin
 from app.engine import storyboard as sb
-from app.live import runpod_h3, vast_h3
+from app.live import vast_h3
 from app.models import Scene
 from app.quality import gate, scorer
 from tests.test_chain import chained  # noqa: F401
 from tests.test_qwen_edit import edit, edit_runs  # noqa: F401
-from tests.test_runpod import runpod  # noqa: F401
 
 FLOWS = pathlib.Path(__file__).resolve().parents[2] / "comfy-workflows"
 FRAMES = pathlib.Path(__file__).parent / "data" / "kivilcim"
@@ -123,14 +122,14 @@ def _kivilcim(mk_project, **kw) -> tuple[str, dict]:
     return pid, codes
 
 
-# ---------- uçtan uca (sahte RunPod) ----------
+# ---------- uçtan uca (sahte fal.ai) ----------
 
 def _runs(fake):
-    return [r["input"]["workflow"] for r in edit_runs(fake)]
+    return edit_runs(fake)
 
 
-def _prompt(workflow):
-    return workflow["170:151"]["inputs"]["prompt"]
+def _prompt(call):
+    return call["args"]["prompt"]
 
 
 def test_a_closer_cut_is_cropped_from_the_previous_frame_and_refined_with_lightning(chained):  # noqa: F811
@@ -140,9 +139,9 @@ def test_a_closer_cut_is_cropped_from_the_previous_frame_and_refined_with_lightn
     refine = _runs(fake)[-1]
     assert _prompt(refine).startswith("Image 1 is an enlarged close crop of a film frame")
     assert "keep the composition, camera position, framing and lighting exactly" in _prompt(refine)
-    assert "170:180" not in refine                                # açı LoRA'sı yok
-    assert refine["170:168"]["inputs"]["value"] is True           # iyileştirme: Lightning
-    assert edit_runs(fake)[-1]["input"]["images"]                 # image 1: kırpım
+    assert refine["endpoint"] == settings.fal_qwen_edit_endpoint and "loras" not in refine["args"]   # açı LoRA'sı yok
+    assert refine["args"]["acceleration"] == "high"               # iyileştirme: Lightning karşılığı
+    assert edit_runs(fake)[-1]["args"]["image_urls"]              # image 1: kırpım
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH02"])
         assert sc.board_key and sc.board_status != "changes_requested"
@@ -170,8 +169,8 @@ def test_an_angle_frame_turns_on_the_lora_and_records_it(chained, monkeypatch): 
     sb.make_board(pid, codes["S001_SH02"])
     angle = _runs(fake)[-1]
     assert _prompt(angle).startswith("<sks> front view eye-level shot medium shot.")
-    assert angle["170:180"]["inputs"]["lora_name"] == settings.qwen_edit_angles_lora
-    assert angle["170:180"]["inputs"]["strength_model"] == 0.9
+    assert angle["endpoint"] == settings.fal_qwen_edit_lora_endpoint
+    assert angle["args"]["loras"] == [{"path": settings.qwen_edit_angles_lora_url, "scale": 0.9}]
     with session_scope() as s:
         rows = s.execute(text("SELECT label, details FROM service_calls WHERE scene_id = :s"),
                          {"s": codes["S001_SH02"]}).all()

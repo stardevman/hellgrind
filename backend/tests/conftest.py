@@ -27,24 +27,18 @@ settings.admin_password = ""
 os.environ.pop("ADMIN_PASSWORD", None)
 
 # Testler geliştirme .env'inden bağımsızdır: konteyner .env'i ortam değişkeni olarak yükler (ör. H3_ALLOW_NORDIC=true,
-# RUNPOD_DATACENTER=EUR-NO-1, anahtarlar). Panelden düzenlenen bütün ayarlar varsayılana döner ve ortamdan silinir; böylece
+# anahtarlar). Panelden düzenlenen bütün ayarlar varsayılana döner ve ortamdan silinir; böylece
 # Settings() da varsayılanları görür. Ücretli testler sahte anahtarlarını kendileri verir (paid fikstürü).
 from app import runtime_config as _rc  # noqa: E402
 for _f in _rc.FIELDS:
     os.environ.pop(_f.env, None)
     if _f.kind != "mode":
         setattr(settings, _f.attr, type(settings).model_fields[_f.attr].default)
-# RunPod Ayarlar'dan kaldırıldı (RUNPOD_* ve KEYFRAME_PLATFORM artık FIELDS'te yok): geliştirme .env'indeki değerleri de
-# testlere sızmasın.
-for _attr in type(settings).model_fields:
-    if _attr.startswith("runpod_") or _attr == "keyframe_platform":
-        os.environ.pop(_attr.upper(), None)
-        setattr(settings, _attr, type(settings).model_fields[_attr].default)
-# H3 (RunPod) dönemi testleri: video fal.ai'ye taşınmadan önceki davranışı sınar (motor h3, kareler RunPod'da, platform
-# runpod). Kod yolu duruyor ve seçilebilir; fal.ai varsayılanlarını (H3 Max taslak, Seedance 2.5 final, kareler fal'de,
-# RunPod kapalı) `fal_defaults` fikstürü açar (tests/test_fal_engines.py).
-LEGACY_VIDEO = {"h3_platform": "runpod", "keyframe_platform": "runpod", "video_draft_engine": "h3",
-                "video_input_mode": "keyframe", "scene_render_mode": "per_shot"}
+# H3 dönemi testleri: video fal.ai'ye taşınmadan önceki davranışı sınar (motor h3, kare girdisi, çekim başına istek;
+# H3 vast.ai'de, kareler fal.ai'de). fal.ai varsayılanlarını (H3 Max taslak, Seedance 2.5 final, kendi H3 kapalı)
+# `fal_defaults` fikstürü açar (tests/test_fal_engines.py).
+LEGACY_VIDEO = {"h3_platform": "vast", "video_draft_engine": "h3", "video_input_mode": "keyframe",
+                "scene_render_mode": "per_shot"}
 for _name, _value in LEGACY_VIDEO.items():
     setattr(settings, _name, _value)
 # Prompt çevirisi testlerde kapalı: ücretli modu sahteyle açan testler yerel çeviri modelini yüklemesin (CI'da model yok).
@@ -329,8 +323,7 @@ def paid(monkeypatch, no_network):
     kalır, genel internete bağlantı yasaktır (no_network) ve ücretli sağlayıcı çağrıları testlerde sahtedir: gerçek servise
     hiçbir istek gitmez."""
     monkeypatch.setattr(settings, "dry_run", False)
-    for name in ("runpod_api_key", "vast_api_key", "h3_api_key", "fal_key", "higgsfield_key", "anthropic_api_key",
-                 "elevenlabs_api_key"):
+    for name in ("vast_api_key", "h3_api_key", "fal_key", "higgsfield_key", "anthropic_api_key", "elevenlabs_api_key"):
         monkeypatch.setattr(settings, name, f"test-{name}")
     monkeypatch.setattr(settings, "vast_instance_id", "")       # makine yönetimi kapalı: testler vast.ai'yi sahteler
 
@@ -437,3 +430,16 @@ def _consent_granted(request):
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(consent, "allowed", lambda project_id, kind, target: True)
         yield
+
+
+@pytest.fixture
+def frames(monkeypatch, tmp_path, paid, s3):
+    """Ücretli mod + sahte fal.ai kare çizimi (Qwen-Image / Qwen-Image-Edit; gövde gerçek, ağ sahte). Her kare 64x36
+    düz renk PNG'dir; `frames.image` değiştirilerek sonraki kareler farklılaştırılır."""
+    from PIL import Image
+    from tests.frames_fake import FakeFrames
+    png = tmp_path / "kf.png"
+    Image.new("RGB", (64, 36), (20, 90, 160)).save(png)
+    monkeypatch.setattr(settings, "work_dir", str(tmp_path / "work"))
+    monkeypatch.setattr(settings, "h3_endpoint_url", "https://h3.test")    # H3 (vast.ai) isteği kurulabilsin; ağ yok
+    return FakeFrames(png.read_bytes(), tmp_path).install(monkeypatch)

@@ -24,7 +24,7 @@ from app.engine import methods, motion_test, references
 from app.engine.iteration import compose_for_scene, run_tiered_generation
 from app.engine.procedural import render_clip
 from app.engine.storyboard import BOARD_H, BOARD_W, make_board
-from app.live import PaidCallBlocked, fal_video
+from app.live import fal_video
 from app.models import Asset, Project, Revision, Scene, Variation
 from app.quality import anomaly, gate
 from app.style import bible
@@ -94,6 +94,9 @@ def studio(monkeypatch, tmp_path, no_network):
         return path
 
     monkeypatch.setattr(fal_video, "_download", download)
+    # Kareler fal.ai Flux'ta (Kontext kancası): bu dosya ve onu kullananlar Flux ilk kare / storyboard yolunu sınar; Qwen
+    # karelerini tests/frames_fake.py sınar.
+    monkeypatch.setattr(settings, "h3_keyframe_reference", "flux_kontext")
     return fake
 
 
@@ -318,27 +321,13 @@ def test_a_character_with_a_still_turns_around_from_that_still(api, sample_scene
     assert job["conditions"][0]["uri"].startswith("data:image/jpeg;base64,")
 
 
-def test_flux_draws_a_reference_only_when_the_fallback_is_switched_on(api, sample_scene, studio, monkeypatch):
-    """Referans görseli RunPod'da Qwen-Image-2512 ile; fal.ai Flux (FLUX.1 [dev] ticari olmayan lisanslı) yalnızca
-    REFERENCE_FAL_FALLBACK açıksa ve Qwen-Image yoksa."""
-    pid, _ = sample_scene()
-    place = asset_named(pid, "Çöken Köprü")
-    go_paid(monkeypatch)
-    r = api.post(f"/api/assets/{place.id}/references/placeholder")
-    assert r.status_code == 409 and "Qwen-Image" in r.text and studio.calls == [] and ledger(pid) == []
-    monkeypatch.setattr(settings, "reference_fal_fallback", True)
-    assert api.post(f"/api/assets/{place.id}/references/placeholder").status_code == 201
-    assert [app for app, _, _ in studio.calls] == [fal_video.FLUX] and "no people" in studio.calls[0][1]["prompt"]
-    assert commits(pid, "flux_lora:reference") == [pricing.estimate_image(1.0)]
-    assert asset_named(pid, "Çöken Köprü").references["still"]["key"].endswith(".jpg")
-
-
 def test_a_blocked_paid_reference_answers_409_and_spends_nothing(api, sample_scene, studio, monkeypatch):
     pid, _ = sample_scene()
     go_paid(monkeypatch)                                          # H3 anahtarı yok: karakter dönüşü üretilemez
     r = api.post(f"/api/assets/{asset_named(pid, 'Kerem').id}/references/placeholder?kind=turnaround")
-    assert r.status_code == 409 and "RUNPOD_API_KEY" in r.text and studio.calls == [] and ledger(pid) == []
-    r = api.post(f"/api/assets/{asset_named(pid, 'Çöken Köprü').id}/references/placeholder")   # Qwen-Image yok
+    assert r.status_code == 409 and "VAST_API_KEY" in r.text and studio.calls == [] and ledger(pid) == []
+    monkeypatch.setattr(settings, "fal_key", "")                  # fal.ai anahtarı yok: Qwen-Image çizilemez
+    r = api.post(f"/api/assets/{asset_named(pid, 'Çöken Köprü').id}/references/placeholder")
     assert r.status_code == 409 and "Qwen-Image" in r.text and studio.calls == [] and ledger(pid) == []
     r = api.post(f"/api/assets/{asset_named(pid, 'Çöken Köprü').id}/references/placeholder?kind=turnaround")
     assert r.status_code == 422                                   # mekânın dönüş videosu olmaz
@@ -409,6 +398,7 @@ def test_a_paid_first_frame_revision_without_a_key_answers_409(api, sample_scene
 
 
 def test_a_paid_first_frame_revision_of_an_h3_clip_is_an_fl2va_job(api, sample_scene, h3, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "fal_key", "")                  # yalnızca MiniMax H3: kare zinciri ve kare onayı yok
     pid, codes = sample_scene()
     sid = codes["S001_SH01"]
     monkeypatch.setattr(settings, "dry_run", True)

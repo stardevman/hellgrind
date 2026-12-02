@@ -13,7 +13,7 @@ export interface Meta {
   dry_run: boolean;
   /** Hareket testi üretilir mi? Ücretsiz modda hayır: durağan onaylı varlık doğrudan kilitlenir. */
   motion_test?: boolean;
-  /** Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; video fal.ai'de), runpod ya da vast (deneysel). */
+  /** Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; video fal.ai'de) ya da vast (deneysel). */
   h3_platform?: H3Platform;
   /** Storyboard ve zincir karelerinin çizildiği yer (fal: Qwen-Image / Qwen-Image-Edit). */
   keyframe_platform?: string;
@@ -32,9 +32,9 @@ export interface Meta {
   scene_render_mode?: "whole_scene" | "per_shot";
 }
 
-export type H3Platform = "runpod" | "vast" | "kapali";
+export type H3Platform = "vast" | "kapali";
 
-/** Video motoru: h3max (MiniMax H3 Max, taslak), seedance25 (Seedance 2.5, final), seedance (2.0 fast), h3 (RunPod). */
+/** Video motoru: h3max (MiniMax H3 Max, taslak), seedance25 (Seedance 2.5, final), seedance (2.0 fast), h3 (vast.ai, deneysel). */
 export interface VideoEngine { id: string; label: string; disabled: boolean }
 
 export interface VideoMeta {
@@ -305,7 +305,7 @@ export interface Grade { exposure: number; contrast: number; saturation: number;
 
 export interface Scene {
   id: string; scene_code: string; status: string; engine: string | null; sequence_id: string | null;
-  /** Motorun Türkçe adı; engine_disabled: motor h3 ve RunPod kapalı (üretilemez). */
+  /** Motorun Türkçe adı; engine_disabled: motor h3 ve kendi H3'ümüz kapalı (üretilemez). */
   engine_label?: string | null; engine_disabled?: boolean;
   /** Kazanan (rank 1) klibin motoru; çekimin motorundan farklıysa yükseltme bu çekimde tamamlanmamıştır. */
   winner_engine?: string | null;
@@ -622,17 +622,8 @@ export interface ComfyState { backend: string; platform?: H3Platform; dir: strin
 /** Kendi GPU sunucusunda çalışan motor (vast.ai'de MiniMax H3): saatlik ücret ve video saniyesi başına GPU saniyesi. */
 export interface SelfHosted { gpu_hourly_usd: number; render_seconds: Record<string, number>; keyframe_seconds?: number }
 
-/** RunPod Serverless: GPU tipine göre saniye ücreti. */
-export interface Serverless {
-  per_second: Record<string, number>; pools?: Record<string, string>;
-  /** koşul (fl2va | ref2va) -> çözünürlük -> video saniyesi başına GPU saniyesi (eski düz biçim de okunur) */
-  render_seconds: Record<string, Record<string, number>> | Record<string, number>;
-  keyframe_seconds?: number; keyframe_cold_seconds?: number; cold_start_seconds?: number;
-}
-
 export interface PricingTable {
   self_hosted?: Record<string, SelfHosted>;
-  serverless?: { runpod?: Serverless };
   video_per_second: Record<string, Record<string, number>>;
   /** Higgsfield video motorları (MAGI-2): çözünürlük başına video saniyesi ücreti. */
   higgsfield_video?: Record<string, { per_second: Record<string, number> }>;

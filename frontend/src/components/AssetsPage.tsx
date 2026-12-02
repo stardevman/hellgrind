@@ -290,7 +290,7 @@ function Detail({ a }: { a: Asset }) {
               {meta && !meta.dry_run ? (
                 <>
                   <button className="btn" type="button" disabled={busy || frozen} onClick={() => run("still")}
-                    title="Qwen-Image-2512, RunPod: yüksek çözünürlüklü durağan görsel (karakter 1328x1328, düz arka plan, tam boy, yüz net)">Durağan referans üret (ücretli)</button>
+                    title="Qwen-Image-2512, fal.ai: yüksek çözünürlüklü durağan görsel (karakter 1328x1328, düz arka plan, tam boy, yüz net)">Durağan referans üret (ücretli)</button>
                   {a.type === "character" && (
                     <button className="btn" type="button" disabled={busy || frozen || !a.references.still} onClick={() => run("turnaround")}
                       title="İsteğe bağlı ikinci adım: MiniMax H3 dönüş videosu, durağan görselden başlar">Dönüş videosu üret (ücretli)</button>

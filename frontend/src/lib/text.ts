@@ -273,11 +273,7 @@ export function eventText(e: PanelEvent, codes: Record<string, string>): { t: st
     case "h3_tls_pinned": return { t: `H3 sunucusunun sertifikası sabitlendi (${String(x.fingerprint ?? "").slice(0, 23)}…)`, c: "good" };
     case "h3_tls_mismatch": return { t: `H3 sunucusunun sertifikası değişti (${x.endpoint}): istek gönderilmedi`, c: "bad" };
     case "h3_tls_fallback": return { t: `Sertifika sabitlenemedi (${x.reason}); doğrulamasız sürüyor`, c: "bad" };
-    case "runpod_cold_start": return { t: `Model yükleniyor (soğuk başlatma): ${x.model}, ${Number(x.seconds).toFixed(0)} sn` };
-    case "runpod_model_swap": return { t: `Model değişti: ${x.previous} → ${x.model} (iş ${Number(x.seconds).toFixed(0)} sn; yeniden yükleme dahil)` };
     case "thawed_for_scene": return { t: "Tek çekim için donma geçici kaldırıldı; iş bitince proje yeniden donacak" };
-    case "runpod_balance_low": return { t: `RunPod bakiyesi düşük (${Number(x.balance).toFixed(2)} $ < ${Number(x.floor).toFixed(2)} $): yeni iş başlatılmadı`, c: "bad" };
-    case "runpod_config_applied": return { t: `RunPod uç nokta ayarları uygulandı (${(x.datacenters as string[] | undefined)?.join(", ") ?? "?"})`, c: "good" };
     case "director_override": return { t: `${x.code ?? ""}${x.code ? ": " : ""}yönetmen seçimi${x.full ? " (aynı seed ile tam tur)" : ""}: aday 1. sırada; kapının kararı geçersiz kılındı`, c: "good" };
     case "cut_failed": return { t: `${x.code}: kesme yöntemi (${CUT_METHOD_TR[String(x.method ?? x.cut_method)] ?? x.cut_method}) uygulanamadı: ${x.error}; bu deneme metinle kamera tarifiyle çizildi`, c: "bad" };
     case "chain_waiting": return { t: `${x.code}: zincirdeki önceki kare (${x.parent}) inceleme bekliyor; bu kare ondan çizilecek`, c: "bad" };
@@ -321,14 +317,8 @@ export function eventText(e: PanelEvent, codes: Record<string, string>): { t: st
       const more = Number(x.count ?? waiting.length) - waiting.length;
       return { t: `${x.cut === "draft" ? "Kaba kurgu" : "Film"} kendiliğinden birleştirilmedi${x.reason ? ` (${x.reason})` : ""}: bitmeyen çekimler var: ${waiting.join(", ")}${more > 0 ? ` ve ${more} çekim daha` : ""}. Elle birleştirebilirsiniz.` };
     }
-    case "runpod_idle_changed": return { t: `RunPod boşta bekleme ${x.seconds} sn (storyboard şeridi incelemesi${Number(x.seconds) <= 120 ? " bitti" : ": art arda yeniden çizimler sıcak worker'a düşer"})` };
-    case "runpod_idle_change_failed": return { t: `RunPod boşta bekleme süresi yazılamadı: ${x.error}`, c: "bad" };
     case "chain_stale_stop": return { t: `${where}üretim durdu: ${x.reason}; video eski kareden üretilmez`, c: "bad" };
     case "chain_reset": return { t: `Temiz başlangıç: ${x.clips} klip eski, ${x.stale_frames} zincir karesi yeniden çizilecek` };
-    case "runpod_model_wait": return { t: `RunPod: ${x.model} işi sırasını bekliyor (önce çalışan model grubu bitsin)` };
-    case "runpod_queue_full": return { t: `RunPod kuyruğu dolu: projede ${x.pending}/${x.limit} iş bekliyor; yenisi yer açılınca gönderilecek` };
-    case "runpod_cancelled": return { t: `Kill-Switch: RunPod'daki ${x.jobs} bekleyen iş iptal edildi`, c: "good" };
-    case "runpod_cancel_failed": return { t: `RunPod işleri iptal edilemedi: ${x.error}; RunPod konsolundan kuyruğu kontrol edin`, c: "bad" };
     case "task_redelivered": return { t: `${where}görev yarıda kesildi, yeniden çalışıyor (${x.delivery}. teslim; yeni iş gönderilmez${x.released ? `, ${x.released} rezervasyon iade edildi` : ""})`, c: "bad" };
     case "task_abandoned": return { t: `${where}görev defalarca yarıda kesildi; döngüyü önlemek için durduruldu`, c: "bad" };
     case "batched": return { t: `Toplu üretim: önce ${x.boards} storyboard karesi${x.edit_boards ? ` (${x.edit_boards} karakter referansından)` : ""}, sonra ${x.videos} çekimin videosu` };
@@ -346,7 +336,7 @@ export function eventText(e: PanelEvent, codes: Record<string, string>): { t: st
     case "more_candidates": return { t: `${where}yönetmen onaylı ${x.n} yeni aday üretildi${x.passed ? "" : ": hiçbiri kalite kapısından geçmedi"}`, c: x.passed ? "good" : "bad" };
     case "fal_clip": return { t: `${where}fal.ai klibi (${x.engine === "seedance25" ? "Seedance 2.5" : x.engine === "h3max" ? "H3 Max" : x.engine}, ${x.mode === "i2v" ? "image-to-video" : "reference-to-video"}, deneme ${x.attempt}): ${x.passed ? "kalite kapısından geçti" : "kalite kapısında kaldı"}`, c: x.passed ? "good" : "bad" };
     case "provider_rejected": return { t: `${where}fal.ai isteği reddetti (yeniden denenmedi): ${x.error}`, c: "bad" };
-    case "engine_disabled": return { t: `${where}motor kapalı (MiniMax H3 · RunPod): H3 Max'e geçin`, c: "bad" };
+    case "engine_disabled": return { t: `${where}motor kapalı (kendi MiniMax H3'ümüz): H3 Max'e geçin`, c: "bad" };
     case "seam_waiting": return { t: `${where}kesintisiz dikiş: ${x.previous} bitmeden bu çekim üretilmez`, c: "bad" };
     case "storyboard_queued": return { t: `${x.queued} storyboard karesi hazırlanıyor${(x.requested as string[] | undefined)?.length ? ` (değişiklik istenen: ${(x.requested as string[]).join(", ")}; yönetmen notuyla)` : ""}` };
     case "draft_pass": return { t: `Taslak geçiş: ${x.shots} çekim yalnızca test turuyla` };

@@ -10,9 +10,8 @@ Kare içerik-adreslidir: storyboard/{sahne}/{görsel özet}.jpg. Görsel girdile
 yeniden istenir (eski onay başka bir çekimi onaylamıştı).
 
 MiniMax H3 (FL2VA): karenin yazısız hâli (`..._clean.jpg`) videonun ilk karesidir; kompozisyon seed'le değil bu kareyle
-kontrol edilir. Ücretli modda kare RunPod worker'ındaki ComfyUI görsel iş akışıyla çizilir: karakterli çekimde
-Qwen-Image-Edit-2511 ile karakterin onaylı referansından (edit_keyframe.json; image 1 ana karakter), karaktersiz çekimde
-Qwen-Image ile metinden (keyframe.json); fal.ai Flux isteğe bağlıdır. Kare videoyla aynı kalite kapısından geçer:
+kontrol edilir. Ücretli modda kare fal.ai'de çizilir: karakterli çekimde Qwen-Image-Edit-2511 ile karakterin onaylı
+referansından (image 1 ana karakter), karaktersiz çekimde Qwen-Image-2512 ile metinden. Kare videoyla aynı kalite kapısından geçer:
 Qwen-Image-Edit karesinde ayrıca yüz kimliği (SFace, referansa karşı ≥ identity_threshold); geçemezse yeni seed'le en çok
 EDIT_RETRIES kez yeniden çizilir (her deneme ayrı ücretlenir ve harcama geçmişine yazılır), yine olmazsa "kare inceleme
 gerekiyor" olur ve video üretilmez (yönetmen kareyi onaylayabilir, yeniden çizdirebilir ya da kendi ilk karesini yükler).
@@ -46,9 +45,9 @@ BOARD_MEGAPIXELS = 1.0                 # ücretli karşılığı: tek bir 1 MP F
 BOARD_ATTEMPTS = 1                     # ücretli kare: bir çekim × bir çizim için en çok 1 kare (gerekirse yönetmen yeniden ister)
 EDIT_RETRIES = 2                       # Qwen-Image-Edit karesi kimlikten kalırsa en çok 2 yeniden deneme (toplam 3 kare)
 PAID_SOURCES = ("flux", "comfyui", "qwen_edit")    # comfyui: Qwen-Image (metinden); qwen_edit: karakter referansından
-SHARED_SOURCES = ("comfyui", "qwen_edit")         # RunPod'da çizilen kare: Seedance de aynı kareden başlar
+SHARED_SOURCES = ("comfyui", "qwen_edit")         # fal.ai'de çizilen kare: Seedance de aynı kareden başlar
 SOURCE_LABEL = {"comfyui": "h3:storyboard", "qwen_edit": "h3:storyboard:qwen_edit"}
-H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "magi2")          # aynı kare zinciri: MiniMax H3 (RunPod) ve fal.ai motorları
+H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "magi2")          # aynı kare zinciri: MiniMax H3 ve fal.ai/Higgsfield motorları
 
 
 def outdated(current: str | None, source: str | None) -> bool:
@@ -108,8 +107,8 @@ def board_label(reference) -> str:
 
 
 def board_source(h3_mode: str = "fl2va", explicit: bool = False, model: str = "qwen") -> str:
-    """Ücretli modda karenin kaynağı: RunPod worker'ındaki ComfyUI görsel iş akışı (qwen_edit: Qwen-Image-Edit-2511,
-    karakter referansından; comfyui: Qwen-Image, metinden), fal.ai Flux ya da yerel prosedürel kare (yerel kare H3'e ilk kare
+    """Ücretli modda karenin kaynağı: fal.ai'de Qwen (qwen_edit: Qwen-Image-Edit-2511, karakter referansından; comfyui:
+    Qwen-Image-2512, metinden; ad eski ComfyUI iş akışından kalma), fal.ai Flux Kontext ya da yerel prosedürel kare (yerel kare H3'e ilk kare
     olarak verilmez). model: çekimin ilk kare modeli (core/h3mode.keyframe_model).
     Ref2VA çekimi ilk kareyi kullanmaz: storyboard için yerel (ücretsiz) kare çizilir; ücretli kare yalnızca yönetmen açıkça
     isterse (explicit). H3_KEYFRAME_REFERENCE=flux_kontext (kanca; varsayılan kapalı) ve fal.ai anahtarı varsa ilk kare
@@ -120,22 +119,10 @@ def board_source(h3_mode: str = "fl2va", explicit: bool = False, model: str = "q
         return "local"
     if settings.h3_keyframe_reference == "flux_kontext" and paid.available("fal_key"):
         return "flux"
-    from app.engine import frames
-    if frames.platform() == "fal":                  # fal.ai'de Qwen-Image / Qwen-Image-Edit (varsayılan)
-        if frames.ready():
-            return "qwen_edit" if model == "qwen_edit" else "comfyui"
-        return "local"
-    if settings.h3_platform == "vast":
-        if paid.available("vast_api_key"):
-            from app.live import vast_h3            # ücretli modül: yalnızca fonksiyon içinde
-            if vast_h3.comfy_keyframes_ready():
-                return "comfyui"
-    elif settings.h3_platform == "runpod" and paid.available("runpod_api_key"):
-        if model == "qwen_edit" and frames.ready("edit_keyframe"):
-            return "qwen_edit"
-        if frames.ready():
-            return "comfyui"
-    return "flux" if paid.available("fal_key") else "local"
+    from app.engine import frames                   # fal.ai'de Qwen-Image / Qwen-Image-Edit
+    if frames.ready():
+        return "qwen_edit" if model == "qwen_edit" else "comfyui"
+    return "local"
 
 
 SHOT_EN = {"extreme_wide": "extreme wide shot", "wide": "wide shot", "pov": "point-of-view shot", "medium": "medium shot",
@@ -460,7 +447,7 @@ def paid_frame(out_path: str, source: str, project_id: str, scene_id: str, seed:
     makinesindeki ComfyUI görsel iş akışı. Kilit rezervasyondan önce çalışır; geçici hatalar yeniden denenir.
     details: harcama geçmişine yazılır (ör. kalite kapısı denemesi)."""
     from app.engine import frames
-    if source == "qwen_edit":                       # Qwen-Image-Edit-2511 (fal.ai ya da RunPod), karakter referansından
+    if source == "qwen_edit":                       # Qwen-Image-Edit-2511 (fal.ai), karakter referansından
         refs, mode = extra.get("edit_references") or [], extra.get("edit_mode") or "full"
         chain = extra.get("chain")
         if extra.get("end"):                        # çekim sonu karesi (Kn_end): Kn'den, eylem tamamlanmış
@@ -475,16 +462,10 @@ def paid_frame(out_path: str, source: str, project_id: str, scene_id: str, seed:
                                                             mode),
                          scene_id=scene_id, details={**(details or {}), "edit_mode": mode})
         local = made.local_path
-    elif source == "comfyui":                       # Qwen-Image (metinden): fal.ai, RunPod worker'ı ya da vast.ai makinesi
-        if frames.platform() == "runpod" and settings.h3_platform == "vast":
-            from app.live import vast_h3 as platform    # ücretli modül: yalnızca fonksiyon içinde
-            made = paid.call(project_id, pricing.estimate_keyframe(), SOURCE_LABEL[source], "vast_api_key",
-                             lambda: platform.keyframe_image(prompt, seed, project_id), scene_id=scene_id,
-                             details=details)
-        else:
-            made = paid.call(project_id, frames.estimate("qwen"), SOURCE_LABEL[source], frames.key_name(),
-                             lambda: frames.keyframe_image(prompt, seed, project_id), scene_id=scene_id,
-                             details=details)
+    elif source == "comfyui":                       # Qwen-Image-2512 (metinden): fal.ai
+        made = paid.call(project_id, frames.estimate("qwen"), SOURCE_LABEL[source], frames.key_name(),
+                         lambda: frames.keyframe_image(prompt, seed, project_id), scene_id=scene_id,
+                         details=details)
         local = made.local_path
     else:
         from app.live import fal_video              # ücretli modül: yalnızca fonksiyon içinde
@@ -526,7 +507,7 @@ def cut_plan(method: str, anchor: dict, camera: dict, code: str, fp: str, focus:
 
 def _edit_call(out_path: str, project_id: str, scene_id: str, seed: int, text: str, refs: list[dict], negative: str,
                mode: str, label: str, details: dict, angles: dict | None = None, noted: dict | None = None) -> str:
-    from app.engine import frames                   # fal.ai ya da RunPod (KEYFRAME_PLATFORM)
+    from app.engine import frames                   # fal.ai
     made = paid.call(project_id, frames.estimate("qwen_edit", mode, angles=bool(angles)), label, frames.key_name(),
                      lambda: frames.edit_keyframe_image(text, seed, refs, negative, project_id, mode, angles=angles,
                                                         noted=noted),
@@ -920,7 +901,7 @@ CHAIN_LOCK_S = 2 * 3600          # zincirin en uzun süresi (her kare 3 denemeye
 
 def chain_enabled() -> bool:
     """Anahtar kare zinciri çizilebilir mi: ücretsiz modda (yerel kareler; sıra ve kayıt aynı) ya da ücretli modda
-    Qwen-Image-Edit (edit_keyframe.json) RunPod'da varsa. Değilse kareler eskisi gibi bağımsız çizilir; zincir kaydı
+    Qwen-Image-Edit fal.ai'de çizilebiliyorsa. Değilse kareler eskisi gibi bağımsız çizilir; zincir kaydı
     tutulmaz (karelere "eski" denmez)."""
     if settings.dry_run:
         return True
@@ -987,8 +968,8 @@ def dependents(s, scene, scope: str = "chain") -> list:
 
 def invalidate_dependents(project_id: str, scene_id: str, reason: str, scope: str = "chain") -> dict:
     """Zincirin ortasında bir kare değişti: ona bağlı çekimlerin klipleri "eski kareden" işaretlenir (silinmez; yeniden
-    kullanılmaz, kurguda kullanılmaz: çekim needs_review olur ve görüntüsü yeniden üretilir), süren üretimleri durur ve
-    RunPod'daki bekleyen işleri iptal edilir. Karesi değişen çekimin kendi akışına (onu çizen görev) dokunulmaz."""
+    kullanılmaz, kurguda kullanılmaz: çekim needs_review olur ve görüntüsü yeniden üretilir) ve süren üretimleri
+    durur. Karesi değişen çekimin kendi akışına (onu çizen görev) dokunulmaz."""
     from app.engine.iteration import CHAIN_STALE
     from app.models import Variation
     from app.core.chain import successors
@@ -1022,12 +1003,6 @@ def invalidate_dependents(project_id: str, scene_id: str, reason: str, scope: st
                 killswitch.r().set(CHAIN_STALE.format(sc.id), reason, ex=7 * 3600)
                 stopped.append(str(sc.id))
                 codes.append(sc.scene_code)
-    if stopped and not settings.dry_run and settings.h3_platform == "runpod":
-        try:
-            from app.live import runpod_h3            # ücretli modül: yalnızca fonksiyon içinde
-            runpod_h3.cancel_scenes(project_id, stopped)
-        except Exception as e:                        # noqa: BLE001 — iptal edilemese de üretim kendi kendine durur
-            killswitch.event(project_id, "runpod_cancel_failed", error=str(e)[:200])
     if codes or clips or frames:
         killswitch.event(project_id, "chain_invalidated", scene_id=scene_id, reason=reason, codes=codes, clips=clips,
                          frames=frames)

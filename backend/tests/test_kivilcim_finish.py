@@ -10,7 +10,6 @@ from app.models import Scene
 from app.post import color
 from app.quality import consistency, gate, scorer
 from tests.test_qwen_edit import edit, edit_runs  # noqa: F401
-from tests.test_runpod import runpod  # noqa: F401
 
 
 def _lab(L, a, b):
@@ -142,8 +141,8 @@ def test_a_cut_in_end_frame_that_widens_is_redrawn_and_finally_not_used(edit, mk
         character_shot(pid, code, tmp_path)
     sb.make_board(pid, codes["S001_SH03"])
     ends = [r for r in edit_runs(edit)
-            if r["input"]["workflow"]["170:151"]["inputs"]["prompt"].startswith("Image 1 is the first frame of this shot")
-            and sb.TIGHT_END in r["input"]["workflow"]["170:151"]["inputs"]["prompt"]]
+            if r["args"]["prompt"].startswith("Image 1 is the first frame of this shot")
+            and sb.TIGHT_END in r["args"]["prompt"]]
     assert len(ends) == 6                                     # SH02 ve SH03 cut-in: her son kare üç deneme
     with session_scope() as s:
         note = s.get(Scene, codes["S001_SH03"]).end_board_note

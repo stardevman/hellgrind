@@ -1,6 +1,6 @@
 """"Kıvılcım" zincir koşusu (14:02-14:48) bulguları: eşik kalibrasyonu (sınırdakiler "inceleme önerilir" ile geçer),
 zincirin ortasında kare değişince bağlı işlerin iptali ve eski kareden kliplerin işaretlenmesi, eski karede videonun
-başlamaması, temiz başlangıç. Sahte RunPod (ağ yok)."""
+başlamaması, temiz başlangıç. Sahte fal.ai kare çizimi (ağ yok)."""
 import io
 import pathlib
 
@@ -9,14 +9,12 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.budget import killswitch
-from app.config import DEFAULT_PROJECT_SETTINGS, settings
+from app.config import DEFAULT_PROJECT_SETTINGS
 from app.db import session_scope
-from app.live import runpod_h3
 from app.models import Scene, Variation
 from app.quality import gate, scorer
 from tests.test_chain import chained  # noqa: F401
 from tests.test_qwen_edit import edit  # noqa: F401
-from tests.test_runpod import runpod  # noqa: F401
 
 BOLT = scorer.Target(looks=(("Bolt", ("assets/b/still/b.png",)),))
 CFG = dict(DEFAULT_PROJECT_SETTINGS)
@@ -80,8 +78,6 @@ def test_a_changed_frame_mid_chain_stops_and_marks_what_depends_on_it(chained): 
         for code in ("S001_SH01", "S001_SH02"):
             s.get(Scene, codes[code]).status = "done"
         s.get(Scene, codes["S001_SH04"]).status = "generating"   # SH04'ün videosu üretiliyor
-    runpod_h3.remember("jk-sh04", "job-sh04", pid, "fl2va", codes["S001_SH04"])
-    fake.jobs["job-sh04"] = {"id": "job-sh04", "polls": 0, "failed": False, "kind": "video"}
     fake.image = png((30, 160, 90))
     storyboard.make_board(pid, codes["S001_SH03"], standalone=True, explicit=True)   # K3 yeniden çizildi
     with session_scope() as s:
@@ -92,7 +88,6 @@ def test_a_changed_frame_mid_chain_stops_and_marks_what_depends_on_it(chained): 
         assert sh2.status == "needs_review" and sh2.visual_hash is None                  # kurguda kullanılmaz
         assert "eski kareden" in sh2.last_error
     assert killswitch.r().get(CHAIN_STALE.format(codes["S001_SH04"]))                # süren üretim durur
-    assert "job-sh04" in fake.cancelled and runpod_h3.pending(pid) == {}             # RunPod işi iptal edildi
 
 
 def test_a_video_never_starts_from_a_stale_frame(chained):  # noqa: F811
@@ -255,7 +250,7 @@ def ended(chained):  # noqa: F811
 
 def _prompts(fake):
     from tests.test_qwen_edit import edit_runs
-    return [r["input"]["workflow"]["170:151"]["inputs"]["prompt"] for r in edit_runs(fake)]
+    return [r["args"]["prompt"] for r in edit_runs(fake)]
 
 
 CUT_FRAMES = ("must clearly differ from image 1", "Image 1 is an enlarged close crop")   # metinle tarif | kırp + iyileştir
@@ -278,8 +273,8 @@ def test_a_shot_before_a_cut_ends_on_its_own_end_frame(ended):
     sb.make_board(pid, codes["S001_SH01"])                       # SH02 kesmeyle gelir: SH01 kendi son karesine gider
     end = [p for p in _prompts(fake) if p.startswith("Image 1 is the first frame of this shot")]
     assert len(end) == 1 and "when its own action is completed" in end[0] and "wide shot" in end[0]
-    edit_run = [r for r in fake.runs if "170:151" in r["input"]["workflow"]][-1]["input"]["workflow"]
-    assert edit_run["170:168"]["inputs"]["value"] is True                       # Lightning
+    edit_run = [r for r in fake.calls if r["model"] != "qwen_image"][-1]["args"]
+    assert edit_run["acceleration"] == "high"                                   # Lightning karşılığı
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH01"])
         assert sc.end_board_key and sc.end_board_parent == sc.board_sha and sc.end_board_note is None
@@ -329,7 +324,7 @@ def test_the_estimate_includes_the_end_frames(api):
                     "S001_SH06": True}                          # SH05 -> SH06 devam: SH05'in son karesi K6
     price = pricing.estimate_keyframe("h3", model="qwen_edit", edit_mode="lightning")
     assert r["end_frames"] == 5 and r["end_frame_usd"] == pytest.approx(5 * price, abs=1e-4)
-    assert 0.003 < price < 0.012                                # ~0,007 $
+    assert price == pricing.estimate_fal_image("qwen_edit")    # fal.ai: megapiksel başına (Lightning fiyatı değiştirmez)
     off = api.post("/api/estimate", json={"text": KIVILCIM, "preset": "economy",
                                           "settings": {"chain_end_frame": False}}).json()
     assert off["end_frames"] == 0 and off["expected_usd"] < r["expected_usd"]
@@ -595,20 +590,6 @@ def test_a_long_clip_is_trimmed_to_its_duration_and_a_continuous_shot_keeps_its_
     assert pipeline.probe_duration(out) == pytest.approx(4.0, abs=0.05)
 
 
-def test_the_gpu_pools_can_be_limited_to_the_rtx_5090_pool(monkeypatch):
-    from app.live import PaidCallBlocked
-    monkeypatch.setattr(settings, "runpod_gpu_pools", "ADA_32_PRO")
-    monkeypatch.setattr(settings, "runpod_workers_max", "3")
-    monkeypatch.setattr(settings, "runpod_max_pending_jobs", 6)
-    body = runpod_h3.desired_config()
-    assert body["gpu"]["pools"] == ["ADA_32_PRO"] and body["workers"]["max"] == 3
-    monkeypatch.setattr(settings, "runpod_gpu_pools", "auto")
-    assert body["gpu"]["pools"] != runpod_h3.desired_config()["gpu"]["pools"]          # auto: GPU tiplerinden
-    monkeypatch.setattr(settings, "runpod_gpu_pools", "AMPERE_16")
-    with pytest.raises(PaidCallBlocked, match="Bilinmeyen GPU havuzu"):
-        runpod_h3.desired_config()
-
-
 # =====================================================================================================================
 # Kıvılcım kare şeridi testi (c55e8f5 sonrası): zincirden gelen karakterin ikinci örneği, durum/referans çakışması,
 # "Değişiklik iste" akışı, sekansın ilk çekiminin son karesi, önbellekteki eski görsel, zincir geçersizleşmesi, soğuk
@@ -833,33 +814,6 @@ def test_a_redrawn_frame_lists_every_following_link_even_after_a_cut(ended):
     events = [_json.loads(e) for e in killswitch.r().lrange(killswitch.EVENTS.format(pid), 0, -1)]
     inv = next(e for e in events if e["kind"] == "chain_invalidated")
     assert inv["frames"] == ["S001_SH02", "S001_SH03", "S001_SH04"]
-
-
-# ---------- (7) şerit incelemesinde boşta bekleme ----------
-
-def test_frame_jobs_keep_the_worker_warm_during_strip_review(runpod, monkeypatch):  # noqa: F811
-    import time as _time
-    from app.live import vast_box
-    applied = []
-    monkeypatch.setattr(settings, "runpod_idle_timeout_s", 60)
-    monkeypatch.setattr(settings, "runpod_review_idle_s", 300)
-    monkeypatch.setattr(runpod_h3, "set_endpoint_idle", lambda seconds: (applied.append(seconds), killswitch.r().set(
-        vast_box._k("rp_idle_applied"), seconds)))
-    assert runpod_h3.idle_timeout_s() == 60
-    runpod_h3.review_started()
-    assert applied == [300] and runpod_h3.idle_timeout_s() == 300
-    runpod_h3.review_started()                                                    # zaten uygulandı: yeniden yazılmaz
-    assert applied == [300]
-    assert runpod_h3.idle_overlap(1000.0, 1250.0, 1000.0) == pytest.approx(min(250.0, runpod_h3.MAX_TICK_S))
-    runpod_h3.review_ended(_time.time())                                          # pencere sürüyor: dokunulmaz
-    assert applied == [300]
-    killswitch.r().set(vast_box._k("rp_review_until"), _time.time() - 1)
-    runpod_h3.review_ended(_time.time())
-    assert applied == [300, 60] and runpod_h3.idle_timeout_s() == 60
-    monkeypatch.setattr(settings, "runpod_review_idle_s", 0)                      # kapalı
-    killswitch.r().delete(vast_box._k("rp_idle_applied"))
-    runpod_h3.review_started()
-    assert applied == [300, 60]
 
 
 # =====================================================================================================================
@@ -1114,7 +1068,6 @@ def test_the_winning_clips_arrival_is_shown_on_the_shot(api, mk_project):
 # sözcükleri, ilk karenin durumu olaydan önce, kritik durumda video yok, antende iki ampul, eski onay.
 # =====================================================================================================================
 
-import base64  # noqa: E402
 import json as _json  # noqa: E402
 
 
@@ -1224,10 +1177,12 @@ def test_an_off_shot_sends_only_the_state_reference_for_the_character(edit, api,
     sb.make_board(pid, codes["S001_SH03"])                                  # K1, K2, K3 (+ son kareler)
     import io
 
-    def colours(run) -> list[tuple]:                            # gönderilen görseller JPEG'e çevrilir: rengine bak
+    def colours(run) -> list[tuple]:                            # gönderilen görseller (depo anahtarları): rengine bak
+        from app import storage
+        from tests.frames_fake import FakeFrames
         out = []
-        for img in run["input"]["images"]:
-            with Img.open(io.BytesIO(base64.b64decode(img["image"]))) as im:
+        for key in FakeFrames.keys(run):
+            with Img.open(io.BytesIO(storage.read_bytes(key))) as im:
                 out.append(tuple(round(v) for v in im.convert("RGB").resize((1, 1)).getpixel((0, 0))))
         return out
 
@@ -1237,24 +1192,20 @@ def test_an_off_shot_sends_only_the_state_reference_for_the_character(edit, api,
     with Img.open(io.BytesIO(files["Bolt"])) as im:
         still = im.convert("RGB").getpixel((0, 0))
     off_runs = [r for r in fake_runs(edit) if "replace Bolt's eyes with dark unlit glass" in
-                r["input"]["workflow"]["170:151"]["inputs"]["prompt"]]
+                r["args"]["prompt"]]
     assert len(off_runs) >= 2                                               # SH03 ilk karesi ve son karesi
     for r in off_runs:
         sent = colours(r)
         assert any(near(c, (12, 12, 14)) for c in sent) and not any(near(c, still) for c in sent)   # yalnızca durum görseli
-        prompt = r["input"]["workflow"]["170:151"]["inputs"]["prompt"]
+        prompt = r["args"]["prompt"]
         assert "glow blue" not in prompt and "unchanged" not in prompt and "characters' state as in image 1" not in prompt
-    with session_scope() as s:                                              # iş girdisi kayıtlı: yuva -> anahtar
-        steps = s.execute(__import__("sqlalchemy").text(
-            "SELECT details->'steps' FROM service_calls WHERE scene_id = :s AND label LIKE 'h3:storyboard%' "
-            "ORDER BY started_at DESC LIMIT 1"), {"s": codes["S001_SH03"]}).scalar()
-    slots = steps[0]["reference_keys"]
+    slots = off_runs[-1]["noted"]["reference_keys"]                         # iş girdisi kayıtlı: yuva -> anahtar
     assert any(x["key"].endswith("/state_off/off.png") for x in slots) and not any("/still/" in x["key"] and
                                                                                   x["name"] == "Bolt" for x in slots)
 
 
 def fake_runs(fake):
-    return [r for r in fake.runs if "170:151" in r["input"]["workflow"]]
+    return [r for r in fake.calls if r["model"] != "qwen_image"]
 
 
 def test_counted_parts_are_flagged_for_a_human_look(api, mk_project):
@@ -1624,9 +1575,9 @@ def test_no_later_link_is_drawn_while_the_chain_waits(chained):  # noqa: F811
         k2 = s.get(Scene, codes["S001_SH02"])
         k2.board_status, k2.board_note = "changes_requested", "Kare inceleme gerekiyor: x"
         s.get(Scene, codes["S001_SH03"]).board_parent = "eski"                   # K3 eski (K2'den çizilecek)
-    before = len(fake.runs)
+    before = len(fake.calls)
     sb.make_board(pid, codes["S001_SH04"])
-    assert len(fake.runs) == before                                              # K3 de K4 de çizilmedi
+    assert len(fake.calls) == before                                              # K3 de K4 de çizilmedi
 
 
 def test_a_link_whose_previous_frame_is_stale_is_not_drawn_without_the_chain(chained):  # noqa: F811
@@ -1635,9 +1586,9 @@ def test_a_link_whose_previous_frame_is_stale_is_not_drawn_without_the_chain(cha
     with session_scope() as s:
         s.get(Scene, codes["S001_SH03"]).board_hash = "eski"                     # K3 bu görsel özet için değil
         s.get(Scene, codes["S001_SH04"]).board_key = None
-    before = len(fake.runs)
+    before = len(fake.calls)
     sb._make_board(pid, codes["S001_SH04"])                                      # tek kare çizimi de beklemeli
-    assert len(fake.runs) == before
+    assert len(fake.calls) == before
     with session_scope() as s:
         assert s.get(Scene, codes["S001_SH04"]).board_key is None
 

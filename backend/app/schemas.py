@@ -217,7 +217,7 @@ class KillSwitchIn(BaseModel):
 
 
 class IdleRefundIn(BaseModel):
-    """[start, end] aralığındaki boşta bekleme kayıtlarının iadesi (RunPod'un faturalamadığı hayalet boşta süre)."""
+    """[start, end] aralığındaki boşta bekleme kayıtlarının iadesi (faturalanmamış hayalet boşta süre)."""
     start: datetime
     end: datetime
     reason: str = Field(min_length=3, max_length=500)
