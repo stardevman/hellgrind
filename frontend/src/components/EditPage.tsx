@@ -2,6 +2,7 @@
 /* Kurgu sayfası (kurgu yazılımı düzeni): solda çekim havuzu ve olaylar, ortada zaman kodlu izleyici ve çekimin
    adayları, sağda denetçi, altta görüntü/diyalog/müzik izleriyle zaman çizelgesi. İzleyici ve oynatma kafası
    birbirine bağlıdır: filmde oynarken kafa çekimler üzerinde ilerler, cetvele tıklamak filmi oraya sarar. */
+import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import useSWR from "swr";
 import { api, fetcher } from "@/lib/api";
@@ -18,7 +19,7 @@ import {
   FPS, filmToTimeline, layout, overlayClips, rulerStep, timecode, timelineToFilm, type AudioClip, type Layout, type Overlay,
 } from "@/lib/timeline";
 import {
-  TRACK_TR, addLane, dragKind, dropTarget, laneName, laneTitle, lanesOf, removeLane, type DropTarget, type LaneInfo,
+  TRACK_TR, addLane, dragKind, dropTarget, laneName, lanesOf, removeLane, type DropTarget, type LaneInfo,
   type LaneUse, type LanesConfig, type TrackKind,
 } from "@/lib/timelineDrop";
 import { removeShot, toggleCut, useShotMenu } from "./ShotMenu";
@@ -420,32 +421,35 @@ function Takes({ onPick }: { onPick: () => void }) {
 
 type Sel = { kind: "track" | "overlay"; id: string; label: string };
 
-/** "+ İz": yeni görüntü ya da ses izi açar (boş iz proje ayarında durur; dosya bırakınca dolar). */
+/** "Yeni kanal ekle": yeni görüntü (V2 …) ya da ses kanalı (A4 …) açar; boş kanal proje ayarında durur, dosya bırakınca
+    dolar. Menü sayfanın en üst katmanında açılır (zaman çizelgesinin stilleri ve taşma sınırları etkilemez). */
 function LaneAdd({ onAdd, next }: { onAdd: (what: "video" | TrackKind) => void; next: { video: string; audio: string } }) {
+  const { busy } = usePanel();
   const btn = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
+  const [at, setAt] = useState<{ right: number; top: number } | null>(null);
   useDismiss(Boolean(at), () => setAt(null), box);
   const open = () => {
     const r = btn.current?.getBoundingClientRect();
-    if (r) setAt({ left: r.left, bottom: window.innerHeight - r.top + 4 });
+    if (r) setAt({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 4 });
   };
   const pick = (what: "video" | TrackKind) => { setAt(null); onAdd(what); };
   return (
     <>
-      <button ref={btn} type="button" className="btn ghost h-addbtn" aria-haspopup="menu" aria-expanded={Boolean(at)}
-        title="Yeni görüntü ya da ses izi aç" onClick={() => (at ? setAt(null) : open())} data-tour="timeline-lane-add">
-        <Icon.plus />İz
+      <button ref={btn} type="button" className="btn" disabled={busy} aria-haspopup="menu" aria-expanded={Boolean(at)}
+        title="Yeni görüntü ya da ses kanalı aç; sonra dosyaları o kanala sürükleyip bırak"
+        onClick={() => (at ? setAt(null) : open())} data-tour="timeline-lane-add">
+        <Icon.plus />Yeni kanal ekle
       </button>
-      {at && (
-        <div ref={box} className="menu ctx" role="menu" aria-label="Yeni iz" style={{ position: "fixed", left: at.left, bottom: at.bottom }}>
-          <div role="none"><button type="button" role="menuitem" onClick={() => pick("video")}><span className="mi-t">Görüntü izi ({next.video})</span></button></div>
+      {at && createPortal(
+        <div ref={box} className="menu ctx lane-menu" role="menu" aria-label="Yeni kanal" style={{ right: at.right, top: at.top }}
+          onKeyDown={(e) => { if (e.key === "Escape") setAt(null); }}>
+          <div role="none"><button type="button" role="menuitem" onClick={() => pick("video")}><span className="mi-t">Görüntü kanalı</span><kbd className="ctx-k">{next.video}</kbd></button></div>
           <hr className="ctx-sep" />
           {(["music", "sfx", "dialogue"] as TrackKind[]).map((k) => (
-            <div key={k} role="none"><button type="button" role="menuitem" onClick={() => pick(k)}><span className="mi-t">{TRACK_TR[k]} izi ({next.audio})</span></button></div>
+            <div key={k} role="none"><button type="button" role="menuitem" onClick={() => pick(k)}><span className="mi-t">{TRACK_TR[k]} kanalı</span><kbd className="ctx-k">{next.audio}</kbd></button></div>
           ))}
-        </div>
-      )}
+        </div>, document.body)}
     </>
   );
 }
@@ -476,7 +480,7 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   const openLane = (what: "video" | TrackKind) => act(async () => {
     const r = addLane(cfg, used, what);
     await saveLanes(r.cfg);
-    note(TL_NOTE, `${laneTitle(r.lane)} açıldı: dosyaları bu ize sürükleyip bırak.`, "ok");
+    note(TL_NOTE, `${r.lane.id} ${r.lane.video ? "görüntü" : TRACK_TR[r.lane.track ?? "sfx"].toLocaleLowerCase("tr")} kanalı açıldı: dosyaları bu kanala sürükleyip bırak.`, "ok");
   }, TL_NOTE);
   const closeLane = (l: LaneInfo) => act(async () => {
     await saveLanes(removeLane(cfg, l));
@@ -634,6 +638,7 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
         <span className="grow" />
         <div className="tl-tools">
           <span className="faint small tl-hint">Dosyaları izlere sürükle · seç ve Delete ile sil</span>
+          <LaneAdd onAdd={(w) => void openLane(w)} next={nextLane} />
           <AddMedia lay={lay} scene={scene ?? null} pos={pos} place={place} lanes={lanes} newLane={newLane} />
           <span className="tc" title="Oynatma kafası">{timecode(pos ?? 0)}</span>
           <label className="check" title="Yakınlaştır">Ölçek
@@ -659,7 +664,6 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
           ))}
           {marks.length > 0 && <div className="h-aud" title="Müşteri notları: ilgili çekimin üstünde"><b>MN</b>Müşteri</div>}
           {qcs.length > 0 && <div className="h-aud" title="QC raporunda kalan kontroller (final film)"><b>QC</b>Kontrol</div>}
-          <div className="h-add"><LaneAdd onAdd={(w) => void openLane(w)} next={nextLane} /></div>
         </div>
         <div className="tl-scroll" ref={scroller}>
           <div className="tl-canvas" ref={canvas} style={{ width: total }} onClick={() => sel && setSel(null)}>
