@@ -443,9 +443,8 @@ def test_with_runpod_off_no_runpod_call_is_ever_made(paid, fal_defaults, monkeyp
     assert run_tiered_generation(pid, sid) == "needs_review"
     with session_scope() as s:
         assert s.get(Scene, sid).last_error == providers.H3_DISABLED
-    assert api.post("/api/settings/runpod", json={"action": "refresh"}).status_code == 409
-    card = next(x for x in api.get("/api/settings").json()["services"] if x["id"] == "runpod")
-    assert card["needed"] is False and card["not_needed_reason"].startswith("RunPod: kapalı (endpoint silindi)")
+    assert api.post("/api/settings/runpod", json={"action": "refresh"}).status_code == 404   # RunPod Ayarlar'dan kaldırıldı
+    assert "runpod" not in [x["id"] for x in api.get("/api/settings").json()["services"]]
     overview = api.get(f"/api/projects/{pid}/overview").json()
     assert next(x for x in overview["scenes"] if x["id"] == sid)["engine_disabled"] is True
     assert calls == []

@@ -296,21 +296,6 @@ def test_the_pricing_table_validates_the_serverless_section():
 
 # ---------- panel ----------
 
-def test_the_panel_shows_state_and_runs_refresh_and_apply_only_in_paid_mode(api, runpod, monkeypatch):
-    from app import runtime_config as rc
-    monkeypatch.setattr(rc, "VERSION_KEY", "hg:test:config:version")
-    monkeypatch.setattr(rc, "AUDIT_KEY", "hg:test:config:audit")
-    state = api.get("/api/settings/runpod").json()
-    assert state["config"] is None and state["allowed_datacenters"] == ["CA-MTL-1", "CA-MTL-2", "CA-MTL-3"]
-    assert state["desired"]["gpu"]["pools"] == ["ADA_32_PRO", "BLACKWELL_96"] and state["region_problem"] is None
-    state = api.post("/api/settings/runpod", json={"action": "refresh"}).json()
-    assert state["balance"]["usd"] == 50.0 and state["config"]["datacenters"] == ["CA-MTL-1"]
-    assert state["health"]["workers"] == {"idle": 0, "running": 0}
-    assert api.post("/api/settings/runpod", json={"action": "apply"}).status_code == 200 and runpod.patches
-    monkeypatch.setattr(settings, "dry_run", True)
-    assert api.post("/api/settings/runpod", json={"action": "refresh"}).status_code == 409
-
-
 def test_the_probe_reads_balance_region_and_workers_without_starting_any(runpod):
     from app.live import probe
     r = probe.check("runpod", "test-runpod_api_key")

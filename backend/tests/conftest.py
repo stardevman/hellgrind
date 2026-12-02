@@ -34,6 +34,12 @@ for _f in _rc.FIELDS:
     os.environ.pop(_f.env, None)
     if _f.kind != "mode":
         setattr(settings, _f.attr, type(settings).model_fields[_f.attr].default)
+# RunPod Ayarlar'dan kaldırıldı (RUNPOD_* ve KEYFRAME_PLATFORM artık FIELDS'te yok): geliştirme .env'indeki değerleri de
+# testlere sızmasın.
+for _attr in type(settings).model_fields:
+    if _attr.startswith("runpod_") or _attr == "keyframe_platform":
+        os.environ.pop(_attr.upper(), None)
+        setattr(settings, _attr, type(settings).model_fields[_attr].default)
 # H3 (RunPod) dönemi testleri: video fal.ai'ye taşınmadan önceki davranışı sınar (motor h3, kareler RunPod'da, platform
 # runpod). Kod yolu duruyor ve seçilebilir; fal.ai varsayılanlarını (H3 Max taslak, Seedance 2.5 final, kareler fal'de,
 # RunPod kapalı) `fal_defaults` fikstürü açar (tests/test_fal_engines.py).

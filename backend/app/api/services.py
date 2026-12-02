@@ -21,17 +21,7 @@ router = APIRouter(tags=["settings"], dependencies=[Depends(require_admin)])   #
 
 WORKING = ("storyboard", "probing", "generating", "correcting", "audio", "lipsync", "grading", "muxing")
 
-RUNPOD_OFF = "RunPod: kapalı (endpoint silindi). H3_PLATFORM=runpod olmadıkça hiçbir RunPod çağrısı yapılmaz."
-
 SERVICES = {
-    "runpod": {"name": "MiniMax H3 · RunPod", "purpose": "Kapalı (endpoint silindi): kendi barındırdığımız MiniMax H3; video artık fal.ai'de",
-               "key": "RUNPOD_API_KEY", "console": "https://console.runpod.io/serverless",
-               "used_by": ["Kurgu: görüntü üretimi (test ve tam tur; dalganın işleri birlikte kuyruğa)",
-                           "Storyboard ilk kareleri (ComfyUI keyframe.json iş akışı varsa)",
-                           "Varlıklar: hareket testi ve karakter dönüş videosu", "Elle düzeltme: düzenlenmiş ilk kareden video",
-                           "Bakiye koruması: eşiğin altında yeni iş başlamaz",
-                           "Boşta bekleyen worker'ların bedeli son etkin projeye yazılır",
-                           "Çıktı güvencesi: her çıktı indirilip yerel depoda doğrulanır"]},
     "vast": {"name": "MiniMax H3 · vast.ai (deneysel)", "purpose": "Video üretimi: MiniMax H3, kendi GPU makinenizde (SGLang ya da ComfyUI)",
              "key": "VAST_API_KEY", "console": "https://cloud.vast.ai/instances/",
              "used_by": ["Kurgu: görüntü üretimi (test ve tam tur; FL2VA ilk kareden, Ref2VA karakter referanslarıyla)",
@@ -65,8 +55,6 @@ def _key(env: str) -> dict:
 def _active(service: str) -> bool:
     """Servis ücretli modda gerçekten çağrılır mı (anahtar dolu ve ilgili motor seçili)."""
     has_key = _key(SERVICES[service]["key"])["set"]
-    if service == "runpod":
-        return settings.h3_platform == "runpod" and has_key and bool(settings.runpod_endpoint_id)
     if service == "vast":
         return (settings.h3_platform == "vast" and has_key and bool(settings.h3_endpoint_url)
                 and bool(settings.vast_instance_id))
@@ -115,8 +103,6 @@ def _needed(service: str) -> tuple[bool, str]:
     """Servis şu ayarlarla ücretli modda çağrılır mı; çağrılmıyorsa neden."""
     if service == "vast" and settings.h3_platform != "vast":
         return False, "deneysel ve kapalı: video fal.ai'de (H3 Max, Seedance 2.5) üretilir (Platform ayarı)"
-    if service == "runpod" and settings.h3_platform != "runpod":
-        return False, (RUNPOD_OFF if settings.h3_platform == "kapali" else "platform vast (deneysel): RunPod çağrılmaz")
     if service == "fal" and not fal_required() and not _key("FAL_KEY")["set"]:
         return False, ("isteğe bağlı: taslak motoru ve kare çizimi fal.ai'de değil; anahtar yoksa Seedance seçilemez, "
                        "storyboard karesi yerel çizilir ve dudak senkronu atlanır")
@@ -196,7 +182,7 @@ def _comfy() -> dict:
             except (OSError, ValueError) as e:
                 item["error"] = str(e)
         flows.append(item)
-    backend = "comfyui" if settings.h3_platform == "runpod" else settings.h3_backend   # RunPod worker'ı ComfyUI'dir
+    backend = settings.h3_backend
     return {"backend": backend, "platform": settings.h3_platform, "dir": settings.h3_comfy_workflow_dir, "workflows": flows}
 
 
@@ -231,10 +217,9 @@ def set_mode(body: ModeIn, s: Session = Depends(get_session)):
         raise HTTPException(422, "vast.ai API anahtarı tanımlı değil: video MiniMax H3 ile vast.ai makinesinde üretilir. "
                                  "Önce Ayarlar › MiniMax H3 · vast.ai'den anahtarı girin; makineyi sonra \"Yeni makine "
                                  "kirala\" ile kurabilir ya da kimliğini ve adresini elle girebilirsiniz.")
-    if body.paid and settings.h3_platform == "runpod" and not (_key("RUNPOD_API_KEY")["set"] and settings.runpod_endpoint_id):
-        raise HTTPException(422, "RunPod tanımlı değil: H3_PLATFORM=runpod iken MiniMax H3 RunPod Serverless'ta üretilir. "
-                                 "Önce Ayarlar › MiniMax H3 · RunPod'dan API anahtarını ve uç nokta kimliğini girin ya da "
-                                 "platformu kapali yapın (video fal.ai'de).")
+    if body.paid and "runpod" in (settings.h3_platform, settings.keyframe_platform):
+        raise HTTPException(422, "RunPod servisi kaldırıldı: .env'de H3_PLATFORM ya da KEYFRAME_PLATFORM hâlâ runpod. "
+                                 "H3_PLATFORM=kapali (video fal.ai'de) ve KEYFRAME_PLATFORM=fal yapın.")
     if body.paid and fal_required() and not _key("FAL_KEY")["set"]:
         raise HTTPException(422, "fal.ai anahtarı tanımlı değil: video (H3 Max taslak, Seedance 2.5 final) ve kareler "
                                  "fal.ai'de üretilir. Önce Ayarlar › fal.ai'den anahtarı girin.")
@@ -334,64 +319,6 @@ def setup_log():
     except Exception as e:                               # noqa: BLE001 — makine açılırken bağlantı hatası olağan
         return {"available": False, "lines": [], "message": f"Günlüğe ulaşılamadı ({type(e).__name__}); makine "
                                                             "açılıyor olabilir."}
-
-
-@router.get("/settings/runpod")
-def runpod_state():
-    """RunPod: son okunan bakiye, uç nokta ayarı, sağlık, istenen ayar, bölge denetimi ve çıktı güvencesi (yalnızca kayıt;
-    RunPod çağrılmaz)."""
-    rc.refresh_if_changed()
-    from app.core import regions
-    from app.live import h3_outputs, runpod_h3, vast_box
-    cached = runpod_h3.cached_state()
-    try:
-        desired, desired_error = runpod_h3.desired_config(), None
-    except Exception as e:                               # noqa: BLE001 — bilinmeyen GPU tipi
-        desired, desired_error = None, str(e)
-    region = runpod_h3.region_problem(cached["config"]) if cached["config"] else (
-        None if regions.datacenter_allowed(settings.runpod_datacenter) else runpod_h3.region_problem(None))
-    floor = float(settings.runpod_min_balance_usd)
-    balance = cached["balance"]
-    return {"platform": settings.h3_platform, "disabled": settings.h3_platform != "runpod",
-            "disabled_message": RUNPOD_OFF if settings.h3_platform == "kapali" else None,
-            "endpoint_id": settings.runpod_endpoint_id or None,
-            "datacenter": settings.runpod_datacenter, "allowed_datacenters": list(regions.runpod_datacenters()),
-            "balance": balance, "balance_low": bool(balance and balance["usd"] < floor), "min_balance": floor,
-            "config": cached["config"], "health": cached["health"], "tick": cached["tick"], "region_problem": region,
-            "desired": desired, "desired_error": desired_error, "outputs": h3_outputs.summary(),
-            "retrieval": vast_box.retrieval(), "retrieval_states": vast_box.RETRIEVAL_TR,
-            "instance": f"runpod:{settings.runpod_endpoint_id}" if settings.runpod_endpoint_id else None}
-
-
-class RunpodIn(BaseModel):
-    action: str = PField(pattern="^(refresh|apply)$")
-
-
-@router.post("/settings/runpod")
-def runpod_action(body: RunpodIn):
-    """refresh: bakiye, uç nokta ayarı ve sağlık yeniden okunur (salt okunur). apply: Ayarlar'daki GPU tipleri, veri merkezi,
-    volume, en az 0 worker ve boşta bekleme süresi uç noktaya yazılır. İkisi de yalnızca ücretli modda (kilitten geçer)."""
-    rc.refresh_if_changed()
-    if settings.dry_run:
-        raise HTTPException(409, "Ücretsiz modda RunPod çağrılmaz.")
-    if settings.h3_platform != "runpod":
-        raise HTTPException(409, RUNPOD_OFF)
-    from app.live import PaidCallBlocked, guard, runpod_h3
-    try:
-        if body.action == "apply":
-            runpod_h3.apply_config()
-        else:
-            key = guard("runpod_api_key")
-            runpod_h3.balance(key, refresh=True)
-            runpod_h3.endpoint_config(key, refresh=True)
-            runpod_h3.health(key)
-    except PaidCallBlocked as e:
-        raise HTTPException(409, str(e))
-    except Exception as e:                               # noqa: BLE001
-        classified = runpod_h3._classify(e)
-        code = 409 if isinstance(classified, PaidCallBlocked) else 502
-        raise HTTPException(code, str(classified) if code == 409 else f"RunPod yanıt vermedi: {classified}")
-    return runpod_state()
 
 
 class OutputsIn(BaseModel):

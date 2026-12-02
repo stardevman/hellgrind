@@ -14,7 +14,7 @@ import { Panel, Section } from "./ui";
 
 const PAGE_SIZE = 100;
 const MAX_ROWS = 500;
-const SERVICES = [["runpod", "MiniMax H3 · RunPod"], ["vast", "MiniMax H3 · vast.ai"], ["fal", "fal.ai"], ["elevenlabs", "ElevenLabs"], ["anthropic", "Anthropic"]] as const;
+const SERVICES = [["vast", "MiniMax H3 · vast.ai"], ["fal", "fal.ai"], ["elevenlabs", "ElevenLabs"], ["anthropic", "Anthropic"]] as const;
 const PERIODS = [["1", "Son 24 saat"], ["7", "Son 7 gün"], ["30", "Son 30 gün"]] as const;
 const statusTone = (s: string) => (s === "succeeded" ? "ok" : s === "failed" ? "bad" : "work");
 

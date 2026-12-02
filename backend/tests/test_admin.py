@@ -26,7 +26,7 @@ def test_without_a_password_admin_mode_is_open(api):
 
 def test_settings_and_history_need_the_admin_cookie(api, locked):
     assert api.get("/api/admin").json() == {"required": True, "admin": False}
-    for path in ("/api/settings", "/api/settings/pricing", "/api/settings/runpod", "/api/history", "/api/history/summary",
+    for path in ("/api/settings", "/api/settings/pricing", "/api/history", "/api/history/summary",
                  "/api/history.csv"):
         r = api.get(path)
         assert r.status_code == 401, path

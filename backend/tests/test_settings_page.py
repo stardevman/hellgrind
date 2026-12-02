@@ -20,8 +20,6 @@ ENV = """# Ücretsiz aşama
 DATABASE_URL=postgresql+psycopg://hg:hg@postgres:5432/hellgrind
 DRY_RUN=1
 # Ücretli entegrasyonlar
-RUNPOD_API_KEY=
-RUNPOD_ENDPOINT_ID=
 VAST_API_KEY=
 VAST_INSTANCE_ID=
 H3_API_KEY=
@@ -33,10 +31,6 @@ ELEVENLABS_API_KEY=
 SECRET = "fal-key-1234567890abcdWXYZ"
 VAST_SECRET = "vast-api-key-0987654321zyxQRST"
 H3_SECRET = "portal-token-1234567890abcPQRS"
-RUNPOD_SECRET = "runpod-api-key-1122334455aabbRPKY"
-# Ücretli moda geçmek için gereken tek servis: MiniMax H3'ün platformu. Varsayılan RunPod (anahtar + uç nokta).
-RP_ENV = (ENV.replace("RUNPOD_API_KEY=", f"RUNPOD_API_KEY={RUNPOD_SECRET}")
-          .replace("RUNPOD_ENDPOINT_ID=", "RUNPOD_ENDPOINT_ID=ep123"))
 # vast.ai (deneysel): anahtar, makine kimliği, sunucu adresi ve Platform=vast
 H3_ENV = (ENV.replace("VAST_API_KEY=", f"VAST_API_KEY={VAST_SECRET}").replace("VAST_INSTANCE_ID=", "VAST_INSTANCE_ID=4242")
           .replace("H3_API_KEY=", f"H3_API_KEY={H3_SECRET}").replace("H3_ENDPOINT_URL=", "H3_ENDPOINT_URL=https://h3.test")
@@ -51,6 +45,10 @@ def cfg(tmp_path, monkeypatch, api):
     for f in rc.FIELDS:
         monkeypatch.setattr(settings, f.attr, getattr(settings, f.attr))
     monkeypatch.setattr(settings, "dry_run", True)
+    # RunPod Ayarlar'dan kaldırıldı: panelin dünyası varsayılan platformlardır (video ve kareler fal.ai'de), testlerin
+    # H3 (RunPod) dönemi sabitleri değil (conftest.LEGACY_VIDEO).
+    monkeypatch.setattr(settings, "h3_platform", "kapali")
+    monkeypatch.setattr(settings, "keyframe_platform", "fal")
     monkeypatch.setattr(settings, "config_env_file", str(path))
     monkeypatch.setattr(rc, "VERSION_KEY", "hg:test:config:version")
     monkeypatch.setattr(rc, "AUDIT_KEY", "hg:test:config:audit")
@@ -67,9 +65,9 @@ def cfg(tmp_path, monkeypatch, api):
 def test_lists_every_paid_service_with_its_connections_and_never_reveals_a_key(api, cfg):
     cfg.write_text(ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))          # süreç ayarları dosyadan tazelenir
     body = api.get("/api/settings").json()
-    assert [s["id"] for s in body["services"]] == ["runpod", "vast", "fal", "elevenlabs", "anthropic"]
+    assert [s["id"] for s in body["services"]] == ["vast", "fal", "elevenlabs", "anthropic"]
     assert body["dry_run"] is True and body["editable"] is True and body["confirmation"] == rc.PAID_CONFIRMATION
-    fal = body["services"][2]
+    fal = body["services"][1]
     key = next(f for f in fal["fields"] if f["env"] == "FAL_KEY")
     assert key == {"env": "FAL_KEY", "label": "API anahtarı", "kind": "secret", "set": True, "masked": "••••WXYZ"}
     endpoints = {f["env"]: f for f in fal["fields"] if f["kind"] == "model"}
@@ -77,7 +75,7 @@ def test_lists_every_paid_service_with_its_connections_and_never_reveals_a_key(a
                               "FAL_KONTEXT_ENDPOINT", "FAL_H3MAX_I2V_ENDPOINT", "FAL_H3MAX_REF_ENDPOINT",
                               "FAL_SEEDANCE25_I2V_ENDPOINT", "FAL_SEEDANCE25_REF_ENDPOINT",
                               "FAL_SEEDANCE25_DRAFT_COMPLETE_ENDPOINT", "FAL_QWEN_IMAGE_ENDPOINT", "FAL_QWEN_EDIT_ENDPOINT",
-                              "FAL_QWEN_EDIT_LORA_ENDPOINT"}
+                              "FAL_QWEN_EDIT_LORA_ENDPOINT", "QWEN_EDIT_ANGLES_LORA"}
     assert endpoints["FAL_H3MAX_I2V_ENDPOINT"]["default"] == "minimax/h3-max/image-to-video"
     assert endpoints["FAL_SEEDANCE25_REF_ENDPOINT"]["default"] == "bytedance/seedance-2.5/reference-to-video"
     assert not any("/us/" in f["default"] for f in endpoints.values())
@@ -86,25 +84,28 @@ def test_lists_every_paid_service_with_its_connections_and_never_reveals_a_key(a
     assert SECRET not in json.dumps(body)
 
 
-def test_runpod_is_listed_first_as_the_default_h3_platform(api, cfg):
-    cfg.write_text(RP_ENV)
-    services = api.get("/api/settings").json()["services"]
-    rp, vast = services[0], services[1]
-    assert rp["name"] == "MiniMax H3 · RunPod" and rp["key_env"] == "RUNPOD_API_KEY" and rp["active"] is True
-    fields = {f["env"]: f for f in rp["fields"]}
-    assert fields["H3_PLATFORM"]["value"] == "runpod" and fields["H3_PLATFORM"]["choices"] == ["kapali", "runpod", "vast"]
-    assert fields["H3_PLATFORM"]["default"] == "kapali"                 # RunPod uç noktası silindi
-    # geliştirme .env'i konteynere yüklenir: dosyada olmayan alanlar için varsayılanlar sınanır
-    assert fields["RUNPOD_ENDPOINT_ID"]["value"] == "ep123" and fields["RUNPOD_DATACENTER"]["default"] == "CA-MTL-1"
-    assert (fields["RUNPOD_IDLE_TIMEOUT_S"]["default"], fields["RUNPOD_MIN_BALANCE_USD"]["default"]) == ("60", "10.0")
-    assert fields["H3_ALLOW_NORDIC"]["default"] == "false" and fields["H3_STEPS"]["default"] == "9"
+def test_runpod_is_not_a_service_anymore(api, cfg):
+    """RunPod kaldırıldı: servis kartı, RUNPOD_* alanları ve uç noktaları yok; H3 platformu yalnızca kapali ya da vast."""
+    body = api.get("/api/settings").json()
+    assert "runpod" not in [s["id"] for s in body["services"]]
+    fields = {f["env"]: (s_["id"], f) for s_ in body["services"] for f in s_["fields"]}
+    assert not [env for env in fields if env.startswith("RUNPOD_")] and "KEYFRAME_PLATFORM" not in fields
+    service, platform = fields["H3_PLATFORM"]
+    assert service == "vast" and platform["choices"] == ["kapali", "vast"] and platform["default"] == "kapali"
+    assert fields["H3_ALLOW_NORDIC"][1]["default"] == "false" and fields["H3_STEPS"][1]["default"] == "9"
+    assert {fields[e][0] for e in ("QWEN_EDIT_MODE", "KEYFRAME_CHARACTER_PROVIDER", "H3_KEYFRAME_REFERENCE")} == {"fal"}
+    vast = next(s for s in body["services"] if s["id"] == "vast")
     assert vast["name"] == "MiniMax H3 · vast.ai (deneysel)" and vast["needed"] is False and "deneysel" in vast["not_needed_reason"]
-    assert RUNPOD_SECRET not in api.get("/api/settings").text
+    r = api.patch("/api/settings", json={"values": {"RUNPOD_API_KEY": "runpod-api-key-1122334455aabbRPKY"}})
+    assert r.status_code == 422 and "RUNPOD_API_KEY" not in cfg.read_text().split("# Ücretli entegrasyonlar")[1]
+    assert api.patch("/api/settings", json={"values": {"H3_PLATFORM": "runpod"}}).status_code == 422
+    assert api.get("/api/settings/runpod").status_code == 404
+    assert api.post("/api/settings/test/runpod").status_code == 404
 
 
 def test_the_vast_server_keeps_its_address_and_machine_settings(api, cfg):
     cfg.write_text(H3_ENV)
-    vast = api.get("/api/settings").json()["services"][1]
+    vast = api.get("/api/settings").json()["services"][0]
     assert vast["name"] == "MiniMax H3 · vast.ai (deneysel)" and vast["console"] == "https://cloud.vast.ai/instances/"
     fields = {f["env"]: f for f in vast["fields"]}
     assert vast["key_env"] == "VAST_API_KEY"
@@ -158,13 +159,14 @@ def test_on_off_and_number_settings_are_typed_when_applied(api, cfg):
     assert (fields["H3_AUTO_START"]["value"], fields["H3_STEPS"]["value"]) == ("false", "8")
 
 
-def test_only_the_h3_server_is_needed_with_the_default_engines(api, cfg):
-    """Konuşma motoru espeak ve Hermes kural tabanlıyken yalnızca MiniMax H3 platformu (RunPod) gerekir; fal.ai isteğe
-    bağlıdır, vast.ai deneysel ve kapalıdır."""
+def test_only_fal_is_needed_with_the_default_engines(api, cfg):
+    """Konuşma motoru espeak ve Hermes kural tabanlıyken yalnızca fal.ai gerekir (kareler fal.ai'de); vast.ai deneysel ve
+    kapalıdır."""
     body = api.get("/api/settings").json()
     needed = {s["id"]: s["needed"] for s in body["services"]}
-    assert needed == {"runpod": True, "vast": False, "fal": False, "elevenlabs": False, "anthropic": False}
-    assert "isteğe bağlı" in body["services"][2]["not_needed_reason"] and "espeak" in body["services"][3]["not_needed_reason"]
+    assert needed == {"vast": False, "fal": True, "elevenlabs": False, "anthropic": False}
+    why = {s["id"]: s["not_needed_reason"] for s in body["services"]}
+    assert "espeak" in why["elevenlabs"]
     api.patch("/api/settings", json={"values": {"FAL_KEY": SECRET, "TTS_ENGINE": "elevenlabs", "HERMES_MODE": "llm"}})
     assert all(s["needed"] for s in api.get("/api/settings").json()["services"] if s["id"] != "vast")
     assert set(body["scorer"]) == {"ready", "message"}
@@ -238,27 +240,28 @@ def test_a_server_address_is_saved_without_a_trailing_slash_and_can_be_cleared(a
     assert settings.h3_endpoint_url == ""
 
 
-def test_paid_mode_needs_the_runpod_endpoint_not_a_fal_key(api, cfg, monkeypatch):
+def test_paid_mode_needs_the_fal_key_and_refuses_a_leftover_runpod_platform(api, cfg, monkeypatch):
     from app.api import services
-    cfg.write_text(ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))       # fal anahtarı tek başına yetmez
     r = api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION})
-    assert r.status_code == 422 and "RunPod tanımlı değil" in r.json()["detail"] and settings.dry_run is True
-    cfg.write_text(RP_ENV.replace("RUNPOD_ENDPOINT_ID=ep123", "RUNPOD_ENDPOINT_ID="))   # anahtar tek başına da yetmez
-    rc._redis().incr(rc.VERSION_KEY)
-    assert api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION}).status_code == 422
-    cfg.write_text(RP_ENV)
+    assert r.status_code == 422 and "fal.ai anahtarı" in r.json()["detail"] and settings.dry_run is True
+    cfg.write_text(ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))
     rc._redis().incr(rc.VERSION_KEY)
     monkeypatch.setattr(services, "_busy", lambda s: [])
+    for name in ("h3_platform", "keyframe_platform"):              # elle düzenlenmiş eski .env: RunPod kaldırıldı
+        monkeypatch.setattr(settings, name, "runpod")
+        r = api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION})
+        assert r.status_code == 422 and "RunPod servisi kaldırıldı" in r.json()["detail"] and settings.dry_run is True
+        monkeypatch.setattr(settings, name, "kapali" if name == "h3_platform" else "fal")
     try:
         assert api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION}).status_code == 200
     finally:
         api.post("/api/settings/mode", json={"paid": False})
 
 
-def test_paid_mode_on_vast_needs_only_the_vast_key(api, cfg, monkeypatch):
+def test_paid_mode_on_vast_needs_the_vast_key_and_no_machine(api, cfg, monkeypatch):
     from app.api import services
-    # Makine henüz yokken de geçilir: ilk makine ücretli modda "Yeni makine kirala" ile kurulur.
-    cfg.write_text(H3_ENV.replace("VAST_INSTANCE_ID=4242", "VAST_INSTANCE_ID="))
+    # Makine henüz yokken de geçilir: ilk makine ücretli modda "Yeni makine kirala" ile kurulur. Kareler fal.ai'de.
+    cfg.write_text(H3_ENV.replace("VAST_INSTANCE_ID=4242", "VAST_INSTANCE_ID=").replace("FAL_KEY=", f"FAL_KEY={SECRET}"))
     rc._redis().incr(rc.VERSION_KEY)
     monkeypatch.setattr(services, "_busy", lambda s: [])
     try:
@@ -291,7 +294,7 @@ def test_missing_paid_package_is_a_clear_blocked_call_not_an_import_error(monkey
 
 
 def test_paid_mode_needs_the_exact_confirmation(api, cfg):
-    cfg.write_text(H3_ENV)
+    cfg.write_text(H3_ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))
     for confirm in (None, "evet", "ücretli mod"):
         r = api.post("/api/settings/mode", json={"paid": True, "confirm": confirm})
         assert r.status_code == 422 and rc.PAID_CONFIRMATION in r.json()["detail"]
@@ -300,7 +303,7 @@ def test_paid_mode_needs_the_exact_confirmation(api, cfg):
 
 def test_paid_mode_is_refused_while_production_runs(api, cfg, monkeypatch):
     from app.api import services
-    cfg.write_text(H3_ENV)
+    cfg.write_text(H3_ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))
     monkeypatch.setattr(services, "_busy", lambda s: ["Film S001_SH01"])
     r = api.post("/api/settings/mode", json={"paid": True, "confirm": rc.PAID_CONFIRMATION})
     assert r.status_code == 409 and "S001_SH01" in r.json()["detail"] and settings.dry_run is True
@@ -308,7 +311,7 @@ def test_paid_mode_is_refused_while_production_runs(api, cfg, monkeypatch):
 
 def test_switching_to_paid_and_back_is_written_and_logged(api, cfg, monkeypatch):
     from app.api import services
-    cfg.write_text(H3_ENV)                                              # fal.ai anahtarı olmadan da
+    cfg.write_text(H3_ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))      # kareler fal.ai'de
     monkeypatch.setattr(services, "_busy", lambda s: [])
     try:
         r = api.post("/api/settings/mode", json={"paid": True, "confirm": "Ücretli Moda Geç"})   # büyük/küçük harf duyarsız
@@ -447,7 +450,7 @@ def test_going_back_to_free_mode_stops_a_running_box(api, cfg, monkeypatch):
     from app.live import vast_api
     from tests.h3_fake import FakeVast
     fake = FakeVast()
-    cfg.write_text(H3_ENV.replace(VAST_SECRET, "test-vast_api_key"))
+    cfg.write_text(H3_ENV.replace(VAST_SECRET, "test-vast_api_key").replace("FAL_KEY=", f"FAL_KEY={SECRET}"))
     rc._redis().incr(rc.VERSION_KEY)
     monkeypatch.setattr(services, "_busy", lambda s: [])
     monkeypatch.setattr(vast_api, "TRANSPORT", fake.transport())

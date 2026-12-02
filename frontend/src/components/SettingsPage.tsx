@@ -9,8 +9,7 @@ import { api, fetcher } from "@/lib/api";
 import { POLL_MS, usePanel } from "@/lib/panel";
 import { bytesText, clock, durText, stepDurations, usd, usdExact, whenText } from "@/lib/text";
 import { COMFY_KIND_TR } from "@/lib/i18n";
-import { primaryRate, renderRows } from "@/lib/pricing";
-import type { ComfyState, PricingTable, ProbeResult, ReplacementJob, ReplacementState, RunpodState, Service, ServiceField, SettingsState, SetupLog, TlsState } from "@/lib/types";
+import type { ComfyState, PricingTable, ProbeResult, ReplacementJob, ReplacementState, Service, ServiceField, SettingsState, SetupLog, TlsState } from "@/lib/types";
 import type { ConsentState } from "@/lib/consent";
 import { Icon } from "./icons";
 import { FrameRatePanel } from "./FrameRatePanel";
@@ -25,23 +24,6 @@ function priceRows(id: Service["id"], t: PricingTable | undefined): [string, str
   if (!t) return [];
   if (id === "elevenlabs") return [["Konuşma (1000 karakter)", usd(t.tts_per_1k_chars)]];
   if (id === "anthropic") return [["Girdi (1M token)", usd(t.llm_per_million_tokens.input)], ["Çıktı (1M token)", usd(t.llm_per_million_tokens.output)]];
-  if (id === "runpod") {
-    const rp = t.serverless?.runpod;
-    if (!rp) return [];
-    const rows: [string, string][] = Object.entries(rp.per_second).map(([gpu, rate]) => [`${gpu} (saat · saniye)`, `$${(rate * 3600).toFixed(2)} · $${rate}`]);
-    const top = primaryRate(rp);
-    for (const [mode, byRes] of Object.entries(renderRows(rp))) {
-      for (const [res, sec] of Object.entries(byRes)) {
-        rows.push([`${mode === "ref2va" ? "Ref2VA" : "FL2VA"} ${res}: video saniyesi başına ${sec} GPU sn; 4 sn klip (sıcak worker)`, `$${(top * sec * 4).toFixed(4)}`]);
-      }
-    }
-    if (rp.keyframe_seconds) rows.push([`Storyboard ilk karesi: sıcak ${rp.keyframe_seconds} sn${rp.keyframe_cold_seconds ? `, soğuk ${rp.keyframe_cold_seconds} sn` : ""}`,
-      `$${(top * rp.keyframe_seconds).toFixed(4)}${rp.keyframe_cold_seconds ? ` · $${(top * rp.keyframe_cold_seconds).toFixed(4)}` : ""}`]);
-    if (rp.cold_start_seconds) rows.push([`Soğuk başlatma (+${rp.cold_start_seconds} sn ilk işe; işlenen tutar worker'ın bildirdiği)`, `$${(top * rp.cold_start_seconds).toFixed(4)}`]);
-    rows.push(["Boşta bekleyen worker (dakika)", `$${(top * 60).toFixed(4)}`]);
-    rows.push(["Tahminler birincil GPU'nun ücretiyle (ilk satır); iş başka tipte çalışırsa işlenen tutar o tipin ücretidir", ""]);
-    return rows;
-  }
   if (id === "vast") {
     const h3 = t.self_hosted?.h3;
     if (!h3) return [];
@@ -65,7 +47,6 @@ function priceRows(id: Service["id"], t: PricingTable | undefined): [string, str
 
 /** Bağlantı alanları: anahtarın hemen altında durur (bağlantı sınaması bunları da okur). */
 const CONNECTION: Partial<Record<Service["id"], string[]>> = {
-  runpod: ["RUNPOD_ENDPOINT_ID", "RUNPOD_NETWORK_VOLUME_ID"],
   vast: ["VAST_INSTANCE_ID", "H3_ENDPOINT_URL"],
 };
 
@@ -115,9 +96,6 @@ function KeyBlock({ svc, field, editable, onSaved, probe: canProbe = true, pendi
   );
 }
 
-/** RunPod kapalı (H3_PLATFORM=kapali, endpoint silindi): kart ve kenar listesi bunu açıkça yazar. */
-const serviceOff = (s: Service) => !s.needed && s.not_needed_reason.startsWith("RunPod: kapalı");
-
 function ServiceView({ svc, st, prices, onSaved }: { svc: Service; st: SettingsState; prices: PricingTable | undefined; onSaved: () => void }) {
   const { busy, act, note, setHistory } = usePanel();
   const keys = svc.fields.filter((f) => f.kind === "secret");
@@ -147,7 +125,7 @@ function ServiceView({ svc, st, prices, onSaved }: { svc: Service; st: SettingsS
           <button className="btn ghost" type="button" onClick={() => setHistory({ service: svc.id }, true)} title={`${svc.name} çağrılarının geçmişi`}><Icon.receipt />Geçmiş</button>
         </div>
         {!svc.needed && svc.not_needed_reason && (
-          <div className={`note ${serviceOff(svc) ? "err" : ""}`.trim()}>{serviceOff(svc) ? "" : "Gerekmez: "}{svc.not_needed_reason}</div>
+          <div className="note">Gerekmez: {svc.not_needed_reason}</div>
         )}
         {keys.map((k) => <KeyBlock key={k.env} svc={svc} field={k} editable={st.editable} onSaved={onSaved} probe={k.env === svc.key_env}
           pending={k.env === svc.key_env ? dirty.length : 0} saveFirst={persist} />)}
@@ -178,8 +156,7 @@ function ServiceView({ svc, st, prices, onSaved }: { svc: Service; st: SettingsS
         )}
       </div>
       {svc.id === "vast" && <BoxSection st={st} svc={svc} />}
-      {svc.id === "runpod" && <RunpodSection st={st} svc={svc} />}
-      {st.comfy && svc.id === (st.comfy.platform ?? "runpod") && <ComfySection comfy={st.comfy} editable={st.editable} onSaved={onSaved} />}
+      {st.comfy && svc.id === "vast" && <ComfySection comfy={st.comfy} editable={st.editable} onSaved={onSaved} />}
       <Section title="Model ve uç noktalar" meta={`${others.length}`}>
         <table className="tbl">
           <tbody>
@@ -226,64 +203,12 @@ function ServiceView({ svc, st, prices, onSaved }: { svc: Service; st: SettingsS
       <Section title="Fiyatlar" meta="pricing.yaml">
         <table className="tbl"><tbody>{priceRows(svc.id, prices).map(([k, v]) => <tr key={k}><td>{k}</td><td className="r mono">{v}</td></tr>)}</tbody></table>
         <p className="faint small">Bütçe rezervasyonu ve Kill-Switch bu fiyatlarla hesaplanır; Fiyat tablosu bölümünden düzenlenir.</p>
-        {svc.id === "runpod" && (
-          <p className="faint small">RunPod worker'ı saniye saniye faturalar: açılış (model yükleme), işler ve boşta bekleme. İşin bedeli RunPod'un
-            bildirdiği çalışma süresi ve soğuk başlatma × GPU tipinin ücretidir; boşta bekleyen worker'lar dakikalık görevle son etkin projeye yazılır.</p>
-        )}
         {svc.id === "vast" && (
           <p className="faint small">vast.ai makineyi saatle faturalar. Her işin bedeli, sunucunun bildirdiği GPU süresi × saatlik ücrettir;
             makinenin boşta geçen süresi bütçeye yansımaz. Kullanmadığınızda makineyi vast.ai'de durdurun.</p>
         )}
       </Section>
     </Panel>
-  );
-}
-
-/** RunPod Serverless: uç nokta ayarı ve bölge denetimi, bakiye, worker ve kuyruk; ayarları uç noktaya uygulama ve çıktı
-    güvencesi. Durum kayıttan okunur (dakikalık görev ve "Durumu yenile" tazeler); RunPod'a dokunan eylemler yalnızca ücretli
-    modda. */
-function RunpodSection({ st, svc }: { st: SettingsState; svc: Service }) {
-  const { busy, act, note } = usePanel();
-  const { data: rp, mutate } = useSWR<RunpodState>("/settings/runpod", fetcher, { refreshInterval: POLL_MS * 5 });
-  const run = (action: "refresh" | "apply") => act(async () => {
-    await mutate(await api.post<RunpodState>("/settings/runpod", { action }), { revalidate: false });
-    note("settings", action === "apply" ? "Uç nokta ayarları RunPod'a yazıldı." : "RunPod durumu yenilendi.", "ok");
-  }, "settings");
-  if (!rp) return null;
-  const cfg = rp.config, h = rp.health;
-  if (rp.disabled || rp.platform !== "runpod") {
-    return (
-      <Section title="Uç nokta" meta="RunPod · kapalı">
-        <div className="note err">{rp.disabled_message || (rp.platform === "vast" ? "Platform vast (deneysel) seçili: RunPod çağrılmaz." : "RunPod: kapalı. RunPod çağrılmaz.")}</div>
-        <p className="faint small">Bakiye, worker ve uç nokta ayarı okunmaz ve yazılmaz. Video fal.ai'de üretilir (H3 Max taslak, Seedance 2.5 final).</p>
-        {rp.outputs && <OutputsView rep={rp} st={st} onDone={() => void mutate()} />}
-      </Section>
-    );
-  }
-  return (
-    <Section title="Uç nokta" meta={rp.endpoint_id ? `RunPod · ${rp.endpoint_id}` : "RunPod · uç nokta yok"}>
-      {rp.region_problem && <div className="note err small">{rp.region_problem}</div>}
-      {rp.balance_low && <div className="note err small">RunPod bakiyesi {rp.balance!.usd.toFixed(2)} $: eşiğin ({rp.min_balance} $) altında, yeni iş başlamaz.</div>}
-      <dl className="kv">
-        <dt>İzinli veri merkezleri</dt><dd className="mono">{rp.allowed_datacenters.join(", ")}</dd>
-        <dt>Veri merkezi</dt><dd className="mono">{cfg ? (cfg.datacenters.join(", ") || "kısıt yok") : "okunmadı"} <span className="dim">(Ayarlar: {rp.datacenter})</span></dd>
-        <dt>GPU</dt><dd className="mono">{cfg ? (cfg.pools.join(", ") || "?") : "okunmadı"}</dd>
-        <dt>Worker</dt><dd className="mono">{cfg ? `en az ${cfg.workers_min ?? "?"} · en çok ${cfg.workers_max ?? "?"} · boşta ${cfg.idle_timeout ?? "?"} sn` : "okunmadı"}
-          {h && <span className="dim"> · şu an {h.workers.idle ?? 0} boşta, {h.workers.running ?? 0} çalışıyor; kuyrukta {h.jobs.inQueue ?? 0}</span>}</dd>
-        <dt>Network Volume</dt><dd className="mono">{cfg ? (cfg.volumes.join(", ") || "yok") : "okunmadı"}</dd>
-        <dt>Bakiye</dt><dd className="mono">{rp.balance ? `${rp.balance.usd.toFixed(2)} $` : "okunmadı"} <span className="dim">(eşik {rp.min_balance} $)</span></dd>
-        {rp.tick && <><dt>Son kontrol</dt><dd className="small">{clock(rp.tick.at)} · boşta {rp.tick.idle_workers} worker{rp.tick.charged_usd ? ` · ${usdExact(rp.tick.charged_usd)} yazıldı` : ""}</dd></>}
-      </dl>
-      {rp.desired_error && <p className="bad small">{rp.desired_error}</p>}
-      <div className="row">
-        <button className="btn" type="button" disabled={busy || st.dry_run || !svc.key_set || !rp.endpoint_id} onClick={() => run("refresh")}
-          title="Bakiye, uç nokta ayarı ve worker durumu okunur; worker başlatılmaz">Durumu yenile</button>
-        <button className="btn" type="button" disabled={busy || st.dry_run || !svc.key_set || !rp.endpoint_id || Boolean(rp.desired_error)} onClick={() => run("apply")}
-          title="GPU tipleri, veri merkezi, volume, en az 0 worker ve boşta bekleme süresi uç noktaya yazılır">Ayarları uç noktaya uygula</button>
-        {st.dry_run && <span className="faint small">Ücretsiz modda RunPod çağrılmaz.</span>}
-      </div>
-      {rp.outputs && <OutputsView rep={rp} st={st} onDone={() => void mutate()} />}
-    </Section>
   );
 }
 
@@ -580,10 +505,10 @@ function ModeView({ st, onSaved }: { st: SettingsState; onSaved: () => void }) {
     setTyped(""); onSaved(); void mutate("/meta");
     note("settings", paid ? "Ücretli mod açık: bundan sonraki üretimler gerçek servisleri çağırır ve gerçek harcama yapar." : `Ücretsiz moda dönüldü: hiçbir ücretli servis çağrılmaz.${r.vast_note ? " " + r.vast_note : ""}`, paid ? "err" : "ok");
   }, "settings");
-  const platform = st.comfy?.platform ?? "runpod";
-  // Video motoru: kapali (varsayılan) ise fal.ai (H3 Max, Seedance 2.5); runpod ya da vast ise kendi barındırdığımız H3.
+  const platform = st.comfy?.platform === "vast" ? "vast" : "kapali";
+  // Video motoru: kapali (varsayılan) ise fal.ai (H3 Max, Seedance 2.5); vast ise kendi barındırdığımız H3 (deneysel).
   const h3 = st.services.find((s) => s.id === (platform === "kapali" ? "fal" : platform));
-  const h3Ready = platform === "runpod" ? Boolean(h3?.active) : Boolean(h3?.key_set);
+  const h3Ready = Boolean(h3?.key_set);
   const missingPkgs = st.services.some((s) => s.needed && Boolean(s.missing_packages?.length));
   return (
     <Panel title="Çalışma modu" meta={st.dry_run ? "ücretsiz" : "ücretli"}>
@@ -609,8 +534,6 @@ function ModeView({ st, onSaved }: { st: SettingsState; onSaved: () => void }) {
               {st.translator && <li><span className={`st ${st.translator.ready ? "ok" : "warn"}`}>Prompt çevirisi: {st.translator.message}</span></li>}
               {platform === "kapali" && !h3Ready && <li className="warn">fal.ai anahtarı gerekir: video (H3 Max taslak, Seedance 2.5 final) ve kareler fal.ai'de üretilir. fal.ai bölümünden anahtarı girin.</li>}
               {platform === "kapali" && h3Ready && <li>fal.ai bölümünde "Bağlantıyı sına" ile anahtarı doğrulayın; Kurgu'da çekimin denetçisindeki "Kuru çalıştır" gönderilecek isteği gösterir.</li>}
-              {platform === "runpod" && !h3Ready && <li className="warn">RunPod gerekir: video MiniMax H3 ile RunPod Serverless'ta üretilir. MiniMax H3 · RunPod'dan API anahtarını ve uç nokta kimliğini girin (kurulum: backend/runpod/README.md).</li>}
-              {platform === "runpod" && h3Ready && <li>"Bağlantıyı sına" ile bakiyeyi, uç noktanın veri merkezini (izinli liste) ve worker durumunu doğrulayın.</li>}
               {platform === "vast" && h3 && !h3.key_set && <li className="warn">vast.ai API anahtarı gerekir: video MiniMax H3 ile vast.ai makinesinde üretilir (deneysel).</li>}
               {platform === "vast" && h3?.key_set && !h3.active && <li className="warn">Makine henüz tanımlı değil: ücretli moda geçtikten sonra MiniMax H3 › Makine › <b>Yeni makine kirala</b> ile kurun ya da makine kimliğini ve sunucu adresini girin. Makine hazır olana dek üretim başlamaz.</li>}
               {platform === "vast" && h3?.active && <li>vast.ai makinesinin çalıştığını ve "Bağlantıyı sına" sonucunun "hazır" olduğunu doğrulayın.</li>}
@@ -626,7 +549,7 @@ function ModeView({ st, onSaved }: { st: SettingsState; onSaved: () => void }) {
                 </label>
                 <div className="row">
                   <button className="btn danger lg" type="submit" disabled={busy || !matches || st.busy.length > 0 || !h3Ready || !st.scorer.ready || missingPkgs}>Ücretli moda geç</button>
-                  {(!h3Ready || !st.scorer.ready) && <span className="faint small">Önce {platform === "kapali" ? "fal.ai API anahtarını" : platform === "runpod" ? "RunPod API anahtarını ve uç nokta kimliğini" : "vast.ai API anahtarını"} girin{st.scorer.ready ? "" : " ve kalite skorlayıcısını hazırlayın"}.</span>}
+                  {(!h3Ready || !st.scorer.ready) && <span className="faint small">Önce {platform === "kapali" ? "fal.ai API anahtarını" : "vast.ai API anahtarını"} girin{st.scorer.ready ? "" : " ve kalite skorlayıcısını hazırlayın"}.</span>}
                   {h3Ready && missingPkgs && <span className="faint small">Ücretli paketler imajda kurulu değil: docker compose up -d --build.</span>}
                 </div>
               </form>
@@ -816,8 +739,7 @@ function AdminSettings() {
         <ul className="list">{item("mode", "Çalışma modu", <span className={`st ${st.dry_run ? "ok" : "bad"}`}>{st.dry_run ? "ücretsiz" : "ücretli"}</span>)}</ul>
         <div className="side-h">Servisler</div>
         <ul className="list">
-          {st.services.map((s) => item(s.id, s.name, serviceOff(s) ? <span className="st">kapalı</span>
-            : <span className={`st ${s.key_set ? (s.active ? "ok" : "info") : "bad"}`}>{s.key_set ? (s.active ? "kullanımda" : "hazır") : "anahtar yok"}</span>))}
+          {st.services.map((s) => item(s.id, s.name, <span className={`st ${s.key_set ? (s.active ? "ok" : "info") : "bad"}`}>{s.key_set ? (s.active ? "kullanımda" : "hazır") : "anahtar yok"}</span>))}
         </ul>
         <div className="side-h">Bütçe</div>
         <ul className="list">

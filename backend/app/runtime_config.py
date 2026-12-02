@@ -36,7 +36,7 @@ class Field:
     env: str                    # .env adı
     attr: str                   # settings alanı
     kind: str                   # secret | model | url | text | number | choice | mode
-    service: str                # runpod | vast | fal | elevenlabs | anthropic | core
+    service: str                # vast | fal | elevenlabs | anthropic | core
     label: str
     choices: tuple[str, ...] = ()
     url: str | None = None      # model sayfası (doğrulamak için)
@@ -45,57 +45,17 @@ class Field:
 
 FIELDS: tuple[Field, ...] = (
     Field("DRY_RUN", "dry_run", "mode", "core", "Ücretsiz mod"),
-    Field("RUNPOD_API_KEY", "runpod_api_key", "secret", "runpod", "RunPod API anahtarı"),
-    Field("H3_PLATFORM", "h3_platform", "choice", "runpod",
-          "Platform: kapali (varsayılan; RunPod uç noktası silindi, video fal.ai'de), runpod, vast (deneysel)",
-          ("kapali", "runpod", "vast")),
-    Field("RUNPOD_ENDPOINT_ID", "runpod_endpoint_id", "text", "runpod", "Serverless uç nokta kimliği (adı değil)"),
-    Field("RUNPOD_NETWORK_VOLUME_ID", "runpod_network_volume_id", "text", "runpod", "Network Volume kimliği (modeller; adı değil)"),
-    Field("RUNPOD_DATACENTER", "runpod_datacenter", "choice", "runpod",
-          "Veri merkezi (volume'un merkezi; EUR-* yalnızca Kuzey izni açıkken)",
-          ("CA-MTL-1", "CA-MTL-2", "CA-MTL-3", "EUR-NO-1", "EUR-IS-1", "EUR-IS-2", "EUR-IS-3")),
-    Field("RUNPOD_GPU_TYPES", "runpod_gpu_types", "text", "runpod", "GPU tipleri (virgülle; RTX 5090, RTX PRO 6000)"),
-    Field("RUNPOD_GPU_POOLS", "runpod_gpu_pools", "choice", "runpod",
-          "Uç noktaya yazılan GPU havuzları (auto: GPU tiplerinden; ADA_32_PRO = RTX 5090, BLACKWELL_96 = RTX PRO 6000)",
-          ("auto", "ADA_32_PRO", "BLACKWELL_96", "ADA_32_PRO,BLACKWELL_96")),
-    Field("RUNPOD_WORKERS_MAX", "runpod_workers_max", "choice", "runpod",
-          "En çok worker (aynı anda çalışan GPU): keep uç noktadaki değeri değiştirmez; 1-3 'Ayarları uç noktaya uygula' ile "
-          "yazılır (projenin bekleyen iş sınırı RUNPOD_MAX_PENDING_JOBS bundan küçük olmamalı)", ("keep", "1", "2", "3")),
-    Field("RUNPOD_IDLE_TIMEOUT_S", "runpod_idle_timeout_s", "number", "runpod",
-          "Boşta bekleme (sn; son işten sonra worker açık kalır ve faturalanır)", minimum=5),
-    Field("RUNPOD_REVIEW_IDLE_S", "runpod_review_idle_s", "number", "runpod",
-          "Storyboard şeridi incelemesinde boşta bekleme (sn; kare işinden sonra 15 dk geçerli, art arda yeniden çizimler "
-          "soğuk başlatma ödemesin; 0: kapalı)", minimum=0),
-    Field("RUNPOD_MIN_BALANCE_USD", "runpod_min_balance_usd", "number", "runpod",
-          "Bakiye eşiği ($; altında yeni iş başlamaz)", minimum=1),
-    Field("RUNPOD_MAX_PENDING_JOBS", "runpod_max_pending_jobs", "number", "runpod",
-          "Projede aynı anda en çok bekleyen RunPod işi (fazlası yer açılana dek gönderilmez)", minimum=1),
-    Field("H3_ALLOW_NORDIC", "h3_allow_nordic", "choice", "runpod",
-          "Kuzey veri merkezleri de izinli (RunPod EUR-NO-1, EUR-IS-*; vast.ai Norveç, İzlanda). Varsayılan: yalnızca Kanada",
+    Field("H3_PLATFORM", "h3_platform", "choice", "vast",
+          "Platform: kapali (varsayılan; video fal.ai'de) ya da vast (deneysel)", ("kapali", "vast")),
+    Field("H3_ALLOW_NORDIC", "h3_allow_nordic", "choice", "vast",
+          "Kuzey veri merkezleri de izinli (vast.ai Norveç, İzlanda). Varsayılan: yalnızca Kanada",
           ("false", "true")),
-    Field("H3_UNET_VARIANT", "h3_unet_variant", "choice", "runpod",
-          "H3 DiT türü: fp8_scaled (cu128 worker) ya da int8_convrot (cu130 torch'lu worker gerekir)",
+    Field("H3_UNET_VARIANT", "h3_unet_variant", "choice", "vast",
+          "H3 DiT türü: fp8_scaled (cu128) ya da int8_convrot (cu130 torch gerekir)",
           ("fp8_scaled", "int8_convrot")),
-    Field("KEYFRAME_CHARACTER_PROVIDER", "keyframe_character_provider", "choice", "runpod",
-          "Karakterli çekimin ilk karesi: qwen_edit (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da qwen "
-          "(Qwen-Image, yalnızca metinden; kimlik kayabilir)", ("qwen_edit", "qwen")),
-    Field("QWEN_EDIT_ANGLES", "qwen_edit_angles", "choice", "runpod",
-          "Multiple Angles LoRA (kesmede açı değişimi; dosya volume'da models/loras/ altında olmalı)", ("off", "on")),
-    Field("QWEN_EDIT_ANGLES_LORA", "qwen_edit_angles_lora", "model", "runpod", "Multiple Angles LoRA dosya adı",
-          url="https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA"),
-    Field("QWEN_EDIT_ANGLES_STRENGTH", "qwen_edit_angles_strength", "number", "runpod",
-          "Multiple Angles LoRA gücü (önerilen 0,8-1,0)", minimum=0.1),
-    Field("QWEN_EDIT_ANGLES_MODE", "qwen_edit_angles_mode", "choice", "runpod",
-          "Açı karesinin kalitesi (Lightning ile uyumu bilinmiyor: ilk koşuda karşılaştırın)", ("full", "medium", "lightning")),
-    Field("QWEN_EDIT_MODE", "qwen_edit_mode", "choice", "runpod",
-          "Qwen-Image-Edit kalitesi (karakterli ilk kare): full 40 adım cfg 4 (~195 sn), medium 20 adım cfg 4 (~100 sn), "
-          "lightning 4 adım cfg 1 (~15 sn). Proje ayarı (Senaryo › Yoğunluk) bunun önüne geçer", ("full", "medium", "lightning")),
-    Field("H3_KEYFRAME_REFERENCE", "h3_keyframe_reference", "choice", "runpod",
-          "fal.ai kancası: flux_kontext ise ilk kare karakter referansından Flux Kontext ile çizilir (görsel başına ücretli; "
-          "Qwen'in önüne geçer). Varsayılan off", ("off", "flux_kontext")),
-    Field("H3_MODEL", "h3_model", "model", "runpod", "Model", url="https://huggingface.co/{}"),
-    Field("H3_MODEL_REVISION", "h3_model_revision", "text", "runpod", "Model sürümü (klip meta verisine yazılır)"),
-    Field("H3_STEPS", "h3_steps", "choice", "runpod", "Adım sayısı (sunucudaki kurulumla aynı)", ("50", "20", "9", "8", "5")),
+    Field("H3_MODEL", "h3_model", "model", "vast", "Model", url="https://huggingface.co/{}"),
+    Field("H3_MODEL_REVISION", "h3_model_revision", "text", "vast", "Model sürümü (klip meta verisine yazılır)"),
+    Field("H3_STEPS", "h3_steps", "choice", "vast", "Adım sayısı (sunucudaki kurulumla aynı)", ("50", "20", "9", "8", "5")),
     Field("VAST_API_KEY", "vast_api_key", "secret", "vast", "vast.ai API anahtarı"),
     Field("VAST_INSTANCE_ID", "vast_instance_id", "text", "vast", "Makine kimliği (instance ID)"),
     Field("H3_BACKEND", "h3_backend", "choice", "vast", "Arka uç (sglang: deneysel)", ("comfyui", "sglang")),
@@ -125,7 +85,7 @@ FIELDS: tuple[Field, ...] = (
     Field("H3_SETUP_SCRIPT_URL", "h3_setup_script_url", "url", "vast", "setup.sh adresi (boş: isteğe gömülür)"),
     Field("FAL_KEY", "fal_key", "secret", "fal", "API anahtarı"),
     Field("REFERENCE_FAL_FALLBACK", "reference_fal_fallback", "choice", "fal",
-          "Referans görseli: RunPod'da Qwen-Image yoksa Flux'a düş (FLUX.1 [dev] ağırlıkları ticari olmayan lisanslı; "
+          "Referans görseli: Qwen-Image yoksa Flux'a düş (FLUX.1 [dev] ağırlıkları ticari olmayan lisanslı; "
           "varsayılan false)", ("false", "true")),
     Field("FAL_FLUX_ENDPOINT", "fal_flux_endpoint", "model", "fal", "İlk kare ve storyboard (Flux LoRA)", url="https://fal.ai/models/{}"),
     Field("FAL_WAN_ENDPOINT", "fal_wan_endpoint", "model", "fal", "Video: Wan 2.2 (yalnızca eski çekimler)", url="https://fal.ai/models/{}"),
@@ -166,8 +126,6 @@ FIELDS: tuple[Field, ...] = (
            "fal-ai/flashvsr/upscale/video", "blackforestlabs/flux-video-upscale")),
     Field("UPSCALE_TIER", "upscale_tier", "choice", "fal", "Bytedance upscaler kademesi (pro 10 kat fiyat)",
           ("standard", "fast", "pro")),
-    Field("KEYFRAME_PLATFORM", "keyframe_platform", "choice", "fal",
-          "Kare çizimi: fal (Qwen-Image / Qwen-Image-Edit fal.ai'de) ya da runpod (ComfyUI worker'ı)", ("fal", "runpod")),
     Field("FAL_QWEN_IMAGE_ENDPOINT", "fal_qwen_image_endpoint", "model", "fal", "Kare: metinden (Qwen-Image-2512)",
           url="https://fal.ai/models/{}"),
     Field("FAL_QWEN_EDIT_ENDPOINT", "fal_qwen_edit_endpoint", "model", "fal", "Kare: referanstan ve zincir (Qwen-Image-Edit-2511)",
@@ -179,6 +137,23 @@ FIELDS: tuple[Field, ...] = (
     Field("FAL_LIPSYNC_ENDPOINT", "fal_lipsync_endpoint", "model", "fal", "Dudak senkronu", url="https://fal.ai/models/{}"),
     Field("FAL_WAN_V2V_ENDPOINT", "fal_wan_v2v_endpoint", "model", "fal", "Previs rehberinden video (v2v)", url="https://fal.ai/models/{}"),
     Field("FAL_KONTEXT_ENDPOINT", "fal_kontext_endpoint", "model", "fal", "Karakter referansıyla kare (Flux Kontext)", url="https://fal.ai/models/{}"),
+    Field("KEYFRAME_CHARACTER_PROVIDER", "keyframe_character_provider", "choice", "fal",
+          "Karakterli çekimin ilk karesi: qwen_edit (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da qwen "
+          "(Qwen-Image, yalnızca metinden; kimlik kayabilir)", ("qwen_edit", "qwen")),
+    Field("QWEN_EDIT_ANGLES", "qwen_edit_angles", "choice", "fal",
+          "Multiple Angles LoRA (kesmede açı değişimi; ComfyUI'de dosya models/loras/ altında olmalı)", ("off", "on")),
+    Field("QWEN_EDIT_ANGLES_LORA", "qwen_edit_angles_lora", "model", "fal", "Multiple Angles LoRA dosya adı",
+          url="https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA"),
+    Field("QWEN_EDIT_ANGLES_STRENGTH", "qwen_edit_angles_strength", "number", "fal",
+          "Multiple Angles LoRA gücü (önerilen 0,8-1,0)", minimum=0.1),
+    Field("QWEN_EDIT_ANGLES_MODE", "qwen_edit_angles_mode", "choice", "fal",
+          "Açı karesinin kalitesi (Lightning ile uyumu bilinmiyor: ilk koşuda karşılaştırın)", ("full", "medium", "lightning")),
+    Field("QWEN_EDIT_MODE", "qwen_edit_mode", "choice", "fal",
+          "Qwen-Image-Edit kalitesi (karakterli ilk kare): full 40 adım cfg 4 (~195 sn), medium 20 adım cfg 4 (~100 sn), "
+          "lightning 4 adım cfg 1 (~15 sn). Proje ayarı (Senaryo › Yoğunluk) bunun önüne geçer", ("full", "medium", "lightning")),
+    Field("H3_KEYFRAME_REFERENCE", "h3_keyframe_reference", "choice", "fal",
+          "fal.ai kancası: flux_kontext ise ilk kare karakter referansından Flux Kontext ile çizilir (görsel başına ücretli; "
+          "Qwen'in önüne geçer). Varsayılan off", ("off", "flux_kontext")),
     Field("ELEVENLABS_API_KEY", "elevenlabs_api_key", "secret", "elevenlabs", "API anahtarı"),
     Field("ELEVENLABS_MODEL", "elevenlabs_model", "model", "elevenlabs",
           "Ses modeli (eleven_v4 en yenisi; eleven_multilingual_v2 dili Türkçeye sabitleyemez). Değişince Ses sayfasında"

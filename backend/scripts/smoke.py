@@ -554,10 +554,8 @@ def check_history(pid: str) -> None:
     h3 = [x for x in calls if x["operation"] == "video"]
     check(bool(h3) and all(x["service"] == "runpod" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
           f"video MiniMax H3'e (RunPod Serverless) yazıldı ({len(h3)} çağrı)")
-    rp = c.get("/settings/runpod").json()
-    check(rp["platform"] == "kapali" and rp["disabled"] and rp["disabled_message"].startswith("RunPod: kapalı")
-          and rp["allowed_datacenters"] == ["CA-MTL-1", "CA-MTL-2", "CA-MTL-3"],
-          f"RunPod kapalı (endpoint silindi); izinli bölgeler yine yalnızca Kanada ({', '.join(rp['allowed_datacenters'])})")
+    services = [x["id"] for x in c.get("/settings").json()["services"]]
+    check("runpod" not in services, f"RunPod Ayarlar'daki servislerde yok ({', '.join(services)})")
     ov = overview(pid)
     modes = {sc["scene_code"]: (sc["h3_mode"], sc["keyframe_model"]) for sc in ov["scenes"]}
     check(all(sc["h3_mode"] == "fl2va" and sc["keyframe_url"] for sc in ov["scenes"])

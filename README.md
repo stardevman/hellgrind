@@ -618,12 +618,11 @@ uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai kuyr
 ElevenLabs, Anthropic ve fal.ai olmadan, yalnızca kendi H3 sunucunuzla gerçek üretimi denemek için (sunucu kurulumu:
 *Video motoru: MiniMax H3* bölümü):
 
-1. **Ayarlar › MiniMax H3 · RunPod**: RunPod API anahtarını ve uç nokta kimliğini girip kaydedin (volume, worker imajı ve
-   uç nokta kurulumu: `backend/runpod/README.md`), ardından **Bağlantıyı sına**: bakiye, uç noktanın veri merkezi (izinli
-   liste) ve worker durumu görünmeli. Ücretli moda geçtikten sonra **Ayarları uç noktaya uygula** GPU tiplerini, veri merkezini,
-   volume'u, en az 0 worker'ı ve boşta bekleme süresini uç noktaya yazar. Konuşma motoru yerel (`okur` ya da `espeak`), Hermes `rules` ve fal.ai anahtarı boş kaldıkça diğer servisler
-   çağrılmaz; Çalışma modu listesinde "gerekmez" görünür.
-2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (RunPod anahtarı ve uç noktası ya da kalite
+1. **RunPod Ayarlar'dan kaldırıldı** (2026-12-02): servis kartı, `RUNPOD_*` alanları ve uç nokta düğmeleri panelde yok;
+   kod `app/live/runpod_h3.py` ve `backend/runpod/` altında duruyor ama panelden seçilemez. `.env`'de `H3_PLATFORM=runpod`
+   ya da `KEYFRAME_PLATFORM=runpod` kalmışsa ücretli moda geçiş reddedilir. Kendi H3 sunucunuzla deneme yalnızca vast.ai
+   (deneysel) ile yapılır: **Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`**.
+2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (vast.ai ve fal.ai anahtarı ya da kalite
    skorlayıcısı hazır değilse düğme kapalıdır).
 3. **Senaryo › Yeni proje**: yoğunluk olarak **MiniMax H3 denemesi** seçin. Bu seçim:
    - bütçeyi 3 USD yapar;
@@ -865,7 +864,7 @@ referans görselleri ve senaryodan üretilir.
 Ücretli modda test turu, tam tur, hareket testi, karakter dönüş videosu ve düzenlenmiş ilk kareden video **MiniMax H3**
 ile üretilir. Varsayılan platform **RunPod Serverless**: modeller bir Network Volume'da (CA-MTL-1), iş geldikçe worker açılır,
 iş yokken sıfır worker (kurulum, fiyat ve bütçe: `backend/runpod/README.md`). vast.ai arka ucu **deneyseldir ve kapalıdır**
-(Ayarlar › MiniMax H3 · RunPod › Platform: `vast`); aşağıdaki *Sunucu*, *Yedek makine*, *Sertifika sabitleme* ve *Makine
+(Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`; RunPod 2026-12-02'de Ayarlar'dan kaldırıldı); aşağıdaki *Sunucu*, *Yedek makine*, *Sertifika sabitleme* ve *Makine
 yönetimi* bölümleri yalnızca vast.ai içindir, bilinen sorunları *vast.ai: bilinen sorunlar*'dadır. Yeni her çekim H3'e yönlenir; bir çekimi **Seedance** (fal.ai) ile
 üretmek isterseniz Kurgu › denetçi › **Motor** listesinden seçin. Seçim, senaryo yeniden işlense de korunur.
 
