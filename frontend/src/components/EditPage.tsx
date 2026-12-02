@@ -3,7 +3,8 @@
    adayları, sağda denetçi, altta görüntü/diyalog/müzik izleriyle zaman çizelgesi. İzleyici ve oynatma kafası
    birbirine bağlıdır: filmde oynarken kafa çekimler üzerinde ilerler, cetvele tıklamak filmi oraya sarar. */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
-import { api } from "@/lib/api";
+import useSWR from "swr";
+import { api, fetcher } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
 import { EMOTION_COLOR, ENGINE_TR, WORKING } from "@/lib/i18n";
@@ -13,16 +14,21 @@ import { readFlag, usePanel, writeFlag } from "@/lib/panel";
 import { clock, dispatchText, eventText, tileSpec, usd, usdTr } from "@/lib/text";
 import { noteAt } from "@/lib/client";
 import { qcMarks } from "@/lib/delivery";
-import { FPS, filmToTimeline, layout, rulerStep, timecode, timelineToFilm, type AudioClip, type Layout } from "@/lib/timeline";
-import { dragKind, dropTarget, type DropTarget, type Lane } from "@/lib/timelineDrop";
-import { toggleCut, useShotMenu } from "./ShotMenu";
+import {
+  FPS, filmToTimeline, layout, overlayClips, rulerStep, timecode, timelineToFilm, type AudioClip, type Layout, type Overlay,
+} from "@/lib/timeline";
+import {
+  TRACK_TR, addLane, dragKind, dropTarget, laneName, laneTitle, lanesOf, removeLane, type DropTarget, type LaneInfo,
+  type LaneUse, type LanesConfig, type TrackKind,
+} from "@/lib/timelineDrop";
+import { removeShot, toggleCut, useShotMenu } from "./ShotMenu";
 import type { DispatchAll, PromoteResult, RenderPlan, Scene, Variation } from "@/lib/types";
 import { SafeAreas, SafeToggle } from "./Broadcast";
 import { Icon } from "./icons";
 import { UpscaleConfirm } from "./Finishing";
 import { Inspector } from "./Inspector";
-import { AddMedia, TL_NOTE, useMediaPlacer } from "./MediaAdd";
-import { NoteBox, StatusDot, shortcutTarget } from "./ui";
+import { AddMedia, TL_NOTE, useMediaPlacer, type NewLane } from "./MediaAdd";
+import { NoteBox, StatusDot, shortcutTarget, useDismiss } from "./ui";
 
 type Mode = "shot" | "film";
 const INSP_KEY = "hg-inspector";     // denetçi açık mı (tarayıcıda hatırlanır; varsayılan kapalı)
@@ -412,6 +418,38 @@ function Takes({ onPick }: { onPick: () => void }) {
 
 /* ---------- zaman çizelgesi ---------- */
 
+type Sel = { kind: "track" | "overlay"; id: string; label: string };
+
+/** "+ İz": yeni görüntü ya da ses izi açar (boş iz proje ayarında durur; dosya bırakınca dolar). */
+function LaneAdd({ onAdd, next }: { onAdd: (what: "video" | TrackKind) => void; next: { video: string; audio: string } }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
+  useDismiss(Boolean(at), () => setAt(null), box);
+  const open = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (r) setAt({ left: r.left, bottom: window.innerHeight - r.top + 4 });
+  };
+  const pick = (what: "video" | TrackKind) => { setAt(null); onAdd(what); };
+  return (
+    <>
+      <button ref={btn} type="button" className="btn ghost h-addbtn" aria-haspopup="menu" aria-expanded={Boolean(at)}
+        title="Yeni görüntü ya da ses izi aç" onClick={() => (at ? setAt(null) : open())} data-tour="timeline-lane-add">
+        <Icon.plus />İz
+      </button>
+      {at && (
+        <div ref={box} className="menu ctx" role="menu" aria-label="Yeni iz" style={{ position: "fixed", left: at.left, bottom: at.bottom }}>
+          <div role="none"><button type="button" role="menuitem" onClick={() => pick("video")}><span className="mi-t">Görüntü izi ({next.video})</span></button></div>
+          <hr className="ctx-sep" />
+          {(["music", "sfx", "dialogue"] as TrackKind[]).map((k) => (
+            <div key={k} role="none"><button type="button" role="menuitem" onClick={() => pick(k)}><span className="mi-t">{TRACK_TR[k]} izi ({next.audio})</span></button></div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   lay: Layout; pos: number | null; onRuler: (sec: number) => void; onClip: (sc: Scene) => void; filmLabel: string;
 }) {
@@ -420,9 +458,30 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   const canvas = useRef<HTMLDivElement>(null);
   const place = useMediaPlacer(lay);
   // Dosya sürükleme: hangi izin üstünde, bırakılırsa nereye gider (önizleme)
-  const [hover, setHover] = useState<{ lane: Lane; t: DropTarget } | null>(null);
+  const [hover, setHover] = useState<{ lane: string; t: DropTarget } | null>(null);
+  // Seçili kanal ya da üst iz klibi (Delete ile silinir); V1'de seçim çekimin kendisidir
+  const [sel, setSel] = useState<Sel | null>(null);
   const [openMenu, menu] = useShotMenu();
   const [dropOn, setDropOn] = useState<string | null>(null);
+  const { data: overlayRows } = useSWR<Overlay[]>(projectId ? `/projects/${projectId}/overlays` : null, fetcher);
+  const overlays = useMemo(() => overlayClips(overlayRows ?? [], lay), [overlayRows, lay]);
+  const cfg = (ov?.project.settings as unknown as { timeline_lanes?: LanesConfig } | undefined)?.timeline_lanes;
+  const used: LaneUse = {
+    overlays: overlays.map((o) => o.overlay.lane),
+    audio: Object.entries(lay.extra).map(([n, clips]) => ({ n: Number(n), kind: clips[0]?.kind ?? "sfx" })),
+  };
+  const lanes = lanesOf(cfg, used);
+  const saveLanes = (next: LanesConfig) => api.patch(`/projects/${projectId}`, { settings: { timeline_lanes: next } });
+  const newLane: NewLane = (what) => { const r = addLane(cfg, used, what); return { lane: r.lane, save: () => saveLanes(r.cfg) }; };
+  const openLane = (what: "video" | TrackKind) => act(async () => {
+    const r = addLane(cfg, used, what);
+    await saveLanes(r.cfg);
+    note(TL_NOTE, `${laneTitle(r.lane)} açıldı: dosyaları bu ize sürükleyip bırak.`, "ok");
+  }, TL_NOTE);
+  const closeLane = (l: LaneInfo) => act(async () => {
+    await saveLanes(removeLane(cfg, l));
+    note(TL_NOTE, `${l.id} izi kaldırıldı.`, "ok");
+  }, TL_NOTE);
   const readDrag = (e: DragEvent) => { try { return JSON.parse(e.dataTransfer.getData("text/x-hg-variation") || "null") as { scene: string; variation: string } | null; } catch { return null; } };
   const drop = (sc: Scene, e: DragEvent) => {
     e.preventDefault(); setDropOn(null);
@@ -459,19 +518,20 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   const x = (t: number) => t * pps;
   const secAt = (clientX: number) => Math.max(0, (clientX - (canvas.current?.getBoundingClientRect().left ?? 0)) / pps);
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
-  const laneDrag = (lane: Lane) => ({
+  const laneDrag = (lane: LaneInfo) => ({
     onDragOver: (e: DragEvent<HTMLDivElement>) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
       const items = Array.from(e.dataTransfer.items ?? []);
       const kind = items.length ? dragKind(items[0].type) : null;          // ad henüz okunamaz: MIME türünden tahmin
-      const t = frozen ? { kind: "none" as const, at: secAt(e.clientX), label: "Üretim durduruldu: önce Üretime devam et." }
+      const t: DropTarget = frozen && (lane.video || kind !== "audio")
+        ? { kind: "none", at: secAt(e.clientX), label: "Üretim durduruldu: önce Üretime devam et." }
         : dropTarget(lane, kind, secAt(e.clientX), lay, pps);
       e.dataTransfer.dropEffect = t.kind === "none" ? "none" : "copy";
-      if (hover?.lane !== lane || hover.t.label !== t.label || hover.t.at !== t.at) setHover({ lane, t });
+      if (!hover || hover.lane !== lane.id || hover.t.label !== t.label || hover.t.at !== t.at) setHover({ lane: lane.id, t });
     },
     onDragLeave: (e: DragEvent<HTMLDivElement>) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover((h) => (h?.lane === lane ? null : h));
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover((h) => (h?.lane === lane.id ? null : h));
     },
     onDrop: (e: DragEvent<HTMLDivElement>) => {
       if (!hasFiles(e)) return;
@@ -481,8 +541,8 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
       place(Array.from(e.dataTransfer.files), (kind) => dropTarget(lane, kind, sec, lay, pps));
     },
   });
-  const ghost = (lane: Lane) => {
-    if (hover?.lane !== lane) return null;
+  const ghost = (lane: LaneInfo) => {
+    if (!hover || hover.lane !== lane.id) return null;
     const t = hover.t;
     return (
       <>
@@ -492,19 +552,45 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
       </>
     );
   };
-  const removeTrack = (c: AudioClip) => act(async () => {
-    await api.del(`/timeline-tracks/${c.id}`);
-    note(TL_NOTE, `Kaldırıldı: ${c.label}. Film yeniden birleştiriliyor.`, "ok");
+  const remove = (it: Sel) => act(async () => {
+    const r = await api.del<{ stages: string[] }>(it.kind === "overlay" ? `/timeline-overlays/${it.id}` : `/timeline-tracks/${it.id}`);
+    setSel(null);
+    note(TL_NOTE, `Silindi: ${it.label}.${r.stages.includes("ASSEMBLE") ? " Film yeniden birleştiriliyor." : ""}`, "ok");
   }, TL_NOTE);
-  const audioClip = (c: AudioClip, cls: string) => (
-    <span key={c.id} className={`clip ${cls}`} style={{ left: x(c.start), width: Math.max(3, x(c.end - c.start) - 1) }} title={c.title}>
-      <span className="clip-t">{c.label}</span>
-      {!c.sceneId && (            // sekans kanalı (yüklenen ya da sekans müziği): buradan kaldırılır
-        <button type="button" className="clip-x" disabled={busy} aria-label={`${c.label} kanalını kaldır`} title="Kanalı kaldır"
-          onClick={() => void removeTrack(c)}>×</button>
-      )}
-    </span>
-  );
+  // Delete / Backspace: seçili kanal ya da üst iz klibi silinir; yoksa seçili çekim (eklenen çekim silinir, senaryodaki
+  // çekim filmden çıkarılır). Yazı alanlarında çalışmaz.
+  const keys = useRef({ sel, scene, remove, act, note });
+  useEffect(() => { keys.current = { sel, scene, remove, act, note }; });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== "Delete" && e.key !== "Backspace") || !shortcutTarget(e)) return;
+      const k = keys.current;
+      if (k.sel) { e.preventDefault(); void k.remove(k.sel); }
+      else if (k.scene) { e.preventDefault(); removeShot(k.scene, k.act, k.note, TL_NOTE); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const pick = (it: Sel) => (e: MouseEvent | React.KeyboardEvent) => {
+    if ("key" in e && e.key !== "Enter" && e.key !== " ") return;
+    e.stopPropagation();
+    setSel(sel?.id === it.id ? null : it);
+  };
+  const audioClip = (c: AudioClip, cls: string) => {
+    const it: Sel | null = c.sceneId ? null : { kind: "track", id: c.id, label: c.label };     // sekans kanalı silinebilir
+    return (
+      <span key={c.id} className={`clip ${cls}${sel?.id === c.id ? " sel" : ""}`} style={{ left: x(c.start), width: Math.max(3, x(c.end - c.start) - 1) }}
+        title={it ? `${c.title} · seç ve Delete ile sil` : `${c.title} · çekimin sesi: Ses sayfasından değişir`}
+        {...(it ? { role: "button", tabIndex: 0, "aria-pressed": sel?.id === c.id, onClick: pick(it), onKeyDown: pick(it) } : {})}>
+        <span className="clip-t">{c.label}</span>
+        {it && <button type="button" className="clip-x" disabled={busy} aria-label={`${c.label} kanalını sil`} title="Sil (Delete)"
+          onClick={(e) => { e.stopPropagation(); void remove(it); }}>×</button>}
+      </span>
+    );
+  };
+  const audioOf = (l: LaneInfo): [AudioClip[], string] =>
+    l.n === 1 ? [lay.dialogue, "dlg"] : l.n === 2 ? [lay.music, "mus"] : l.n === 3 ? [lay.effects, "sfx"]
+      : [lay.extra[l.n] ?? [], l.track === "dialogue" ? "dlg" : l.track === "music" ? "mus" : "sfx"];
   useEffect(() => {                                       // oynatma kafası görünür alanda kalsın
     const el = scroller.current;
     if (!el || pos == null) return;
@@ -535,6 +621,11 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   };
   const marks = (ov.client?.notes ?? []).map((n) => ({ n, t: noteAt(n, lay.shots) })).filter((m): m is { n: typeof m.n; t: number } => m.t != null);
   const qcs = qcMarks(ov.delivery, ov.timeline?.cut?.clips ?? [], lay.shots);
+  const topVideo = lanes.video[0];
+  const nextLane = { video: `V${topVideo.n + 1}`, audio: `A${Math.max(...lanes.audio.map((l) => l.n)) + 1}` };
+  const removeBtn = (l: LaneInfo, empty: boolean) => empty && (
+    <button type="button" className="h-x" disabled={busy} aria-label={`${l.id} izini kaldır`} title="Boş izi kaldır" onClick={() => void closeLane(l)}>×</button>
+  );
   return (
     <section className="pnl tl" aria-label="Zaman çizelgesi" data-tour="timeline">
       <header className="pnl-h">
@@ -542,8 +633,8 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
         <span className="meta" title="Her çekim filmde kullanılan klibiyle, süresi kadar yer tutar. Bir adayı çekimin üstüne sürükleyerek filmdeki klibi değiştirebilirsin.">{ov.sequences.length} sekans · {ov.scenes.length} çekim · {filmLabel}</span>
         <span className="grow" />
         <div className="tl-tools">
-          <span className="faint small tl-hint">Video, görsel ya da sesi izlere sürükleyip bırak</span>
-          <AddMedia lay={lay} scene={scene ?? null} pos={pos} place={place} />
+          <span className="faint small tl-hint">Dosyaları izlere sürükle · seç ve Delete ile sil</span>
+          <AddMedia lay={lay} scene={scene ?? null} pos={pos} place={place} lanes={lanes} newLane={newLane} />
           <span className="tc" title="Oynatma kafası">{timecode(pos ?? 0)}</span>
           <label className="check" title="Yakınlaştır">Ölçek
             <input type="range" min={1} max={8} step={0.25} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zaman çizelgesi ölçeği" />
@@ -554,54 +645,78 @@ function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
       </header>
       <NoteBox id={TL_NOTE} className="tl-note" />
       <div className="tl-grid">
-        <div className="tl-heads" aria-hidden="true">
+        <div className="tl-heads">
           <div className="h-ruler" />
           <div className="h-seq"><b>SQ</b>Sekans</div>
-          <div className="h-vid" title="Her çekimin filmde kullanılan klibi. Video ya da görsel bırak: klibin ortası = yerine, kenarı = araya yeni çekim"><b>V1</b>Görüntü</div>
-          <div className="h-aud" title="Diyalog ve anlatım. Ses dosyası bırak: anlatım olarak o andan başlar"><b>A1</b>Diyalog</div>
-          <div className="h-aud" title="Müzik. Ses dosyası bırak: o andan başlar"><b>A2</b>Müzik</div>
-          <div className="h-aud" title="Efekt ve ortam sesi. Ses dosyası bırak: o andan başlar"><b>A3</b>Efekt</div>
+          {lanes.video.map((l) => l.n === 1
+            ? <div key={l.id} className="h-vid" title="Her çekimin filmde kullanılan klibi. Video ya da görsel bırak: klibin ortası = yerine, kenarı = araya yeni çekim"><b>V1</b>Görüntü</div>
+            : <div key={l.id} className="h-ovl" title="Üst görüntü izi: buraya bırakılan video ya da görsel, kendi süresi boyunca alttaki görüntüyü örter (sesi kullanılmaz)">
+                <b>{l.id}</b>Üst iz{removeBtn(l, l === topVideo && !overlays.some((o) => o.overlay.lane === l.n))}</div>)}
+          {lanes.audio.map((l) => (
+            <div key={l.id} className="h-aud" title={`${laneName(l)}. Ses dosyası bırak: o andan başlar`}>
+              <b>{l.id}</b>{l.n === 1 ? "Diyalog" : laneName(l)}{l.n >= 4 && removeBtn(l, !(lay.extra[l.n] ?? []).length)}
+            </div>
+          ))}
           {marks.length > 0 && <div className="h-aud" title="Müşteri notları: ilgili çekimin üstünde"><b>MN</b>Müşteri</div>}
           {qcs.length > 0 && <div className="h-aud" title="QC raporunda kalan kontroller (final film)"><b>QC</b>Kontrol</div>}
+          <div className="h-add"><LaneAdd onAdd={(w) => void openLane(w)} next={nextLane} /></div>
         </div>
         <div className="tl-scroll" ref={scroller}>
-          <div className="tl-canvas" ref={canvas} style={{ width: total }}>
+          <div className="tl-canvas" ref={canvas} style={{ width: total }} onClick={() => sel && setSel(null)}>
             <div className="ruler" onPointerDown={rulerDown} onPointerMove={rulerMove} title="Tıkla ya da sürükle: oynatma kafasını taşı">
               {ticks.map((t) => <span key={t} style={{ left: x(t) }}>{timecode(t).slice(3, 8)}</span>)}
             </div>
             <div className="trk seq">
               {lay.bands.map((b) => <span key={b.id} className="band" style={{ left: x(b.start), width: Math.max(2, x(b.end - b.start) - 2) }} title={`${b.code} · ${b.title}`}>{b.code} · {b.title}</span>)}
             </div>
-            <div className={`trk vid${hover?.lane === "vid" ? " dropping" : ""}`} {...laneDrag("vid")}>
-              {lay.shots.map(({ scene: sc, start, end }) => {
-                const th = posterOf(sc);
-                const cls = ["clip", "vid", sc.status === "blocked" ? "blocked" : "", WORKING.has(sc.status) ? "work" : "", jumps.has(sc.scene_code) ? "jump" : "", sc.generation ? "mixed" : "", sc.in_cut === false ? "out" : "", dropOn === sc.id ? "drop" : ""].filter(Boolean).join(" ");
-                const extra = [sc.generation ? "karma üretim" : "", sc.split?.warning ?? ""].filter(Boolean).join(" · ");
-                return (
-                  <button key={sc.id} type="button" className={cls} aria-current={scene?.id === sc.id}
-                    style={{ left: x(start), width: Math.max(4, x(end - start) - 2), ["--clip" as string]: EMOTION_COLOR[sc.emotion] || "#6b6f78" }}
-                    title={`${sc.scene_code} · ${sc.description ?? ""}${sc.in_cut === false ? " · filmde yok" : ""}${extra ? ` · ${extra}` : ""}`} aria-label={`${sc.scene_code} çekimine git${sc.generation ? " (karma üretim)" : ""}`} onClick={() => onClip(sc)} onContextMenu={(e) => openMenu(e, sc)}
-                    onDragOver={(e) => { if (e.dataTransfer.types.includes("text/x-hg-variation")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropOn !== sc.id) setDropOn(sc.id); } }}
-                    onDragLeave={() => { if (dropOn === sc.id) setDropOn(null); }} onDrop={(e) => drop(sc, e)}>
-                    {th && <img src={th} alt="" loading="lazy" />}
-                    <span className="lbl"><b>{sc.scene_code}</b><span>{sc.description}</span></span>
-                  </button>
-                );
-              })}
-              {ghost("vid")}
-            </div>
-            <div className={`trk aud${hover?.lane === "dlg" ? " dropping" : ""}`} {...laneDrag("dlg")}>
-              {lay.dialogue.map((c) => audioClip(c, "dlg"))}
-              {ghost("dlg")}
-            </div>
-            <div className={`trk aud${hover?.lane === "mus" ? " dropping" : ""}`} {...laneDrag("mus")}>
-              {lay.music.map((c) => audioClip(c, "mus"))}
-              {ghost("mus")}
-            </div>
-            <div className={`trk aud${hover?.lane === "sfx" ? " dropping" : ""}`} {...laneDrag("sfx")}>
-              {lay.effects.map((c) => audioClip(c, "sfx"))}
-              {ghost("sfx")}
-            </div>
+            {lanes.video.map((l) => l.n === 1 ? (
+              <div key={l.id} className={`trk vid${hover?.lane === l.id ? " dropping" : ""}`} {...laneDrag(l)}>
+                {lay.shots.map(({ scene: sc, start, end }) => {
+                  const th = posterOf(sc);
+                  const cls = ["clip", "vid", sc.status === "blocked" ? "blocked" : "", WORKING.has(sc.status) ? "work" : "", jumps.has(sc.scene_code) ? "jump" : "", sc.generation ? "mixed" : "", sc.in_cut === false ? "out" : "", dropOn === sc.id ? "drop" : ""].filter(Boolean).join(" ");
+                  const extra = [sc.generation ? "karma üretim" : "", sc.split?.warning ?? ""].filter(Boolean).join(" · ");
+                  return (
+                    <button key={sc.id} type="button" className={cls} aria-current={scene?.id === sc.id}
+                      style={{ left: x(start), width: Math.max(4, x(end - start) - 2), ["--clip" as string]: EMOTION_COLOR[sc.emotion] || "#6b6f78" }}
+                      title={`${sc.scene_code} · ${sc.description ?? ""}${sc.in_cut === false ? " · filmde yok" : ""}${extra ? ` · ${extra}` : ""} · Delete: ${sc.heading ? "filmden çıkar" : "sil"}`} aria-label={`${sc.scene_code} çekimine git${sc.generation ? " (karma üretim)" : ""}`}
+                      onClick={(e) => { e.stopPropagation(); setSel(null); onClip(sc); }} onContextMenu={(e) => openMenu(e, sc)}
+                      onDragOver={(e) => { if (e.dataTransfer.types.includes("text/x-hg-variation")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropOn !== sc.id) setDropOn(sc.id); } }}
+                      onDragLeave={() => { if (dropOn === sc.id) setDropOn(null); }} onDrop={(e) => drop(sc, e)}>
+                      {th && <img src={th} alt="" loading="lazy" />}
+                      <span className="lbl"><b>{sc.scene_code}</b><span>{sc.description}</span></span>
+                    </button>
+                  );
+                })}
+                {ghost(l)}
+              </div>
+            ) : (
+              <div key={l.id} className={`trk ovl${hover?.lane === l.id ? " dropping" : ""}`} {...laneDrag(l)}>
+                {overlays.filter((o) => o.overlay.lane === l.n).map(({ overlay: o, start, end }) => {
+                  const it: Sel = { kind: "overlay", id: o.id, label: `${l.id} · ${o.filename ?? "klip"}` };
+                  return (
+                    <span key={o.id} className={`clip ovl${sel?.id === o.id ? " sel" : ""}`} role="button" tabIndex={0} aria-pressed={sel?.id === o.id}
+                      style={{ left: x(start), width: Math.max(4, x(end - start) - 2) }}
+                      title={`${o.filename ?? "klip"} · ${Number(o.duration_s).toFixed(1)} sn · alttaki görüntüyü örter · seç ve Delete ile sil`}
+                      onClick={pick(it)} onKeyDown={pick(it)}>
+                      {o.thumb_url && <img src={o.thumb_url} alt="" loading="lazy" />}
+                      <span className="clip-t">{o.filename ?? "klip"}</span>
+                      <button type="button" className="clip-x" disabled={busy} aria-label={`${it.label} klibini sil`} title="Sil (Delete)"
+                        onClick={(e) => { e.stopPropagation(); void remove(it); }}>×</button>
+                    </span>
+                  );
+                })}
+                {ghost(l)}
+              </div>
+            ))}
+            {lanes.audio.map((l) => {
+              const [clips, cls] = audioOf(l);
+              return (
+                <div key={l.id} className={`trk aud${hover?.lane === l.id ? " dropping" : ""}`} {...laneDrag(l)}>
+                  {clips.map((c) => audioClip(c, cls))}
+                  {ghost(l)}
+                </div>
+              );
+            })}
             {marks.length > 0 && (
               <div className="trk aud notes">
                 {marks.map(({ n, t }) => (

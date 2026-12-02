@@ -44,7 +44,7 @@ def track_out(t: TimelineTrack) -> dict:
             "source": t.source, "mood": (t.params or {}).get("mood"), "filename": (t.params or {}).get("filename"),
             "duration_s": (t.params or {}).get("duration_s"), "url": _media(t.file_key), "start_s": t.start_s,
             "end_s": t.end_s, "gain_db": t.gain_db, "fade_in_s": t.fade_in_s, "fade_out_s": t.fade_out_s,
-            "is_active": t.is_active}
+            "is_active": t.is_active, "lane": (t.params or {}).get("lane")}
 
 
 def sequences_out(s: Session, project_id: str) -> list[dict]:
@@ -172,7 +172,8 @@ def _add_upload(project_id: str, sequence_id: str | None, path: str, filename: s
                 raise HTTPException(404, "Değiştirilecek kanal bu projede yok")
             old.is_active = False
         t = TimelineTrack(project_id=project_id, sequence_id=sequence_id, kind=kind, source="upload", file_key=key,
-                          params={"filename": os.path.basename(filename), "duration_s": duration},
+                          params={"filename": os.path.basename(filename), "duration_s": duration,
+                                  **({"lane": params["lane"]} if params.get("lane") else {})},
                           start_s=params["start_s"], end_s=params["end_s"], gain_db=params["gain_db"],
                           fade_in_s=params["fade_in_s"], fade_out_s=params["fade_out_s"],
                           content_hash=stable_hash({"kind": kind, "source": "upload", "sha": sha}))
@@ -224,9 +225,11 @@ async def _create_track(request: Request, project_id: str | None, sequence_id: s
 def _track_query(kind: str = Query("music"), filename: str | None = Query(None, max_length=200),
                  start_s: float = Query(0.0, ge=0, le=36000), end_s: float | None = Query(None, gt=0, le=36000),
                  gain_db: float = Query(0.0, ge=-60, le=20), fade_in_s: float = Query(0.0, ge=0, le=60),
-                 fade_out_s: float = Query(0.0, ge=0, le=60), replaces: str | None = Query(None)) -> dict:
+                 fade_out_s: float = Query(0.0, ge=0, le=60), replaces: str | None = Query(None),
+                 lane: int | None = Query(None, ge=4, le=12)) -> dict:
+    """lane: Kurgu ekranında elle açılan ses izi (A4 …); verilmezse kanal türünün izinde (A1 anlatım, A2 müzik, A3 efekt)."""
     return dict(kind=kind, filename=filename, start_s=start_s, end_s=end_s, gain_db=gain_db, fade_in_s=fade_in_s,
-                fade_out_s=fade_out_s, replaces=replaces)
+                fade_out_s=fade_out_s, replaces=replaces, lane=lane)
 
 
 @router.get("/sequences/{sequence_id}/tracks")

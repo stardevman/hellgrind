@@ -1,15 +1,37 @@
 /* Kurgu sayfasının zaman çizelgesi: çekimlerin, sekansların ve ses izlerinin film süresi üzerindeki yeri; film
    oynatıcısının zamanıyla zaman çizelgesi arasında eşleme; zaman kodu. Saf fonksiyonlar (tests/timeline.test.ts). */
 import { EMOTION_TR } from "./i18n";
-import type { CutClip, Scene, Sequence } from "./types";
+import type { CutClip, Scene, Sequence, TimelineTrack } from "./types";
 
 export const FPS = 24;
 
 export interface ShotClip { scene: Scene; start: number; end: number }
 export interface Band { id: string; code: string; title: string; start: number; end: number }
-export interface AudioClip { id: string; label: string; start: number; end: number; sceneId?: string; title: string }
+export interface AudioClip { id: string; label: string; start: number; end: number; sceneId?: string; title: string; kind?: string }
 export interface Layout {
   shots: ShotClip[]; bands: Band[]; dialogue: AudioClip[]; music: AudioClip[]; effects: AudioClip[]; duration: number;
+  /** Kurgu ekranında elle açılan ses izleri (A4 …): iz numarası → klipler. */
+  extra: Record<number, AudioClip[]>;
+}
+
+/** Üst görüntü izindeki klip (GET /projects/{id}/overlays). */
+export interface Overlay {
+  id: string; sequence_id: string | null; lane: number; start_s: number; duration_s: number; filename: string | null;
+  media: "video" | "image"; url: string | null; thumb_url: string | null;
+}
+export interface OverlayClip { overlay: Overlay; start: number; end: number }
+
+/** Üst iz kliplerinin zaman çizelgesindeki yeri: sekansın başına göre; sekansı filmde yoksa atlanır. */
+export function overlayClips(overlays: Overlay[], lay: Pick<Layout, "bands" | "duration">): OverlayClip[] {
+  const out: OverlayClip[] = [];
+  for (const o of overlays) {
+    const band = o.sequence_id ? lay.bands.find((b) => b.id === o.sequence_id) : { start: 0 };
+    if (!band) continue;
+    const start = band.start + Number(o.start_s || 0);
+    const end = Math.min(lay.duration, start + Number(o.duration_s || 0));
+    if (end > start) out.push({ overlay: o, start, end });
+  }
+  return out;
 }
 
 /** Konuşma süresi tahmini (Hermes'in kuralıyla aynı hız: saniyede 2,5 kelime). */
@@ -34,6 +56,7 @@ export function layout(scenes: Scene[], sequences: Sequence[]): Layout {
     if (mine.length) bands.push({ id: q.id, code: q.code, title: q.title, start: mine[0].start, end: mine[mine.length - 1].end });
   }
   const dialogue: AudioClip[] = [], music: AudioClip[] = [], effects: AudioClip[] = [];
+  const extra: Record<number, AudioClip[]> = {};
   for (const s of shots) {
     for (const tr of s.scene.tracks) {
       const at = Math.min(s.end, s.start + Number(tr.start_offset_s || 0));
@@ -59,11 +82,13 @@ export function layout(scenes: Scene[], sequences: Sequence[]): Layout {
       const end = tr.end_s != null ? Math.min(b.end, b.start + Number(tr.end_s)) : Math.min(b.end, own);
       if (end <= start) continue;
       const label = tr.source === "procedural" ? `Müzik · ${moodLabel(tr.mood)}` : `${TRACK_KIND_TR[tr.kind] ?? tr.kind} · ${tr.filename ?? ""}`;
-      const clip = { id: tr.id, label, title: `${b.code}: ${label} (${Number(tr.gain_db).toFixed(0)} dB)`, start, end };
-      (tr.kind === "dialogue" ? dialogue : tr.kind === "music" ? music : effects).push(clip);
+      const clip = { id: tr.id, label, title: `${b.code}: ${label} (${Number(tr.gain_db).toFixed(0)} dB)`, start, end, kind: tr.kind };
+      const lane = Number((tr as TimelineTrack & { lane?: number | null }).lane) || 0;   // elle açılan iz (A4 …)
+      if (lane >= 4) (extra[lane] ??= []).push(clip);
+      else (tr.kind === "dialogue" ? dialogue : tr.kind === "music" ? music : effects).push(clip);
     }
   }
-  return { shots, bands, dialogue, music, effects, duration: t };
+  return { shots, bands, dialogue, music, effects, extra, duration: t };
 }
 
 /** Birleştirilmiş filmin t saniyesi, zaman çizelgesinde nereye düşer (filmde olmayan çekimler atlanmıştır). */

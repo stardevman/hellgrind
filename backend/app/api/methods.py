@@ -5,7 +5,7 @@ import tempfile
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -240,6 +240,25 @@ async def insert_shot(project_id: ProjectId, request: Request,
             return {"scene_id": scene_id, "scene_code": code, "duration_s": duration,
                     **_apply_method(scene_id, "external")}
         return await run_in_threadpool(store)
+
+
+@router.delete("/scenes/{shot_id}")
+@curated("shot_delete")
+def delete_shot(shot_id: SceneId, s: Session = Depends(get_session)):
+    """Kurgu ekranından eklenen (senaryoda olmayan) çekimi siler; varyasyonları, sesleri ve bağları onunla gider, harcama
+    kayıtları projede kalır. Senaryodan gelen çekim silinmez (senaryo yeniden işlenince geri gelirdi): filmden çıkarılır
+    ya da senaryodan silinir. Film yeniden birleştirilir. (Parametre adı scene_id değil: kürasyon kaydı silinen çekime
+    bağlanamaz, olay projeye yazılır.)"""
+    sc = scene_or_404(s, shot_id)
+    if (sc.script_text or "").strip():
+        raise HTTPException(409, f"{sc.scene_code} senaryodan geliyor: silinirse senaryo yeniden işlenince geri gelir. "
+                                 "Filmden çıkarmak için X'e bas ya da çekimi senaryodan sil.")
+    ensure_idle(sc)
+    project_id, code = str(sc.project_id), sc.scene_code
+    s.execute(delete(Scene).where(Scene.id == shot_id))
+    s.commit()
+    from app.api.sequences import reassemble
+    return {"deleted": True, "project_id": project_id, "scene_code": code, "stages": reassemble(project_id)}
 
 
 @router.post("/scenes/{scene_id}/guide")

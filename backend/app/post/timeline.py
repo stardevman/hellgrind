@@ -185,6 +185,8 @@ def assemble(project_id: str, kind: str = "final") -> dict:
         tiers = {sc.scene_code: ("draft" if clip == sc.draft_video_key else sc.cut_tier or "final") for sc, clip in scenes}
         titles = {q.code: q.title for q in sequences.values()}
         tracks = active_tracks(s, project_id, sequences)
+        from app.post.overlays import active_overlays, composite, place_overlays
+        overlays = active_overlays(s, project_id, sequences)          # üst görüntü izleri (V2, V3 …)
         project = s.get(Project, project_id)
         cfg = project_settings(project.settings)
         loudness = cfg["loudness_lufs"]
@@ -205,6 +207,8 @@ def assemble(project_id: str, kind: str = "final") -> dict:
         ([{"crossfade": fade, "seams": seams}] if fade else [])
     if tracks:
         basis.append(sorted(t["spec"] for t in tracks) + [loudness])
+    if overlays:                                     # üst iz yoksa anahtar eskisiyle aynı kalır (gereksiz montaj olmaz)
+        basis.append({"overlays": sorted(o["spec"] for o in overlays)})
     digest = stable_hash(basis)
     key, cutlist_key = f"timeline/{project_id}/{digest}.mp4", f"timeline/{project_id}/{digest}.json"
     if not (storage.exists(key) and storage.exists(cutlist_key)):          # yarım kalmış yüklemeyi de tamamlar
@@ -234,6 +238,9 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                 if seq:
                     spans.setdefault(seq, [start, start + duration])[1] = start + duration
             t = starts[-1] + durations[-1]
+            on_top = place_overlays(overlays, {k: tuple(v) for k, v in spans.items()}, t)
+            if on_top:                                                  # V2+ klipleri alttaki görüntüyü örter
+                film = composite(film, on_top, work, rate_text)
             placed = place_tracks(tracks, {k: tuple(v) for k, v in spans.items()}, t)
             if placed:                                                  # sekans müziği: diyalog altında kısılır
                 inputs = [(p["kind"], AudioInput(track_file(p, work), p["at"], p["gain_db"], p["length"],
@@ -256,7 +263,10 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                            "tracks": [{"id": p["id"], "sequence": p["sequence"], "kind": p["kind"], "source": p["source"],
                                        "mood": p["params"].get("mood"), "in_s": p["at"],
                                        "out_s": round(p["at"] + p["length"], 3), "gain_db": p["gain_db"]}
-                                      for p in placed]},
+                                      for p in placed],
+                           **({"overlays": [{"id": o["id"], "sequence": o["sequence"], "lane": o["lane"], "in_s": o["at"],
+                                             "out_s": round(o["at"] + o["length"], 3)} for o in on_top]}
+                              if on_top else {})},
                           f, ensure_ascii=False, indent=2)
             storage.put_file(film, key)
             storage.put_file(cutlist, cutlist_key, "application/json")      # kesme listesi, film yüklendikten sonra

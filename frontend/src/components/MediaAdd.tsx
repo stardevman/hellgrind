@@ -1,15 +1,17 @@
 "use client";
 /* Kurgu ekranında zaman çizelgesine dosya ekleme. İki yol aynı yükleyiciyi kullanır:
-   - Sürükle-bırak: dosya hangi ize ve ana bırakılırsa oraya (lib/timelineDrop: klibin ortası = yerine, kenarı = araya).
-   - "Ekle" düğmesi: dosyayı seç, tek tıkla yerini seç (seçili çekimin yerine / ondan sonra / başa / sona; sesler
-     oynatma kafasında anlatım, müzik ya da efekt izine).
-   Görüntü üretilmez, para harcanmaz: klip dış çekim olur (ses, renk ve montajdan geçer), ses sekans kanalı olur. */
+   - Sürükle-bırak: dosya hangi ize ve ana bırakılırsa oraya (lib/timelineDrop: V1'de klibin ortası = yerine, kenarı =
+     araya; V2+ üst iz = görüntünün üstüne; ses izleri = o andan başlayan ses).
+   - "Ekle" düğmesi: dosyayı seç, tek tıkla yerini seç (seçili çekimin yerine / ondan sonra / başa / sona, bir üst ize ya
+     da yeni bir ize; sesler oynatma kafasında bir ses izine ya da yeni bir ses izine).
+   Görüntü üretilmez, para harcanmaz: klip dış çekim ya da üst iz klibi olur, ses sekans kanalı olur. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { usePanel } from "@/lib/panel";
-import { timecode, type Layout } from "@/lib/timeline";
+import { timecode, type Layout, type Overlay } from "@/lib/timeline";
 import {
-  ACCEPT, TRACK_LANE_TR, fileKind, insertAt, isVisual, trackTarget, type DropTarget, type FileKind, type TrackKind,
+  ACCEPT, TRACK_TR, fileKind, insertAt, isVisual, laneTitle, overlayTarget, trackTarget, type DropTarget, type FileKind,
+  type LaneInfo, type TrackKind,
 } from "@/lib/timelineDrop";
 import type { Scene, StageResult } from "@/lib/types";
 import { Icon } from "./icons";
@@ -18,19 +20,24 @@ export const TL_NOTE = "timeline";
 
 interface ShotResult extends StageResult { scene_id: string; scene_code: string; duration_s: number }
 interface TrackResult { track: { id: string; duration_s?: number | null }; stages: string[] }
+interface OverlayResult { overlay: Overlay; stages: string[] }
 
-export type Place = (files: File[], targetFor: (kind: FileKind) => DropTarget) => void;
+/** Dosyaları hedeflerine yükler. `prepare` (ör. yeni izi ayara yazmak) yüklemeden önce aynı işlemde çalışır. */
+export type Place = (files: File[], targetFor: (kind: FileKind) => DropTarget, prepare?: () => Promise<unknown>) => void;
 
-/** Dosyaları hedeflerine yükler. Aynı anda birden çok dosya: görseller art arda dizilir (ilki çekimin yerine geçtiyse
-    sonrakiler onun arkasına yeni çekim olur), sesler bir öncekinin bittiği yerden başlar. */
+/** Aynı anda birden çok dosya: V1'de görseller art arda dizilir (ilki çekimin yerine geçtiyse sonrakiler onun arkasına
+    yeni çekim olur); üst izde ve ses izlerinde her dosya bir öncekinin bittiği yerden başlar. */
 export function useMediaPlacer(lay: Layout): Place {
   const { projectId, act, note, selectScene, frozen } = usePanel();
-  return (files, targetFor) => {
+  return (files, targetFor, prepare) => {
     if (!files.length || !projectId) return;
-    if (frozen) { note(TL_NOTE, "Üretim durduruldu: dosya eklemek için önce alt banttan Üretime devam et.", "err"); return; }
-    const names = files.map((f) => f.name).join(", ");
-    note(TL_NOTE, `Yükleniyor: ${names}…`);
+    if (frozen && files.some((f) => isVisual(fileKind(f)))) {
+      note(TL_NOTE, "Üretim durduruldu: görüntü eklemek için önce alt banttan Üretime devam et.", "err");
+      return;
+    }
+    note(TL_NOTE, `Yükleniyor: ${files.map((f) => f.name).join(", ")}…`);
     void act(async () => {
+      if (prepare) await prepare();
       const done: string[] = [], skipped: string[] = [];
       let shift = 0, offset = 0, visuals = 0;
       let last: string | null = null;
@@ -48,11 +55,17 @@ export function useMediaPlacer(lay: Layout): Place {
           const r = await api.upload<ShotResult>(`/projects/${projectId}/shots?filename=${name}&index=${index}`, f);
           done.push(`${r.scene_code} yeni çekim (${f.name}, ${Number(r.duration_s).toFixed(1)} sn)`);
           last = r.scene_id; shift++; visuals++;
+        } else if (t.kind === "overlay") {
+          const start = (t.startS + offset).toFixed(2);
+          const r = await api.upload<OverlayResult>(`/sequences/${t.sequenceId}/overlays?filename=${name}&lane=${t.lane}&start_s=${start}`, f);
+          offset += Number(r.overlay.duration_s || 0);
+          done.push(`V${t.lane} izine klip (${f.name}, ${Number(r.overlay.duration_s).toFixed(1)} sn)`);
         } else {
           const start = (t.startS + offset).toFixed(2);
-          const r = await api.upload<TrackResult>(`/sequences/${t.sequenceId}/tracks?kind=${t.track}&filename=${name}&start_s=${start}`, f);
+          const laneQ = t.lane ? `&lane=${t.lane}` : "";
+          const r = await api.upload<TrackResult>(`/sequences/${t.sequenceId}/tracks?kind=${t.track}&filename=${name}&start_s=${start}${laneQ}`, f);
           offset += Number(r.track.duration_s || 0);
-          done.push(`${TRACK_LANE_TR[t.track]} izine ses (${f.name})`);
+          done.push(`${t.lane ? `A${t.lane}` : TRACK_TR[t.track]} izine ses (${f.name})`);
         }
       }
       if (last) selectScene(last);
@@ -61,17 +74,22 @@ export function useMediaPlacer(lay: Layout): Place {
         visuals ? "Görüntü üretilmedi, para harcanmadı; filmde görmek için \"birleştir\"." : "",
         skipped.length ? `Atlandı: ${skipped.join(" · ")}.` : "",
       ].filter(Boolean);
-      const text = parts.join(" ");
-      note(TL_NOTE, text, done.length ? "ok" : "err");
+      note(TL_NOTE, parts.join(" "), done.length ? "ok" : "err");
       // başarı bildirimi izlerin üstünde durmasın: birkaç saniye sonra kapanır (atlanan dosya varsa kalır)
       if (done.length && !skipped.length) setTimeout(() => note(TL_NOTE, ""), 9000);
     }, TL_NOTE);
   };
 }
 
+/** Yeni iz: izin kendisi ve onu proje ayarına yazan işlem. */
+export type NewLane = (what: "video" | TrackKind) => { lane: LaneInfo; save: () => Promise<unknown> };
+
 /** "Ekle" düğmesi: dosya seçilir, sonra tek tıkla yeri seçilir. Seçenekler seçilen dosyaların türüne göre. */
-export function AddMedia({ lay, scene, pos, place }: { lay: Layout; scene: Scene | null; pos: number | null; place: Place }) {
-  const { busy, frozen } = usePanel();
+export function AddMedia({ lay, scene, pos, place, lanes, newLane }: {
+  lay: Layout; scene: Scene | null; pos: number | null; place: Place;
+  lanes: { video: LaneInfo[]; audio: LaneInfo[] }; newLane: NewLane;
+}) {
+  const { busy } = usePanel();
   const input = useRef<HTMLInputElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -102,12 +120,17 @@ export function AddMedia({ lay, scene, pos, place }: { lay: Layout; scene: Scene
   const shot = i >= 0 ? lay.shots[i] : null;
   const at = pos ?? shot?.start ?? 0;
 
-  const use = (list: File[], t: (k: FileKind) => DropTarget) => {
-    place(list, t);
+  const use = (list: File[], t: (k: FileKind) => DropTarget, prepare?: () => Promise<unknown>) => {
+    place(list, t, prepare);
     const rest = (files ?? []).filter((f) => !list.includes(f) && fileKind(f));
     if (rest.length) setFiles(rest); else close();
   };
-  const visualOptions: { label: string; target: DropTarget; title: string }[] = [
+  const onNew = (list: File[], what: "video" | TrackKind) => {
+    const { lane, save } = newLane(what);
+    use(list, () => (lane.video ? overlayTarget(at, lane, lay) : trackTarget(at, lane, lay)), save);
+  };
+  type Opt = { label: string; title: string; target: DropTarget };
+  const v1: Opt[] = [
     ...(shot ? [
       { label: `${shot.scene.scene_code} klibinin yerine`, title: "Seçili çekim bu klibi kullanır; önceki adaylar havuzda kalır",
         target: { kind: "replace", scene: shot.scene, at: shot.start, end: shot.end, label: "" } as DropTarget },
@@ -116,12 +139,14 @@ export function AddMedia({ lay, scene, pos, place }: { lay: Layout; scene: Scene
     { label: "Filmin başına", title: "İlk çekimin önüne yeni çekim", target: insertAt(0, lay) },
     { label: "Filmin sonuna", title: "Son çekimin arkasına yeni çekim", target: insertAt(lay.shots.length, lay) },
   ];
-  const kinds: TrackKind[] = ["music", "sfx", "dialogue"];
+  const overlays = lanes.video.filter((l) => l.n > 1);
+  const outside = trackTarget(at, lanes.audio[0], lay).kind === "none";      // oynatma kafası filmin dışında
+  const lower = (k: TrackKind) => TRACK_TR[k].toLocaleLowerCase("tr");
 
   return (
     <>
-      <button ref={btn} className="btn primary" type="button" disabled={busy || frozen} aria-haspopup="dialog" aria-expanded={Boolean(files)}
-        title={frozen ? "Üretim durduruldu, önce Üretime devam et" : "Video, görsel ya da ses ekle (dosyaları izlere sürükleyip de bırakabilirsin)"}
+      <button ref={btn} className="btn primary" type="button" disabled={busy} aria-haspopup="dialog" aria-expanded={Boolean(files)}
+        title="Video, görsel ya da ses ekle (dosyaları izlere sürükleyip de bırakabilirsin)"
         onClick={() => input.current?.click()} data-tour="timeline-add">
         <Icon.plus />Ekle
       </button>
@@ -132,26 +157,34 @@ export function AddMedia({ lay, scene, pos, place }: { lay: Layout; scene: Scene
           {visual.length > 0 && (
             <div className="stack">
               <b className="small">{visual.length === 1 ? visual[0].name : `${visual.length} video/görsel`}</b>
-              <span className="faint small">Nereye? Görsel, çekimin süresi kadar (yeni çekimde 5 sn) sabit klip olur.</span>
+              <span className="faint small">Çekim olarak (V1). Görsel, çekimin süresi kadar (yeni çekimde 5 sn) sabit klip olur.</span>
               <div className="tl-add-opts">
-                {visualOptions.map((o) => (
-                  <button key={o.label} type="button" className="btn" title={o.title} onClick={() => use(visual, () => o.target)}>{o.label}</button>
+                {v1.map((o) => <button key={o.label} type="button" className="btn" title={o.title} onClick={() => use(visual, () => o.target)}>{o.label}</button>)}
+              </div>
+              <span className="faint small">Ya da üst bir ize: alttaki görüntüyü oynatma kafasından ({timecode(at)}) başlayarak örter.</span>
+              <div className="tl-add-opts">
+                {overlays.map((l) => (
+                  <button key={l.id} type="button" className="btn" disabled={outside} title={`${laneTitle(l)} izine, oynatma kafasından`}
+                    onClick={() => use(visual, () => overlayTarget(at, l, lay))}>{l.id} izine</button>
                 ))}
+                <button type="button" className="btn" disabled={outside} title="Yeni bir üst görüntü izi açılır ve klip oraya konur"
+                  onClick={() => onNew(visual, "video")}><Icon.plus />Yeni görüntü izine</button>
               </div>
             </div>
           )}
           {audio.length > 0 && (
             <div className="stack">
               <b className="small">{audio.length === 1 ? audio[0].name : `${audio.length} ses dosyası`}</b>
-              <span className="faint small">Oynatma kafasından ({timecode(at)}) başlar.</span>
+              <span className="faint small">{outside ? "Oynatma kafası filmin dışında: önce bir çekime git." : `Oynatma kafasından (${timecode(at)}) başlar.`}</span>
               <div className="tl-add-opts">
-                {kinds.map((k) => {
-                  const t = trackTarget(at, k, lay);
-                  return (
-                    <button key={k} type="button" className="btn" disabled={t.kind === "none"} title={t.label}
-                      onClick={() => use(audio, () => trackTarget(at, k, lay))}>{TRACK_LANE_TR[k]}</button>
-                  );
-                })}
+                {lanes.audio.map((l) => (
+                  <button key={l.id} type="button" className="btn" disabled={outside} title={trackTarget(at, l, lay).label}
+                    onClick={() => use(audio, () => trackTarget(at, l, lay))}>{laneTitle(l)}</button>
+                ))}
+                {(["music", "sfx", "dialogue"] as TrackKind[]).map((k) => (
+                  <button key={k} type="button" className="btn" disabled={outside} title={`Yeni bir ${lower(k)} izi açılır ve ses oraya konur`}
+                    onClick={() => onNew(audio, k)}><Icon.plus />Yeni {lower(k)} izine</button>
+                ))}
               </div>
             </div>
           )}

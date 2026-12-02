@@ -24,6 +24,16 @@ def _num(lo, hi, open_low=False):
 
 # Ayar değerlerinin geçerli aralıkları. wave_size=0 üretimi sonsuz döngüye sokardı; refined_k, veritabanında
 # refined_rank CHECK (1..3) ile sınırlıdır; loudnorm hedefi -70..-5 LUFS dışında FFmpeg'de hata verir.
+def _lanes(v) -> bool:
+    if not isinstance(v, dict) or set(v) - {"video", "audio"}:
+        return False
+    video, audio = v.get("video", 0), v.get("audio", [])
+    if type(video) is not int or not 0 <= video <= 8 or not isinstance(audio, list) or len(audio) > 9:
+        return False
+    return all(isinstance(a, dict) and set(a) == {"n", "kind"} and type(a["n"]) is int and 4 <= a["n"] <= 12
+               and a["kind"] in ("music", "sfx", "dialogue") for a in audio)
+
+
 SETTING_RULES = {
     "clip_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
     "identity_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
@@ -73,6 +83,8 @@ SETTING_RULES = {
     "fps_lock": (lambda v: v in (None, "23.976", "24", "25"), "23.976, 24, 25 ya da boş"),
     "voice_first": (lambda v: type(v) is bool, "true ya da false"),
     "revision_rounds": (_int(0, 20), "0 ile 20 arasında tam sayı"),
+    # Kurgu ekranında elle açılan izler (boş izler de görünsün): üst görüntü izi sayısı ve ek ses izleri (A4 …)
+    "timeline_lanes": (lambda v: _lanes(v), '{"video": 0–8, "audio": [{"n": 4–12, "kind": "music|sfx|dialogue"}]}'),
 }
 
 

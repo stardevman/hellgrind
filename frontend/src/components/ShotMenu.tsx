@@ -12,11 +12,25 @@ type Act = ReturnType<typeof usePanel>["act"];
 type Note = ReturnType<typeof usePanel>["note"];
 
 /** Çekimi filmden çıkarır ya da geri alır (video ve kayıtlar durur; filmi yeniden birleştirince görünür). */
-export const toggleCut = (sc: Scene, act: Act, note: Note) => act(async () => {
+export const toggleCut = (sc: Scene, act: Act, note: Note, noteKey = "inspector") => act(async () => {
   const r = await api.post<{ in_cut: boolean }>(`/scenes/${sc.id}/cut`, { included: sc.in_cut === false });
-  note("inspector", r.in_cut ? `${sc.scene_code} filme geri alındı. Filmi yeniden birleştirince görünür.`
+  note(noteKey, r.in_cut ? `${sc.scene_code} filme geri alındı. Filmi yeniden birleştirince görünür.`
     : `${sc.scene_code} filmden çıkarıldı; videosu silinmedi. Filmi yeniden birleştirince export'ta yer almaz.`, "ok");
-}, "inspector");
+}, noteKey);
+
+/** Kurgu ekranından eklenen (senaryoda olmayan) çekim mi: tamamen silinebilir. Senaryodaki çekim filmden çıkarılır
+    (silinse senaryo yeniden işlenince geri gelirdi). */
+export const addedShot = (sc: Scene) => !(sc.heading || "").trim();
+
+/** Delete tuşu ve menü: eklenen çekim (onayla) silinir, senaryodaki çekim filmden çıkarılır ya da geri alınır. */
+export function removeShot(sc: Scene, act: Act, note: Note, noteKey = "inspector") {
+  if (!addedShot(sc)) { void toggleCut(sc, act, note, noteKey); return; }
+  if (!window.confirm(`${sc.scene_code} silinsin mi? Klip zaman çizelgesinden kalkar; bu geri alınamaz.`)) return;
+  void act(async () => {
+    const r = await api.del<{ stages: string[] }>(`/scenes/${sc.id}`);
+    note(noteKey, `${sc.scene_code} silindi.${r.stages.includes("ASSEMBLE") ? " Film yeniden birleştiriliyor." : ""}`, "ok");
+  }, noteKey);
+}
 
 interface Item { label: string; hint?: string; run: () => void; danger?: boolean; disabled?: boolean; sep?: boolean }
 
@@ -59,8 +73,9 @@ function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number;
   const go = (page: Page) => { selectScene(sc.id); setPage(page); };
   const items: Item[] = [
     { label: "İzleyicide aç", run: () => selectScene(sc.id) },
-    { label: sc.in_cut === false ? "Filme geri al" : "Filmden çıkar", hint: "X", disabled: busy,
+    { label: sc.in_cut === false ? "Filme geri al" : "Filmden çıkar", hint: addedShot(sc) ? "X" : "X / Del", disabled: busy,
       run: () => void toggleCut(sc, act, note) },
+    ...(addedShot(sc) ? [{ label: "Çekimi sil…", hint: "Del", danger: true, disabled: busy, run: () => removeShot(sc, act, note) }] : []),
   ];
   if (sc.cut_tier === "draft" || sc.upgrade_requested) {
     items.push({ label: sc.upgrade_requested ? "İyileştirme işaretini kaldır" : "İyileştir olarak işaretle", disabled: busy,

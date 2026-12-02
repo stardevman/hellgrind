@@ -9,7 +9,7 @@ from app.db import session_scope
 from app.engine.providers import LocalProvider
 from app.hermes import rules
 from app.models import Scene
-from tests.media_utils import make_mixed, make_video, probe
+from tests.media_utils import frame, make_mixed, make_tone, make_video, probe
 from tests.scene_utils import scene_row
 
 SMALL = dict(probe_n=2, full_n=2, wave_size=2, refined_k=2, max_correction_rounds=1, max_spend_per_10min=10_000)
@@ -151,3 +151,96 @@ def test_inserting_a_shot_is_a_curation_event(api, project, tmp_path):
     with session_scope() as s:
         actions = s.scalars(text("SELECT action FROM curation_events WHERE project_id = :p"), {"p": pid}).all()
     assert "shot_insert" in actions
+
+
+# ---------- silme ----------
+
+def test_a_shot_added_on_the_timeline_can_be_deleted(api, project, tmp_path):
+    pid, _ = project
+    before = order(pid)
+    r = upload(api, f"/api/projects/{pid}/shots?filename=a.mp4&index=1", make_video(tmp_path / "a.mp4", seconds=3.0))
+    sid = r.json()["scene_id"]
+    d = api.delete(f"/api/scenes/{sid}")
+    assert d.status_code == 200, d.text
+    assert d.json()["scene_code"] == "S001_SH99" and [c for c, _ in order(pid)] == [c for c, _ in before]
+    with session_scope() as s:
+        assert s.get(Scene, sid) is None
+        assert "shot_delete" in s.scalars(text("SELECT action FROM curation_events WHERE project_id = :p"), {"p": pid}).all()
+    assert api.delete(f"/api/scenes/{sid}").status_code == 404
+
+
+def test_a_script_shot_is_not_deleted(api, project):
+    pid, _ = project
+    sid = ids(pid)["S001_SH01"]
+    r = api.delete(f"/api/scenes/{sid}")
+    assert r.status_code == 409 and "senaryodan geliyor" in r.text
+    assert scene_row(sid) is not None
+
+
+# ---------- yeni izler ----------
+
+def finished(api, pid, tmp_path):
+    """Bütün çekimler dış çekim olarak tamamlanır (üretim yok): film birleştirilebilir."""
+    for code, sid in ids(pid).items():
+        r = upload(api, f"/api/scenes/{sid}/external?filename={code}.mp4", make_video(tmp_path / f"{code}.mp4", seconds=2.0))
+        assert r.status_code == 200, r.text
+
+
+def film(pid, tmp_path, name):
+    with session_scope() as s:
+        key = s.execute(text("SELECT timeline_key FROM projects WHERE id = :p"), {"p": pid}).scalar()
+    return storage.download(key, str(tmp_path / name))
+
+
+def sequence_id(pid, code="SEQ01"):
+    with session_scope() as s:
+        return str(s.execute(text("SELECT id FROM sequences WHERE project_id = :p AND code = :c"), {"p": pid, "c": code}).scalar())
+
+
+def orange(px) -> bool:
+    r, g, b = (int(x) for x in px)
+    return abs(r - 200) < 30 and abs(g - 120) < 30 and abs(b - 40) < 30
+
+
+def test_a_clip_on_a_video_lane_covers_the_picture_and_leaves_when_removed(api, project, tmp_path):
+    pid, calls = project
+    finished(api, pid, tmp_path)
+    q = sequence_id(pid)
+    r = upload(api, f"/api/sequences/{q}/overlays?filename=logo.png&lane=2&start_s=1&seconds=1", image(tmp_path / "logo.png"))
+    assert r.status_code == 201, r.text
+    o = r.json()["overlay"]
+    assert (o["lane"], o["start_s"], o["duration_s"], o["media"]) == (2, 1.0, 1.0, "image") and o["thumb_url"]
+    assert r.json()["stages"] == ["ASSEMBLE"]
+    assert [x["id"] for x in api.get(f"/api/projects/{pid}/overlays").json()] == [o["id"]]
+    with_logo = film(pid, tmp_path, "with.mp4")
+    h, w, _ = frame(with_logo, 1.5).shape
+    assert orange(frame(with_logo, 1.5)[int(h * 0.75), int(w * 0.75)])          # klip görüntüyü örter
+    assert not orange(frame(with_logo, 0.5)[int(h * 0.75), int(w * 0.75)])      # öncesinde alttaki çekim
+    assert not orange(frame(with_logo, 2.5)[int(h * 0.75), int(w * 0.75)])      # sonrasında da
+    d = api.delete(f"/api/timeline-overlays/{o['id']}")
+    assert d.status_code == 200 and d.json()["stages"] == ["ASSEMBLE"]
+    assert api.get(f"/api/projects/{pid}/overlays").json() == []
+    assert not orange(frame(film(pid, tmp_path, "without.mp4"), 1.5)[int(h * 0.75), int(w * 0.75)])
+    assert ledger(pid) == [] and calls == []
+
+
+def test_an_audio_file_can_live_on_its_own_lane(api, project, tmp_path):
+    pid, _ = project
+    q = sequence_id(pid)
+    tone = make_tone(tmp_path / "zil.wav", seconds=1.0)
+    r = api.post(f"/api/sequences/{q}/tracks?kind=sfx&filename=zil.wav&start_s=2&lane=4", content=open(tone, "rb").read(),
+                 headers={"content-type": "audio/wav"})
+    assert r.status_code == 201, r.text
+    assert (r.json()["track"]["lane"], r.json()["track"]["kind"]) == (4, "sfx")
+    assert api.post(f"/api/sequences/{q}/tracks?kind=sfx&filename=zil.wav&lane=2", content=open(tone, "rb").read(),
+                    headers={"content-type": "audio/wav"}).status_code == 422
+
+
+def test_empty_lanes_are_kept_in_the_project_settings(api, project):
+    pid, _ = project
+    lanes = {"video": 2, "audio": [{"n": 4, "kind": "music"}]}
+    r = api.patch(f"/api/projects/{pid}", json={"settings": {"timeline_lanes": lanes}})
+    assert r.status_code == 200, r.text
+    assert api.get(f"/api/projects/{pid}/overview").json()["project"]["settings"]["timeline_lanes"] == lanes
+    for bad in ({"video": 20}, {"audio": [{"n": 2, "kind": "music"}]}, {"audio": [{"n": 5, "kind": "video"}]}, {"x": 1}):
+        assert api.patch(f"/api/projects/{pid}", json={"settings": {"timeline_lanes": bad}}).status_code == 422
