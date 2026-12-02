@@ -597,7 +597,7 @@ işaretlenir. API: `GET /api/history`, `GET /api/history/summary`, `GET /api/his
 Alt banttaki **Ayarlar** düğmesi (ya da mod rozeti) yönetici modunda bütün ücretli servisleri tek yerde gösterir ve düzenletir:
 
 - **Servisler:** MiniMax H3 · vast.ai (video; kendi GPU sunucunuz), fal.ai (isteğe bağlı: Seedance, Flux kareleri, previs
-  aktarımı, dudak senkronu), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
+  aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: MAGI-2 video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
   (varsayılana dönme ve model sayfası bağlantısıyla), motor seçimi (`TTS_ENGINE`, `HERMES_MODE`), kullanıldığı yerler, ilgili
   fiyatlar, bugüne kadarki harcama ve sağlayıcının hesap paneli bağlantısı.
 - **Çalışma modu:** ücretsiz moddan ücretli moda geçiş, kutuya **ücretli moda geç** yazılarak onaylanır ve herhangi bir projede
@@ -610,7 +610,7 @@ Değişiklikler `.env` dosyasına (fiyatlar `backend/pricing.yaml`'a) yazılır;
 `worker-gen` ve `beat` konteynerlerine bağlar. Servisler **yeniden başlatılmadan** yeni ayarı kullanır: kayıt Redis'teki bir sayacı artırır, API
 her istekte ve worker her görevden önce sayacı görüp `.env`'i yeniden okur. Panel yalnızca beyaz listedeki ücretli servis
 ayarlarını yazabilir; veritabanı ve depo ayarlarına dokunamaz. Bağlantı sınaması yalnızca ücretsiz, salt okunur doğrulama
-uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai kuyruk durumu, H3 sunucusunun `/health` ucu) ve
+uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai ve Higgsfield kuyruk durumu, H3 sunucusunun `/health` ucu) ve
 üretim yapmaz.
 
 ### MiniMax H3 ile ücretli deneme
@@ -858,6 +858,38 @@ referans görselleri ve senaryodan üretilir.
   başına denetçide. Renk sürekliliği ve otomatik renk eşleme montajdan sonra.
 - **Seedance 2.5 ile yükselt:** tek adımlı onay (tahmini toplam gösterilir); referans modunda bütün sahne yükseltilir, bu
   onay final planlarının onayıdır. Tahmin kalan bütçeyi aşarsa reddedilir.
+
+## Video motoru: MAGI-2 (Higgsfield) — isteğe bağlı
+
+fal.ai'ye ek olarak Sand AI'ın **MAGI-2** modeli Higgsfield'in API'siyle kullanılabilir (motor kimliği `magi2`). Varsayılan
+değildir; şu yollardan biriyle seçilir:
+
+- **Ayarlar › fal.ai › Taslak / Final video motoru:** `VIDEO_DRAFT_ENGINE=magi2` (yeni çekimler) ya da
+  `VIDEO_FINAL_ENGINE=magi2` ("MAGI-2 ile yükselt").
+- **Proje ayarı:** `draft_engine: "magi2"` / `final_engine: "magi2"`.
+- **Çekim denetçisi:** motor seçicide "MAGI-2 (Higgsfield)".
+
+Anahtar **Ayarlar › Higgsfield**'e `KEY_ID:KEY_SECRET` biçiminde girilir (console.higgsfield.ai'de oluşturulur; iki parça
+iki nokta üst üsteyle birlikte). **Bağlantıyı sına** var olmayan bir isteğin durumunu okur (404 = anahtar kabul edildi);
+kuyruğa iş girmez. Taslak ya da final motoru MAGI-2 iken anahtar yoksa ücretli moda geçilmez.
+
+- **Model (Higgsfield API referansı, 2026-12-02):** image-to-video (`sand/magi-2/image-to-video`: ilk kare zorunlu, son kare
+  isteğe bağlı) ve reference-to-video (`sand/magi-2/reference-to-video`: en çok 10 görsel, 5 video, 5 ses). Süre 4–30 sn
+  (tam sayı; kısa çekim 4 sn üretilir), yalnızca 1080p, istem en çok 15.000 karakter, negatif istem yok.
+- **Plan ve istem fal.ai motorlarıyla ortaktır:** referans modu, tüm sahne parçaları (MAGI-2'de 30 sn'ye kadar tek istek),
+  kuru çalıştırma ve plan onayı, kukla rehberi (`video_urls`), ses referansı (`audio_urls`, WAV'a çevrilir), video kapıları
+  ve yükseltme aynı yoldan geçer. Referans görselleri istemde sırayla "Image 1", "Image 2" diye anılır (MAGI-2'nin atıf
+  sözdizimi belgelenmemiştir; ilk gerçek denemede doğrulayın). reference-to-video `image_url` almaz: sürekli geçişte önceki
+  klibin son karesi Seedance'taki gibi `image_urls`'ün başına gider ve referans numaraları bir kayar.
+- **Kuyruk (`app/live/higgsfield_video.py`):** dosyalar imzalı adrese yüklenir (anahtar yükleme adresine gitmez), iş
+  `Idempotency-Key` ile gönderilir, durum 2 sn'den 10 sn'ye artan aralıkla sorgulanır. Hesap başına aynı anda tek MAGI-2
+  üretimi çalışır; kuyruk doluysa (429) `Retry-After` kadar beklenip yeniden gönderilir. Gönderilen iş Redis'e ve çekime
+  yazılır: worker yeniden başlarsa iş yeniden gönderilmez, sürdürülür. 401/403 ve 402 üretimi durdurur (anahtar, kredi);
+  diğer 4xx ve içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir.
+  Zaman aşımında (20 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch kuyruktaki işi iptal eder.
+- **Maliyet:** istenen video saniyesi × 0,08 $ (`pricing.yaml › higgsfield_video.magi2`; üretilen ses dahil). 10 sn'lik
+  sahne 0,80 $. Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
+  "Higgsfield" satırı olarak görünür.
 
 ## Video motoru: MiniMax H3 (RunPod Serverless) — kapalı
 

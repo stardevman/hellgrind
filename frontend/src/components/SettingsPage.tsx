@@ -23,6 +23,10 @@ const tone = (ok: boolean | null) => (ok === true ? "ok" : ok === false ? "bad" 
 function priceRows(id: Service["id"], t: PricingTable | undefined): [string, string][] {
   if (!t) return [];
   if (id === "elevenlabs") return [["Konuşma (1000 karakter)", usd(t.tts_per_1k_chars)]];
+  if (id === "higgsfield") {
+    return Object.entries(t.higgsfield_video ?? {}).flatMap(([engine, row]) => Object.entries(row.per_second).map(
+      ([res, price]): [string, string] => [`${engine === "magi2" ? "MAGI-2" : engine} · ${res} (istenen video saniyesi; ses dahil)`, `$${price}`]));
+  }
   if (id === "anthropic") return [["Girdi (1M token)", usd(t.llm_per_million_tokens.input)], ["Çıktı (1M token)", usd(t.llm_per_million_tokens.output)]];
   if (id === "vast") {
     const h3 = t.self_hosted?.h3;

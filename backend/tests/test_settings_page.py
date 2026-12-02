@@ -65,7 +65,7 @@ def cfg(tmp_path, monkeypatch, api):
 def test_lists_every_paid_service_with_its_connections_and_never_reveals_a_key(api, cfg):
     cfg.write_text(ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}"))          # süreç ayarları dosyadan tazelenir
     body = api.get("/api/settings").json()
-    assert [s["id"] for s in body["services"]] == ["vast", "fal", "elevenlabs", "anthropic"]
+    assert [s["id"] for s in body["services"]] == ["vast", "fal", "higgsfield", "elevenlabs", "anthropic"]
     assert body["dry_run"] is True and body["editable"] is True and body["confirmation"] == rc.PAID_CONFIRMATION
     fal = body["services"][1]
     key = next(f for f in fal["fields"] if f["env"] == "FAL_KEY")
@@ -161,14 +161,14 @@ def test_on_off_and_number_settings_are_typed_when_applied(api, cfg):
 
 def test_only_fal_is_needed_with_the_default_engines(api, cfg):
     """Konuşma motoru espeak ve Hermes kural tabanlıyken yalnızca fal.ai gerekir (kareler fal.ai'de); vast.ai deneysel ve
-    kapalıdır."""
+    kapalıdır, Higgsfield isteğe bağlıdır."""
     body = api.get("/api/settings").json()
     needed = {s["id"]: s["needed"] for s in body["services"]}
-    assert needed == {"vast": False, "fal": True, "elevenlabs": False, "anthropic": False}
+    assert needed == {"vast": False, "fal": True, "higgsfield": False, "elevenlabs": False, "anthropic": False}
     why = {s["id"]: s["not_needed_reason"] for s in body["services"]}
-    assert "espeak" in why["elevenlabs"]
+    assert "espeak" in why["elevenlabs"] and "MAGI-2" in why["higgsfield"]
     api.patch("/api/settings", json={"values": {"FAL_KEY": SECRET, "TTS_ENGINE": "elevenlabs", "HERMES_MODE": "llm"}})
-    assert all(s["needed"] for s in api.get("/api/settings").json()["services"] if s["id"] != "vast")
+    assert all(s["needed"] for s in api.get("/api/settings").json()["services"] if s["id"] not in ("vast", "higgsfield"))
     assert set(body["scorer"]) == {"ready", "message"}
 
 

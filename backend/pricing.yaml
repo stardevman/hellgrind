@@ -77,6 +77,11 @@ fal_video:
     per_second: {"720p": 0.0425, "1080p": 0.0725}
     list_per_second: {"720p": 0.17, "1080p": 0.29}
     promo_until: "2026-11-07"
+# Higgsfield video motorları (HIGGSFIELD_KEY; fal.ai'ye gitmez).
+higgsfield_video:
+  magi2:              # MAGI-2 (sand/magi-2/*): istenen video saniyesi × 0,08 $ (model sayfası 2026-12-02; varsayılan 5 sn
+                      # = 0,40 $). Yalnızca 1080p; üretilen ses fiyata dahil. Hesap başına aynı anda tek üretim.
+    per_second: {"1080p": 0.08}
 # Upscale (onaylanmış klipleri 1080p'ye çıkarma; ayrı adım). Çıktı karesi 1920x1080 = 2,07 MP, kaynak fps (24).
 upscale:
   fal-ai/bytedance-upscaler/upscale/video:     # 30 fps'e kadar saniye başına; 60 fps'te 2 kat, "pro" 10 kat
@@ -108,7 +113,7 @@ video_per_second:
     "480p": 0.04
     "580p": 0.06
     "720p": 0.08
-  higgsfield:         # henüz kullanılmıyor; tahmini
+  higgsfield:         # eski motor etiketi (yalnızca eski çekimler; taslak motoruna yönlenir). MAGI-2: higgsfield_video
     "720p": 0.25
 image_per_megapixel:
   flux_lora: 0.035

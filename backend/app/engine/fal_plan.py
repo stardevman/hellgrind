@@ -21,6 +21,12 @@ Mod (çekim başına; `scenes.h3_mode` alanı: fl2va = image-to-video, ref2va = 
 - FLUX 3 Max (2026-10-27): YALNIZCA image-to-video. image_url zorunlu, end_image_url, duration TAM SAYI (5-20),
   resolution 720p/1080p, generate_audio, reasoning_level (low/high), aspect_ratio, seed. Referans görseli almaz:
   çekimin başlangıç karesi (yönetmenin yüklediği kare ya da önceki klibin son karesi) şarttır.
+- MAGI-2 (Sand AI, Higgsfield'da; 2026-12-02, open.higgsfield.ai API referansı): ayrı platform (app/live/higgsfield_video),
+  plan ve istem bu modülden. duration TAM SAYI (4-30), resolution yalnızca "1080p", aspect_ratio, generate_audio, seed
+  (0-4294967295), prompt en çok 15.000 karakter; negatif istem yok. image-to-video: image_url (zorunlu), end_image_url.
+  reference-to-video: image_urls (en çok 10), video_urls (en çok 5), audio_urls (en çok 5); image_url ALMAZ: önceki klibin
+  son karesi Seedance'taki gibi image_urls'ün başına gider. İstemde görsellere atıf sözdizimi belgelenmemiş: H3 Max gibi
+  sıra numarasıyla ("Image 1") yazılır.
 """
 import hashlib
 import math
@@ -31,10 +37,16 @@ from dataclasses import dataclass, field
 from app.budget import pricing
 from app.config import project_settings, settings
 
-FAL_ENGINES = ("h3max", "seedance25", "flux3max")
+# Planlı video motorları: istem, referans, gövde ve maliyet bu modülden. Adı tarihsel: MAGI-2 fal.ai'de değil, Higgsfield'da
+# çalışır (platform()); aynı plan, kuru çalıştırma, sahne parçası ve bütçe yolunu kullanır.
+FAL_ENGINES = ("h3max", "seedance25", "flux3max", "magi2")
+HIGGSFIELD_ENGINES = ("magi2",)                # Higgsfield kuyruğunda (HIGGSFIELD_KEY); diğerleri fal.ai'de (FAL_KEY)
 I2V_ONLY = ("flux3max",)                       # referans görseli almayan, yalnızca başlangıç karesiyle çalışan motorlar
-H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
+# reference-to-video'su image_url almayan motorlar: önceki klibin son karesi image_urls'ün başında (@Image1 / Image 1)
+FRAME_IN_REFS = ("seedance25", "magi2")
+H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "magi2")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
 ENGINE_TR = {"h3max": "MiniMax H3 Max (fal.ai)", "seedance25": "Seedance 2.5 (fal.ai)", "flux3max": "FLUX 3 Max (fal.ai)",
+             "magi2": "MAGI-2 (Higgsfield)",
              "seedance": "Seedance 2.0 fast (fal.ai)", "h3": "MiniMax H3 (RunPod)", "fal_wan": "Wan 2.2 (fal.ai)",
              "higgsfield": "Higgsfield"}
 MODE_TR = {"i2v": "image-to-video", "ref": "reference-to-video"}
@@ -53,7 +65,12 @@ H3_MAX_REFERENCES = 9                 # reference_image_urls (görsel + video + 
 SEEDANCE_MAX_REFERENCES = 30          # şema: image_urls en çok 30 (görsel + video + ses toplam 50)
 H3_RESOLUTIONS = ("480P", "768P", "1080P")
 SEEDANCE_RESOLUTIONS = ("480p", "720p", "1080p")
-TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600}     # kuyruk + üretim; aşılınca bir kez daha beklenir
+MAGI2_SECONDS = (4, 30)
+MAGI2_RESOLUTIONS = ("1080p",)
+MAGI2_MAX_REFERENCES = 10             # image_urls en çok 10 (video_urls 5, audio_urls 5)
+MAGI2_PROMPT_LIMIT = 15000
+# kuyruk + üretim; aşılınca bir kez daha beklenir. MAGI-2: hesap başına aynı anda tek üretim, fazlası kuyrukta bekler.
+TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600, "magi2": 1200}
 TYPE_ORDER = {"character": 0, "prop": 1, "location": 2}
 
 
@@ -63,7 +80,18 @@ def tier_of(engine: str, cfg: dict | None = None) -> str:
 
 
 def is_fal(engine: str | None) -> bool:
+    """Planlı video motoru mu (fal.ai ya da Higgsfield; bkz. platform)."""
     return engine in FAL_ENGINES
+
+
+def platform(engine: str | None) -> str:
+    """Motorun çalıştığı servis: "higgsfield" (MAGI-2) ya da "fal"."""
+    return "higgsfield" if engine in HIGGSFIELD_ENGINES else "fal"
+
+
+def max_references(engine: str) -> int:
+    """Gönderilebilecek en çok referans görseli (çekim başına yol)."""
+    return {"h3max": H3_MAX_REFERENCES, "magi2": MAGI2_MAX_REFERENCES}.get(engine, SEEDANCE_MAX_REFERENCES)
 
 
 def draft_engine(cfg: dict | None = None) -> str:
@@ -99,6 +127,8 @@ def resolution(engine: str, scene=None, cfg: dict | None = None) -> str:
             if value.lower() in FLUX3_RESOLUTIONS:
                 return value.lower()
         return "720p"
+    if engine == "magi2":                           # şema yalnızca 1080p
+        return "1080p"
     if draft(engine, scene, cfg):
         return "480p"
     for value in (raw, cfg.get("seedance25_resolution") or "", settings.seedance25_resolution or ""):
@@ -122,6 +152,8 @@ def norm_resolution(engine: str, value: str | None) -> str:
     if engine == "flux3max":
         mapped = {"480p": "720p", "720p": "720p", "768p": "720p", "1080p": "1080p"}.get(raw.lower())
         return mapped or resolution(engine)
+    if engine == "magi2":
+        return "1080p"
     mapped = {"480p": "480p", "720p": "720p", "768p": "720p", "1080p": "1080p"}.get(raw.lower())
     return mapped or resolution(engine)
 
@@ -133,6 +165,8 @@ def request_seconds(engine: str, duration_s: float) -> float | str:
         return round(min(H3_SECONDS[1], max(H3_SECONDS[0], d)), 2)
     if engine == "flux3max":                        # tam sayı 5-20: kısa çekim 5 sn üretilir (fazlası faturada)
         return int(min(FLUX3_SECONDS[1], max(FLUX3_SECONDS[0], math.ceil(d - 1e-6))))
+    if engine == "magi2":                           # tam sayı 4-30: kısa çekim 4 sn üretilir (istenen süre faturada)
+        return int(min(MAGI2_SECONDS[1], max(MAGI2_SECONDS[0], math.ceil(d - 1e-6))))
     return str(int(min(SEEDANCE_SECONDS[1], max(SEEDANCE_SECONDS[0], math.ceil(d - 1e-6)))))
 
 
@@ -355,6 +389,24 @@ def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_:
         if seed is not None:
             args["seed"] = int(seed)
         return settings.fal_flux3max_i2v_endpoint, args
+    if engine == "magi2":                               # Higgsfield; negatif istem yok, ses fiyata dahil
+        args = {"prompt": prompt[:MAGI2_PROMPT_LIMIT], "duration": seconds, "resolution": "1080p",
+                "aspect_ratio": "16:9", "generate_audio": bool(audio_)}
+        if seed is not None:
+            args["seed"] = int(seed) % 4294967296
+        if mode == "i2v":
+            if image_url:
+                args["image_url"] = image_url
+            if end_image_url:
+                args["end_image_url"] = end_image_url
+            return settings.higgsfield_magi2_i2v_endpoint, args
+        if refs:                                        # image_url alanı yok: son kare çağıranca image_urls'ün başında
+            args["image_urls"] = refs[:MAGI2_MAX_REFERENCES]
+        if videos:
+            args["video_urls"] = videos[:5]
+        if sounds:
+            args["audio_urls"] = sounds[:5]
+        return settings.higgsfield_magi2_ref_endpoint, args
     if engine != "seedance25":
         raise ValueError(f"fal planı yalnızca {', '.join(FAL_ENGINES)} içindir: {engine}")
     args = {"prompt": prompt, "duration": seconds, "resolution": resolution_, "generate_audio": bool(audio_)}
@@ -454,8 +506,7 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     style = bible.active(s, scene.project_id)
     version = style.version if style else None
     fp = visual_fingerprint(scene, chars, assets, version)
-    refs = references(scene, chars, assets, strict_refs(cfg),
-                      H3_MAX_REFERENCES if engine == "h3max" else SEEDANCE_MAX_REFERENCES)
+    refs = references(scene, chars, assets, strict_refs(cfg), max_references(engine))
     frame_key, frame_source = start_frame(scene, fp)
     mode, reason = choose_mode(scene, frame_key, frame_source, refs)
     if engine in I2V_ONLY:
@@ -488,7 +539,7 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     for i, r in enumerate(refs if mode == "ref" else [], start=1):
         uploads.append(_upload_row(f"{'reference_image_urls' if engine == 'h3max' else 'image_urls'}[{i - 1}]",
                                    r.key, with_sha))
-    if engine in ("seedance25", *I2V_ONLY) and mode == "i2v" and not args.get("image_url"):
+    if engine in ("seedance25", "magi2", *I2V_ONLY) and mode == "i2v" and not args.get("image_url"):
         notes.append(f"{ENGINE_TR[engine]} image-to-video başlangıç karesi ister (image_url zorunlu).")
     return ScenePlan(engine=engine, mode=mode, reason=reason, endpoint=endpoint, body=args, uploads=uploads, refs=refs,
                      frame_key=frame_key, end_key=end_key, resolution=res, audio=snd,

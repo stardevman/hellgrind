@@ -171,8 +171,8 @@ def validate(text: str, inp: dict) -> tuple[list[str], list[str]]:
                 errors.append(f"Shot {i} zamanı planla eşleşmiyor: yazılan {n} ({a:g}-{b:g}s), plan "
                               f"{w['label']}")
     known = {r["number"] for r in inp["references"]}
-    if inp.get("frame") and inp["engine"] == "seedance25":
-        known.add(1)                                    # @Image1 = önceki klibin son karesi
+    if inp.get("frame") and inp["engine"] in fal_plan.FRAME_IN_REFS:
+        known.add(1)                                    # @Image1 / Image 1 = önceki klibin son karesi
     body = text[heads[0].start():] if heads else ""
     used = ref_numbers(body)
     for r in inp["references"]:
@@ -202,7 +202,8 @@ def finalize(text: str, inp: dict) -> str:
     from app.engine.scene_parts import CONTINUOUS_H3, CONTINUOUS_SEEDANCE
     text = fal_plan.normalize_refs(inp["engine"], (text or "").strip())
     if inp.get("frame"):
-        sentence = CONTINUOUS_SEEDANCE if inp["engine"] == "seedance25" else CONTINUOUS_H3
+        sentence = fal_plan.normalize_refs(inp["engine"], CONTINUOUS_SEEDANCE) \
+            if inp["engine"] in fal_plan.FRAME_IN_REFS else CONTINUOUS_H3
         if sentence[:30].lower() not in text.lower():
             text = f"{sentence} {text}"
     return text

@@ -399,8 +399,7 @@ def fal_setup(s, ctx: Ctx, scene, chars, assets, style, composed, cfg: dict) -> 
     engine/fal_plan.py). (ilk kare, son kare, son karenin türü)."""
     from app.core.h3mode import strict_refs
     engine = scene.engine
-    refs = fal_plan.references(scene, chars, assets, strict_refs(cfg),
-                               fal_plan.H3_MAX_REFERENCES if engine == "h3max" else fal_plan.SEEDANCE_MAX_REFERENCES)
+    refs = fal_plan.references(scene, chars, assets, strict_refs(cfg), fal_plan.max_references(engine))
     frame_key, frame_source = fal_plan.start_frame(scene, ctx.visual_hash)
     mode, reason = fal_plan.choose_mode(scene, frame_key, frame_source, refs)
     if engine in fal_plan.I2V_ONLY:
@@ -536,7 +535,7 @@ def keyframe_of(scene, fp: str) -> str | None:
     yoksa Seedance her varyasyon için kendi Flux karesini üretir (önce görsel, sonra video)."""
     from app.engine.storyboard import SHARED_SOURCES, clean_key
     engine = scene.engine or "h3"
-    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max"):
+    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2"):
         return None
     if scene.keyframe_key:
         return scene.keyframe_key
@@ -780,7 +779,7 @@ def keyframe_blocks(project_id: str, scene_id: str) -> bool:
         from app.engine.scene_parts import active, reference_mode
         if active(engine) or reference_mode():
             return False                                  # referans modu: hiçbir kare çizilmez
-        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max") or (scene.method or "generate") != "generate" \
+        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2") or (scene.method or "generate") != "generate" \
                 or (engine == "h3" and effective_mode(scene, chars, assets) == "ref2va"):
             return False                                  # Ref2VA ilk kareyi kullanmaz: kare çizilmez
         if fal_plan.is_fal(engine) and scene.h3_mode != "fl2va":

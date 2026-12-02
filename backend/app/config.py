@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     # Kademe 2 anahtarları: DRY_RUN=1 iken hiçbiri okunmaz
     fal_key: str = ""
+    higgsfield_key: str = ""             # Higgsfield: "KEY_ID:KEY_SECRET" (console.higgsfield.ai)
     anthropic_api_key: str = ""
     elevenlabs_api_key: str = ""
     hermes_model: str = "claude-sonnet-5-5"
@@ -64,6 +65,12 @@ class Settings(BaseSettings):
     # motor değildir; yalnızca draft_engine ayarı "flux3max" olan projelerde kullanılır.
     fal_flux3max_i2v_endpoint: str = "blackforestlabs/flux-3-max/image-to-video"
     flux3max_reasoning: str = "low"            # low | high (high: model istemi kendisi genişletir, daha yavaş)
+    # MAGI-2 (Sand AI) Higgsfield'da (Kasım 2026): image-to-video (ilk + son kare) ve reference-to-video (en çok 10
+    # görsel, 5 video, 5 ses); 4-30 sn, yalnızca 1080p. Ayrı anahtar (HIGGSFIELD_KEY); fal.ai'ye gitmez. Varsayılan motor
+    # değildir: VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE ya da projenin draft_engine / final_engine ayarıyla seçilir.
+    # Şemalar: https://open.higgsfield.ai/models/sand/magi-2/<mod>/api-reference
+    higgsfield_magi2_i2v_endpoint: str = "sand/magi-2/image-to-video"
+    higgsfield_magi2_ref_endpoint: str = "sand/magi-2/reference-to-video"
     video_draft_engine: str = "h3max"          # taslak: yeni çekimlerin motoru (proje ayarı draft_engine önce gelir)
     video_final_engine: str = "seedance25"     # final: "Seedance 2.5 ile yükselt" (proje ayarı final_engine önce gelir)
     h3max_resolution: str = "480P"             # 480P (varsayılan, test aşaması: en ucuz) | 768P | 1080P

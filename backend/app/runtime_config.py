@@ -36,7 +36,7 @@ class Field:
     env: str                    # .env adı
     attr: str                   # settings alanı
     kind: str                   # secret | model | url | text | number | choice | mode
-    service: str                # vast | fal | elevenlabs | anthropic | core
+    service: str                # vast | fal | higgsfield | elevenlabs | anthropic | core
     label: str
     choices: tuple[str, ...] = ()
     url: str | None = None      # model sayfası (doğrulamak için)
@@ -96,9 +96,10 @@ FIELDS: tuple[Field, ...] = (
           "Sahne üretimi: whole_scene (bütün çekimler tek istekte; H3 Max 15 sn, Seedance 2.5 30 sn sınırında parçalara "
           "bölünür) ya da per_shot (her çekim ayrı istek)", ("whole_scene", "per_shot")),
     Field("VIDEO_DRAFT_ENGINE", "video_draft_engine", "choice", "fal",
-          "Taslak video motoru (yeni çekimler; proje ayarı önce gelir)", ("h3max", "seedance25", "seedance", "h3")),
+          "Taslak video motoru (yeni çekimler; proje ayarı önce gelir; magi2: Higgsfield, HIGGSFIELD_KEY ister)",
+          ("h3max", "seedance25", "magi2", "seedance", "h3")),
     Field("VIDEO_FINAL_ENGINE", "video_final_engine", "choice", "fal",
-          "Final video motoru (\"yükselt\")", ("seedance25", "h3max", "seedance")),
+          "Final video motoru (\"yükselt\"; magi2: Higgsfield)", ("seedance25", "h3max", "magi2", "seedance")),
     Field("FAL_H3MAX_I2V_ENDPOINT", "fal_h3max_i2v_endpoint", "model", "fal", "H3 Max image-to-video",
           url="https://fal.ai/models/{}"),
     Field("FAL_H3MAX_REF_ENDPOINT", "fal_h3max_ref_endpoint", "model", "fal", "H3 Max reference-to-video",
@@ -154,6 +155,12 @@ FIELDS: tuple[Field, ...] = (
     Field("H3_KEYFRAME_REFERENCE", "h3_keyframe_reference", "choice", "fal",
           "fal.ai kancası: flux_kontext ise ilk kare karakter referansından Flux Kontext ile çizilir (görsel başına ücretli; "
           "Qwen'in önüne geçer). Varsayılan off", ("off", "flux_kontext")),
+    Field("HIGGSFIELD_KEY", "higgsfield_key", "secret", "higgsfield", "API anahtarı (KEY_ID:KEY_SECRET)"),
+    Field("HIGGSFIELD_MAGI2_I2V_ENDPOINT", "higgsfield_magi2_i2v_endpoint", "model", "higgsfield",
+          "MAGI-2 image-to-video (ilk ve son kare)", url="https://open.higgsfield.ai/models/{}/api-reference"),
+    Field("HIGGSFIELD_MAGI2_REF_ENDPOINT", "higgsfield_magi2_ref_endpoint", "model", "higgsfield",
+          "MAGI-2 reference-to-video (en çok 10 görsel, 5 video, 5 ses)",
+          url="https://open.higgsfield.ai/models/{}/api-reference"),
     Field("ELEVENLABS_API_KEY", "elevenlabs_api_key", "secret", "elevenlabs", "API anahtarı"),
     Field("ELEVENLABS_MODEL", "elevenlabs_model", "model", "elevenlabs",
           "Ses modeli (eleven_v4 en yenisi; eleven_multilingual_v2 dili Türkçeye sabitleyemez). Değişince Ses sayfasında"

@@ -37,6 +37,12 @@ SERVICES = {
                         "Kurgu: yönetmenin Seedance 2.0 fast seçtiği çekimler (ilk kare Flux'tan)",
                         "Varlıklar: mekân ve nesne referans görseli", "Yöntem: previs rehberinden video",
                         "Dudak senkronu (yoksa video senkronsuz kullanılır)"]},
+    "higgsfield": {"name": "Higgsfield", "purpose": "Video: MAGI-2 (Sand AI), taslak ya da final motoru olarak seçilirse",
+                   "key": "HIGGSFIELD_KEY", "console": "https://console.higgsfield.ai",
+                   "used_by": ["Kurgu: MAGI-2 seçilen çekimler ve sahneler (image-to-video ya da reference-to-video; "
+                               "4-30 sn, 1080p; Higgsfield kuyruğu, request_id'den sürdürme)",
+                               "Referans görselleri, kukla rehberi ve diyalog karışımı Higgsfield'e yüklenir (imzalı adres)",
+                               "Hesap başına aynı anda tek MAGI-2 üretimi: fazlası Higgsfield kuyruğunda bekler"]},
     "elevenlabs": {"name": "ElevenLabs", "purpose": "Türkçe diyalog seslendirme", "key": "ELEVENLABS_API_KEY",
                    "console": "https://elevenlabs.io/app",
                    "used_by": ["Ses: diyalog kanalları (konuşma motoru elevenlabs iken)"]},
@@ -95,8 +101,15 @@ def _missing(service: str) -> list[str]:
 
 def fal_required() -> bool:
     """Ücretli modda fal.ai zorunlu mu: taslak video motoru (H3 Max / Seedance 2.5) ya da kare çizimi fal.ai'deyse."""
-    from app.engine.fal_plan import is_fal
-    return is_fal(settings.video_draft_engine) or settings.keyframe_platform == "fal"
+    from app.engine.fal_plan import is_fal, platform
+    draft = settings.video_draft_engine
+    return (is_fal(draft) and platform(draft) == "fal") or settings.keyframe_platform == "fal"
+
+
+def higgsfield_selected() -> bool:
+    """Ayarlar'daki taslak ya da final motoru Higgsfield'de (MAGI-2) mi."""
+    from app.engine.fal_plan import HIGGSFIELD_ENGINES
+    return settings.video_draft_engine in HIGGSFIELD_ENGINES or settings.video_final_engine in HIGGSFIELD_ENGINES
 
 
 def _needed(service: str) -> tuple[bool, str]:
@@ -106,6 +119,9 @@ def _needed(service: str) -> tuple[bool, str]:
     if service == "fal" and not fal_required() and not _key("FAL_KEY")["set"]:
         return False, ("isteğe bağlı: taslak motoru ve kare çizimi fal.ai'de değil; anahtar yoksa Seedance seçilemez, "
                        "storyboard karesi yerel çizilir ve dudak senkronu atlanır")
+    if service == "higgsfield" and not higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
+        return False, ("isteğe bağlı: taslak ve final motoru MAGI-2 değil; anahtar girilince MAGI-2 projede ya da çekimde "
+                       "seçilebilir")
     if service == "elevenlabs" and settings.tts_engine != "elevenlabs":
         return False, f"konuşma motoru {settings.tts_engine}: ElevenLabs çağrılmaz, anahtar gerekmez"
     if service == "anthropic" and settings.hermes_mode != "llm":
@@ -220,6 +236,9 @@ def set_mode(body: ModeIn, s: Session = Depends(get_session)):
     if body.paid and "runpod" in (settings.h3_platform, settings.keyframe_platform):
         raise HTTPException(422, "RunPod servisi kaldırıldı: .env'de H3_PLATFORM ya da KEYFRAME_PLATFORM hâlâ runpod. "
                                  "H3_PLATFORM=kapali (video fal.ai'de) ve KEYFRAME_PLATFORM=fal yapın.")
+    if body.paid and higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
+        raise HTTPException(422, "Higgsfield anahtarı tanımlı değil: taslak ya da final video motoru MAGI-2 (Higgsfield). "
+                                 "Önce Ayarlar › Higgsfield'den anahtarı (KEY_ID:KEY_SECRET) girin ya da motoru değiştirin.")
     if body.paid and fal_required() and not _key("FAL_KEY")["set"]:
         raise HTTPException(422, "fal.ai anahtarı tanımlı değil: video (H3 Max taslak, Seedance 2.5 final) ve kareler "
                                  "fal.ai'de üretilir. Önce Ayarlar › fal.ai'den anahtarı girin.")

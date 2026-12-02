@@ -2,7 +2,8 @@
 
 DRY_RUN=1 (varsayılan): LocalProvider, ücretsiz prosedürel render; hiçbir dış servise gitmez.
 DRY_RUN=0, yalnızca açık onayla: taslak MiniMax H3 Max, final Seedance 2.5, ikisi de fal.ai kuyruğunda
-(app/live/fal_engines.py); Seedance 2.0 fast ve eski Wan çekimleri fal.ai'de (app/live/fal_video.py). Kendi
+(app/live/fal_engines.py); MAGI-2 Higgsfield'da (app/live/higgsfield_video.py, yalnızca seçilirse); Seedance 2.0 fast ve
+eski Wan çekimleri fal.ai'de (app/live/fal_video.py). Kendi
 barındırdığımız MiniMax H3 (RunPod / vast.ai) yalnızca H3_PLATFORM açıkken; varsayılan kapalı.
 """
 import math
@@ -18,7 +19,7 @@ from app.engine.procedural import render_clip, render_defect
 RESOLUTIONS = {"480p": (854, 480), "580p": (1032, 580), "720p": (1280, 720), "1080p": (1920, 1080)}
 DEFAULT_SIZE = RESOLUTIONS["720p"]
 DEFAULT_ENGINE = "h3max"         # taslak motoru (Ayarlar › VIDEO_DRAFT_ENGINE, proje ayarı draft_engine önce gelir)
-CHOSEN_ENGINES = ("h3max", "seedance25", "flux3max", "seedance", "h3")   # seçilmiş motor yönlendirmede korunur
+CHOSEN_ENGINES = ("h3max", "seedance25", "flux3max", "magi2", "seedance", "h3")   # seçilmiş motor yönlendirmede korunur
 MIN_SECONDS = {"h3": 4, "seedance": 4, "seedance25": 4}   # bu motorlar daha kısa klip üretmez: fazlası da faturada
 
 
@@ -30,7 +31,7 @@ def default_engine(cfg: dict | None = None) -> str:
 
 def billed_seconds(engine: str, duration_s: float) -> float:
     """Motorun gerçekten ürettiği (ve ücretlendirilen) süre: en kısa süresi olan motorlarda tam saniyeye yuvarlanır."""
-    if engine in ("h3max", "flux3max"):
+    if engine in ("h3max", "flux3max", "magi2"):
         from app.engine.fal_plan import billed_seconds as fal_seconds
         return fal_seconds(engine, duration_s)
     if engine not in MIN_SECONDS:
@@ -74,8 +75,8 @@ class LocalProvider:
         self.engine = engine
 
     def estimate(self, req: GenRequest) -> float:
-        if self.engine in ("h3max", "seedance25", "flux3max"):     # fal: aynı isteğin tahmini (referans görselleri dahil)
-            from app.engine.fal_plan import cost
+        from app.engine.fal_plan import FAL_ENGINES, cost
+        if self.engine in FAL_ENGINES:                             # planlı motor: aynı isteğin tahmini (referanslar dahil)
             return cost(self.engine, req.resolution, req.duration_s, int(req.extra.get("fal_images") or 0),
                         req.extra.get("fal_mode") or "ref", bool(req.extra.get("fal_draft")),
                         video_s=float(req.extra.get("fal_video_s") or 0.0))["reserve_usd"]
@@ -107,6 +108,9 @@ def get_provider(engine: str):
     """DRY_RUN açıkken her zaman LocalProvider; ücretli modül yalnızca kapalıyken ve görev içinde yüklenir."""
     if settings.dry_run:
         return LocalProvider(engine)
+    if engine == "magi2":                                       # Higgsfield kuyruğu (HIGGSFIELD_KEY)
+        from app.live.higgsfield_video import get_live_provider as hf_provider
+        return hf_provider(engine)
     if engine in ("h3max", "seedance25", "flux3max"):           # fal.ai kuyruğu (taslak / final / projeye özel)
         from app.live.fal_engines import get_live_provider as fal_provider
         return fal_provider(engine)
@@ -138,7 +142,7 @@ def h3_disabled(engine: str | None) -> bool:
 
 
 def route_engine(scene, cfg: dict | None = None) -> str:
-    """Seçilmiş motor (H3 Max, Seedance 2.5, Seedance 2.0 fast, H3) korunur; motorsuz, eski Wan ya da Higgsfield çekimleri
+    """Seçilmiş motor (H3 Max, Seedance 2.5, FLUX 3 Max, MAGI-2, Seedance 2.0 fast, H3) korunur; motorsuz, eski Wan ya da Higgsfield çekimleri
     taslak motoruna gider (projenin draft_engine'i, yoksa Ayarlar'daki VIDEO_DRAFT_ENGINE)."""
     engine = getattr(scene, "engine", None)
     return engine if engine in CHOSEN_ENGINES else default_engine(cfg)

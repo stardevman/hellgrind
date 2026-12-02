@@ -555,7 +555,7 @@ export interface ServiceField {
 }
 
 export interface Service {
-  id: "vast" | "fal" | "elevenlabs" | "anthropic"; name: string; key_env: string; purpose: string; console: string; used_by: string[];
+  id: "vast" | "fal" | "higgsfield" | "elevenlabs" | "anthropic"; name: string; key_env: string; purpose: string; console: string; used_by: string[];
   fields: ServiceField[]; active: boolean; key_set: boolean;
   /** Gerçek harcama; sanal (ücretsiz mod) ve modu bilinmeyen ayrı. */
   spent_usd: number; virtual_usd: number; unknown_usd: number;
@@ -634,6 +634,8 @@ export interface PricingTable {
   self_hosted?: Record<string, SelfHosted>;
   serverless?: { runpod?: Serverless };
   video_per_second: Record<string, Record<string, number>>;
+  /** Higgsfield video motorları (MAGI-2): çözünürlük başına video saniyesi ücreti. */
+  higgsfield_video?: Record<string, { per_second: Record<string, number> }>;
   image_per_megapixel: Record<string, number>;
   image_per_image?: Record<string, number>;
   lipsync_per_minute: number; tts_per_1k_chars: number;

@@ -337,13 +337,13 @@ def _request(plan, snap: dict, seed: int, provider) -> GenRequest:
     frame = plan.continuity.get("frame_key") or plan.start_key      # i2v motoru: yüklenen başlangıç karesi
     refs = [] if plan.mode == "i2v" else [r.key for r in plan.refs]
     image_url = None
-    if frame and plan.engine == "seedance25":
+    if frame and plan.engine in fal_plan.FRAME_IN_REFS and plan.mode == "ref":   # Seedance, MAGI-2: 1. görsel
         refs = [frame, *refs]
     elif frame and hasattr(provider, "upload"):
         os.makedirs(settings.work_dir, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
             image_url = provider.upload(storage.download(frame, os.path.join(tmp, "first.jpg")))
-    images = len(refs) + (1 if plan.engine != "seedance25" and frame else 0)
+    images = len(refs) + (1 if frame and not (plan.engine in fal_plan.FRAME_IN_REFS and plan.mode == "ref") else 0)
     sounds = []
     if plan.audio_ref and plan.audio_ref.get("key") and hasattr(provider, "upload"):
         sounds = [_audio_mix(plan)]                     # ses-önce: diyalog karışımı (yerel FFmpeg; içerik-adresli)

@@ -4,7 +4,8 @@ doğurmadan denetler. Yalnızca panelde "Bağlantıyı sına" düğmesine basıl
 model listesini okuyan ücretsiz uçlara gider. MiniMax H3 için vast.ai'den makinenin durumu okunur (GET, ücretsiz) ve
 yönetmenin kendi sunucusunun sağlık ucuna bakılır (/health ya da ComfyUI /system_stats; GPU'da iş başlatmaz). RunPod için
 hesap bakiyesi (GraphQL), uç noktanın ayarı (veri merkezleri; izinli liste) ve sağlığı (worker ve kuyruk sayıları) okunur;
-worker başlatmaz, iş göndermez.
+worker başlatmaz, iş göndermez. Higgsfield için var olmayan bir isteğin durumu okunur (404: anahtar kabul edildi, 401:
+reddedildi); kuyruğa iş girmez.
 """
 from __future__ import annotations
 
@@ -25,6 +26,9 @@ def _request(service: str, key: str) -> httpx.Request:
     if service == "fal":                                    # var olmayan bir isteğin durumu: kuyruğa iş girmez
         return httpx.Request("GET", f"https://queue.fal.run/{settings.fal_h3max_i2v_endpoint}/requests/{ZERO_REQUEST}/status",
                              headers={"Authorization": f"Key {key}"})
+    if service == "higgsfield":                             # var olmayan bir isteğin durumu: kuyruğa iş girmez
+        return httpx.Request("GET", f"https://api.higgsfield.ai/requests/{ZERO_REQUEST}/status",
+                             headers={"Authorization": f"Key {key}"})
     raise ValueError(f"Bilinmeyen servis: {service}")
 
 
@@ -41,6 +45,9 @@ def check(service: str, key: str, transport: httpx.BaseTransport | None = None) 
             return {"ok": None, "status": None,
                     "message": "RunPod: kapalı (endpoint silindi). H3_PLATFORM=runpod olmadıkça çağrı yapılmaz."}
         return check_runpod(key)
+    if service == "higgsfield" and ":" not in key:
+        return {"ok": False, "status": None, "message": "Anahtar KEY_ID:KEY_SECRET biçiminde olmalı (Higgsfield "
+                                                        "konsolundaki iki parça, aralarında iki nokta üst üste)."}
     try:
         with httpx.Client(timeout=TIMEOUT, transport=transport) as client:
             r = client.send(_request(service, key))
@@ -48,7 +55,7 @@ def check(service: str, key: str, transport: httpx.BaseTransport | None = None) 
         return {"ok": None, "status": None, "message": f"Sağlayıcıya ulaşılamadı: {type(e).__name__}"}
     if r.status_code in (401, 403):
         return {"ok": False, "status": r.status_code, "message": "Anahtar reddedildi."}
-    if r.status_code == 200 or (service == "fal" and r.status_code in (400, 404, 422)):
+    if r.status_code == 200 or (service in ("fal", "higgsfield") and r.status_code in (400, 404, 422)):
         return {"ok": True, "status": r.status_code, "message": "Anahtar kabul edildi."}
     if r.status_code == 429:
         return {"ok": None, "status": 429, "message": "Hız sınırı: anahtar geçerli olabilir, biraz sonra yeniden deneyin."}
