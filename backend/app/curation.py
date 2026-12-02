@@ -54,7 +54,7 @@ ACTIONS_TR = {
     "sequence_edit": "Sekans düzenlendi", "track_change": "Film kanalı değişti", "track_remove": "Film kanalı kaldırıldı",
     "storyboard_prepare": "Storyboard kareleri istendi", "draft_pass": "Taslak geçiş", "upgrade_pass": "İyileştirme geçişi",
     "finish_pending": "Bekleyen çekimler klipleri korunarak tamamlandı",
-    "method_change": "Üretim yöntemi", "external_upload": "Dış çekim yüklendi", "guide_upload": "Previs rehberi yüklendi",
+    "method_change": "Üretim yöntemi", "external_upload": "Dış çekim yüklendi", "shot_insert": "Zaman çizelgesine çekim eklendi", "guide_upload": "Previs rehberi yüklendi",
     "grade_change": "Renk ayarı", "lut_change": "Film LUT'u", "continuity_check": "Süreklilik denetimi",
     "on_twos_change": "Kare tutma (on twos)",
     "fps_lock_change": "Kare hızı kilidi",

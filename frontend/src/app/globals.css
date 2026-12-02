@@ -365,7 +365,7 @@ body[data-admin="0"] .adv { display: none !important; }
 .insp-rail .btn { writing-mode: vertical-rl; height: auto; padding: 10px 0; gap: 8px; }
 .insp-rail .btn svg { transform: rotate(90deg); }
 .insp .pnl-h .icon-btn svg { transform: rotate(-90deg); }
-.edit { grid-template-columns: 308px minmax(0, 1fr) 350px; grid-template-rows: minmax(0, 1fr) minmax(190px, 34%); grid-template-areas: "bin viewer insp" "tl tl tl"; }
+.edit { grid-template-columns: 308px minmax(0, 1fr) 350px; grid-template-rows: minmax(0, 1fr) minmax(216px, 34%); grid-template-areas: "bin viewer insp" "tl tl tl"; }
 .edit > .bin { grid-area: bin; } .edit > .viewer { grid-area: viewer; } .edit > .takes { grid-area: takes; }
 .edit > .insp { grid-area: insp; } .edit > .tl { grid-area: tl; }
 .three { grid-template-columns: 260px minmax(0, 1fr) 360px; }
@@ -480,6 +480,25 @@ body[data-admin="0"] .adv { display: none !important; }
 .clip.mus { background: #2e2747; border-color: #45396b; padding: 0 5px; align-items: center; white-space: nowrap; }
 .clip.sfx { background: #3c311d; border-color: #5b4a2a; padding: 0 5px; align-items: center; white-space: nowrap; }
 .clip.dlg, .clip.mus, .clip.sfx { cursor: default; }
+.clip.dlg .clip-t, .clip.mus .clip-t, .clip.sfx .clip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.clip-x { display: none; margin-left: auto; flex: none; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 2px; background: rgba(0, 0, 0, .35); color: var(--text); font-size: 13px; line-height: 14px; cursor: pointer; }
+.clip:hover .clip-x, .clip-x:focus-visible { display: block; }
+.clip-x:hover { background: var(--bad); color: #fff; }
+
+/* zaman çizelgesine dosya ekleme: sürüklenen dosyanın gideceği yer (önizleme) ve "Ekle" menüsü */
+.tl { position: relative; }
+.trk.dropping { background: rgba(232, 120, 58, .07); }
+.tl-ghost { position: absolute; top: 0; bottom: 0; pointer-events: none; z-index: 4; }
+.tl-ghost.replace { top: 3px; bottom: 3px; border: 2px solid var(--accent); border-radius: 3px; background: rgba(232, 120, 58, .18); }
+.tl-ghost.line { width: 3px; margin-left: -1px; background: var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.tl-ghost.none { width: 2px; background: var(--bad); }
+.tl-tip { position: absolute; top: 50%; transform: translate(6px, -50%); padding: 1px 6px; border-radius: 3px; background: var(--accent); color: #1a1205; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; z-index: 5; }
+.tl-tip.bad { background: var(--bad); color: #fff; }
+.tl-note { position: absolute; right: 10px; bottom: 10px; max-width: min(560px, 70%); z-index: 6; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.tl-hint { white-space: nowrap; }
+.tl-add-pop { position: fixed; z-index: 60; display: grid; gap: 12px; width: 340px; padding: 12px; background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--r); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.tl-add-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 1100px) { .tl-hint { display: none; } }
 .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--playhead); pointer-events: none; z-index: 3; }
 .playhead::before { content: ""; position: absolute; top: 0; left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--playhead); }
 
