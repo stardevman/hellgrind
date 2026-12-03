@@ -31,6 +31,7 @@ import subprocess
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field, replace
 from statistics import mean
 
@@ -165,7 +166,8 @@ def compose_for_scene(scene, chars, assets, style, frame: str | None = None, ent
     (core/states.frame_states; SH05 "eyes flicker and light up": ilk karede gözler karanlık, son karede yanık)."""
     from app.core.h3mode import is_human
     spec = scene.prompt_spec or {}
-    return compose_prompt({"prompt": spec.get("prompt", ""), "negative": spec.get("negative", ""), "lang": spec.get("lang"),
+    return compose_prompt({"prompt": spec.get("prompt", ""), "description": getattr(scene, "description", None),
+                           "negative": spec.get("negative", ""), "lang": spec.get("lang"),
                            "camera": prompt_camera(scene), "characters": [ch.name for ch in chars],
                            "note": getattr(scene, "director_note", None), "frame": frame,
                            "entering": list(entering or []) if getattr(scene, "entry_mode", None) == "walk_in" else [],
@@ -370,7 +372,8 @@ def run_wave(c: Ctx, tier: str, wave_no: int, n: int, resolution: str) -> list[V
     results, frozen, error = [], None, None
     workers = n if getattr(c.provider, "whole_wave", False) else settings.gen_concurrency
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = [pool.submit(run_one, c, tier, wave_no, i, resolution) for i in range(n)]
+        # bağlam iş parçacığına taşınır: eksik çeviri orada da projenin bütçesinden yapılır (hermes/translate.py)
+        futures = [pool.submit(copy_context().run, run_one, c, tier, wave_no, i, resolution) for i in range(n)]
         for f in futures:
             try:
                 results.append(f.result())

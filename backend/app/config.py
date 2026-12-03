@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     # yoksa ya da ücretsiz modda kurallara düşer, planda uyarı) | rules = kural tabanlı istem
     prompt_writer: str = "llm"
     prompt_writer_model: str = "claude-opus-5-5"     # boşsa HERMES_MODEL
+    # Senaryo çevirisi: ücretli modda görüntü modellerine giden Türkçe metinleri Claude İngilizceye çevirir (ANTHROPIC_API_KEY)
+    translation_model: str = "claude-opus-5-5"       # boşsa HERMES_MODEL
     # Panel asistanı (sağ alttaki Claude sohbeti): proje durumunu, skorları ve kareleri görür, istekle düzeltir. Ücretli
     # (ANTHROPIC_API_KEY); her çağrı bütçe rezervasyonundan geçer. Ücretli eylemleri (yeniden üretim, yeni aday) yalnızca
     # yönetmenin onayıyla başlatır.
@@ -161,9 +163,6 @@ class Settings(BaseSettings):
     quality_scorer: str = "auto"
     quality_model_dir: str = "/models"
     score_face_weight: float = 0.4   # birleşik skorda yüz kimliğinin payı (yüz görünüyorsa)
-    # Prompt çevirisi (Türkçe -> İngilizce, yerel opus-mt-tr-en, ücretsiz): auto = yalnızca ücretli modda, sağlayıcıya
-    # giden prompt'a; on = her zaman (ücretsiz modda prompt'ları görmek için); off = hiç
-    prompt_translation: str = "auto"
     # Ses denetimi (yerel Duyu-small konuşma tanıma, ücretsiz): auto = model varsa geçici sesler ve yüklenen kayıtlar
     # yazıya dökülüp replik metniyle karşılaştırılır; off = hiç
     voice_check: str = "auto"

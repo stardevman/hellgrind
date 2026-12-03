@@ -10,6 +10,7 @@ import {
   isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, scriptText, settle, toggleCut, upper,
   type Block, type Edit, type MarkKind, type Of,
 } from "@/lib/screenplay";
+import { useTranslation, type Source } from "@/lib/translation";
 import { Icon } from "./icons";
 
 export interface Names { characters: string[]; props: string[]; places: string[] }
@@ -18,7 +19,7 @@ export interface Issue { id: number; text: string }
 const merge = (a: string[], b: string[]) => [...new Map([...a, ...b].map((x) => [x.toLocaleLowerCase("tr"), x])).values()];
 const fromText = (text: string) => { const b = parseScript(text); return b.length ? b : [paragraph()]; };
 
-export function ScriptEditor({ value, initial, onChange, known, issue }: {
+export function ScriptEditor({ value, initial, onChange, known, issue, projectId, onSave }: {
   value: string;
   /** Geri yüklenen taslağın blokları (`value` onların metnidir); yarım kalan parçaları da taşır. */
   initial?: Block[] | null;
@@ -28,6 +29,10 @@ export function ScriptEditor({ value, initial, onChange, known, issue }: {
   known: Names;
   /** İşle düğmesine basılınca gösterilen eksik: blok vurgulanır ve odaklanır. */
   issue: Issue | null;
+  /** Çeviriler bu filmin bütçesinden yapılır; null: film henüz kaydedilmedi. */
+  projectId: string | null;
+  /** Filmi senaryoyu işlemeden kaydeder (çeviri için). */
+  onSave: () => void;
 }) {
   const [blocks, setBlocks] = useState<Block[]>(() => initial ?? fromText(value));
   const [active, setActive] = useState<number | null>(null);
@@ -104,6 +109,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue }: {
   const names: Names = {
     characters: merge(known.characters, inText.characters), props: merge(known.props, inText.props), places: merge(inText.places, known.places.map((x) => upper(x, lang))),
   };
+  const source: Source = { projectId, names: names.characters, lang, texts: blocks.flatMap((b) => (b.type === "action" && b.text.trim() ? [b.text] : [])) };
   const spot = anchor(blocks, active);
   const lead = leadOf(spot.blocks, spot.at);
 
@@ -223,6 +229,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue }: {
                 {!b.text.trim() && !pending && <span className="sc-note">Paragraf yazılmazsa bu sahnenin tamamında görünür</span>}
               </div>
             )}
+            {b.text.trim() && <TranslationMark text={b.text} source={source} onSave={onSave} />}
             <Grow main label="Paragraf" value={b.text} onChange={(x) => set(b.id, { text: x }, "text")}
               placeholder={blocks.length === 1 || (i === blocks.length - 1 && !blocks.some((x) => x.type === "action" && x.text)) ? "Sahnede ne oluyor? Yazmaya başla; her paragraf ayrı bir çekim olur." : active === b.id ? "Yaz ya da yukarıdan bir biçim seç" : ""}
               onBlur={() => { const next = settle(now.current, b.id); if (next !== now.current) commit(next, `${b.id}:text`); }}
@@ -273,6 +280,30 @@ export function ScriptEditor({ value, initial, onChange, known, issue }: {
         }} />
       </div>
     </div>
+  );
+}
+
+/** Paragrafın yanındaki çeviri simgesi: üstüne gelince video modeline gidecek İngilizce metin. */
+function TranslationMark({ text, source, onSave }: { text: string; source: Source; onSave: () => void }) {
+  const [open, setOpen] = useState(false);
+  const view = useTranslation(open, text, source);
+  return (
+    <span className="sc-tr" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <button type="button" aria-label="İngilizce çevirisini göster" aria-expanded={open}><Icon.translate /></button>
+      {open && (
+        <span className="sc-tr-pop" role="status">
+          {view.kind === "loading" && <i>Claude çeviriyor…</i>}
+          {view.kind === "text" && <><i>Video modeline giden İngilizce</i>{view.english}</>}
+          {view.kind === "english" && <i>Bu paragraf zaten İngilizce; video modeline olduğu gibi gider.</i>}
+          {view.kind === "unavailable" && <i>Claude bu paragrafı üretimden önce İngilizceye çevirir. Şimdi gösterilemiyor: {view.reason}.</i>}
+          {view.kind === "unsaved" && <><i>Çeviri, filmin bütçesinden yapılır. Önce film kaydedilmeli; üretim başlamaz.</i>
+            <button type="button" className="btn" onClick={onSave}>Filmi kaydet</button></>}
+          {view.kind === "error" && <i className="warn">{view.reason}</i>}
+        </span>
+      )}
+    </span>
   );
 }
 

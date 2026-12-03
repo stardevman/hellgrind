@@ -1,5 +1,5 @@
 from celery import Celery
-from celery.signals import task_prerun, worker_process_init
+from celery.signals import task_postrun, task_prerun, worker_process_init
 from kombu import Queue
 
 from app.config import settings
@@ -60,3 +60,17 @@ def _refresh_config(**_):
     # Panelden değişen ücretli servis ayarları (.env) her görevden önce tazelenir: worker yeniden başlatılmaz.
     from app import runtime_config
     runtime_config.refresh_if_changed()
+
+
+@task_prerun.connect
+def _translation_billing(args=None, **_):
+    # İlk argümanı proje olan görevlerde eksik çeviriler o projenin bütçesinden yapılır (hermes/translate.py).
+    from app.hermes import translate
+    if args and isinstance(args[0], str) and len(args[0]) == 36:
+        translate.begin(args[0])
+
+
+@task_postrun.connect
+def _translation_billing_end(**_):
+    from app.hermes import translate
+    translate.end()

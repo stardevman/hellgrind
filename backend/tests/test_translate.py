@@ -1,29 +1,60 @@
-"""Prompt çevirisi: Türkçe tarifler sağlayıcıya gitmeden İngilizceye çevrilir, karakter adları korunur.
+"""Prompt çevirisi: Türkçe metinler görüntü modellerine Claude'un İngilizcesiyle gider, adlar korunur, çeviriler saklanır.
 
-Birim testleri sahte bir çevirmenle koşar (model gerekmez). Gerçek modelli testler model imajda yoksa (CI) atlanır.
-"""
+Claude her testte sahtedir: hiçbir test ağa çıkmaz."""
+import json
+import sys
 from types import SimpleNamespace as N
 
 import pytest
+from sqlalchemy import select
 
+from app.budget import consent, history, killswitch
 from app.config import settings
+from app.db import session_scope
+from app.engine.providers import TransientError
 from app.hermes import translate
+from app.hermes.ingest import ingest
+from app.live import PaidCallBlocked, translate_llm
+from app.models import Scene, Translation
 from app.style.composer import compose_prompt
+
+SCRIPT = "DIŞ. ORMAN - GECE\n\nSincap sağa doğru yürür. [KARAKTER: Sincap] [NESNE: Bohça]\n\nSincap durur ve yukarı bakar.\n"
 
 
 @pytest.fixture
-def fake(monkeypatch):
-    """Sözlükten çeviren sahte model; gelen her girdiyi kaydeder. Bilinmeyen girdi "EN(...)" olur."""
-    table: dict[str, str] = {}
-    seen: list[str] = []
+def paid(monkeypatch):
+    monkeypatch.setattr(settings, "dry_run", False)
+    monkeypatch.setattr(settings, "anthropic_api_key", "sk-ant-test-key")
+    monkeypatch.setattr(translate, "enabled", lambda: True)
 
-    def run(segments):
-        seen.extend(segments)
-        return [table.get(s, f"EN({s})") for s in segments]
-    monkeypatch.setattr(settings, "prompt_translation", "on")
-    monkeypatch.setattr(translate, "_translate", run)
-    monkeypatch.setattr(translate, "unavailable", lambda: None)
-    return N(table=table, seen=seen)
+
+@pytest.fixture
+def table(monkeypatch):
+    """Saklanan çeviriler bellekte: veritabanı gerektirmeyen testler."""
+    rows: dict[str, tuple[str, frozenset]] = {}
+    monkeypatch.setattr(translate, "_rows", lambda hashes: {h: rows[h] for h in hashes if h in rows})
+    monkeypatch.setattr(translate, "enabled", lambda: True)
+    return lambda **kw: rows.update({translate.text_hash(k): (v, frozenset()) for k, v in kw["texts"].items()})
+
+
+@pytest.fixture
+def claude(pg, paid, monkeypatch):
+    """Sahte Claude: her çağrının metinlerini kaydeder, "EN(...)" döner (tabloda varsa tablodakini)."""
+    fake = N(calls=[], names=[], table={}, error=None)
+
+    def ask(project_id, texts, names):
+        if fake.error:
+            raise fake.error
+        fake.calls.append(list(texts))
+        fake.names.append(list(names))
+        return {"texts": [fake.table.get(t, f"EN({t})") for t in texts], "model": "claude-test", "usd": 0.01}
+    monkeypatch.setattr(translate_llm, "ask", ask)
+    translate._memory.clear()
+    yield fake
+    translate._memory.clear()
+    with session_scope() as s:
+        for row in s.scalars(select(Translation).where(Translation.model == "claude-test")):
+            s.delete(row)
 
 
 # ---------- dil sezgisi ----------
@@ -39,126 +70,191 @@ def test_turkish_sentences_are_told_apart_from_english_ones(text, turkish):
     assert translate.looks_turkish(text) is turkish
 
 
-def test_a_known_turkish_script_translates_short_sentences_without_turkish_letters():
+def test_one_turkish_sentence_is_enough_and_the_script_language_decides_short_ones():
     assert translate.needs_translation("Taksi gelir.", "tr") and not translate.needs_translation("Taksi gelir.", None)
+    assert translate.needs_translation("The city sleeps in the fog. Köprü sarsılır.", "en")
     assert not translate.needs_translation("Kerem looks at the city.", "tr")
     assert not translate.needs_translation("— 24 —", "tr")
 
 
-# ---------- açma kapama ----------
-
-def test_translation_is_off_in_free_mode_by_default(monkeypatch):
-    monkeypatch.setattr(settings, "prompt_translation", "auto")
-    monkeypatch.setattr(settings, "dry_run", True)
-    assert translate.to_english("Köprü sarsılır.", lang="tr") == "Köprü sarsılır."
-    monkeypatch.setattr(settings, "dry_run", False)
-    assert translate.enabled()
-    monkeypatch.setattr(settings, "prompt_translation", "off")
-    assert not translate.enabled()
-
-
-def test_turkish_prompt_without_a_model_stops_before_any_spend(monkeypatch):
-    monkeypatch.setattr(settings, "prompt_translation", "on")
-    monkeypatch.setattr(translate, "unavailable", lambda: "çeviri modeli yok: /models/mt")
-    with pytest.raises(translate.TranslationUnavailable, match="İngilizce"):
-        translate.to_english("Köprü sarsılır.", lang="tr")
-    assert translate.to_english("The bridge shakes.", lang="en") == "The bridge shakes."   # İngilizce senaryo çalışır
-
-
-# ---------- çeviri ----------
-
-def test_only_turkish_sentences_are_sent_to_the_model(fake):
-    fake.table["Köprü sarsılır."] = "The bridge shakes."
-    out = translate.to_english("Köprü sarsılır. The city sleeps in the fog.", lang="tr")
-    assert out == "The bridge shakes. The city sleeps in the fog." and set(fake.seen) == {"Köprü sarsılır."}
-
-
-def test_all_caps_headings_are_lowered_before_translation(fake):
-    fake.table["Çöken köprü - şafak."] = "Collapsing bridge - dawn."
-    assert translate.to_english("ÇÖKEN KÖPRÜ - ŞAFAK.", lang="tr") == "Collapsing bridge - dawn."
-
-
-def test_the_glossary_fixes_a_phrase_the_model_misreads(fake):
-    fake.table["Kerem yakın çekimde konuşuyor."] = "Kerem is talking in close-up."
-    assert translate.to_english("Kerem yakın planda konuşuyor.", ["Kerem"], "tr") == "Kerem is talking in close-up."
-
-
-def test_a_name_lost_in_translation_is_retried_with_a_harmonious_stand_in(fake):
-    fake.table["Gül sevinçle güler."] = "The rose laughs with joy."          # ad bir kelime olarak çevrildi
-    fake.table["Mert sevinçle güler."] = "Mert laughs with joy."             # "Gül": ince ünlü, ünsüzle biter
-    assert translate.to_english("Gül sevinçle güler.", ["Gül"], "tr") == "Gül laughs with joy."
-
-
-def test_suffixes_keep_vowel_harmony_with_the_stand_in(fake):
-    fake.table["Ayşe kenara atlar ve Kerem'in elini yakalar."] = "He jumps and grabs Kerem's hand."
-    fake.table["Hande kenara atlar ve Mert'in elini yakalar."] = "Hande jumps and grabs Mert's hand."
-    out = translate.to_english("Ayşe kenara atlar ve Kerem'in elini yakalar.", ["Kerem", "Ayşe"], "tr")
-    assert out == "Ayşe jumps and grabs Kerem's hand."
-    assert "Hande kenara atlar ve Mert'in elini yakalar." in fake.seen          # Kerem'in -> Mert'in (ince, ünsüz)
-
-
-def test_if_no_stand_in_survives_the_plain_translation_is_kept(monkeypatch):
-    monkeypatch.setattr(settings, "prompt_translation", "on")
-    monkeypatch.setattr(translate, "unavailable", lambda: None)
-    monkeypatch.setattr(translate, "_translate",
-                        lambda segs: ["The light comes in." if s == "Işıl içeri girer." else "Someone comes in." for s in segs])
-    assert translate.to_english("Işıl içeri girer.", ["Işıl"], "tr") == "The light comes in."
-
-
-def test_old_encoding_artifacts_are_repaired():
-    assert "Ayþe".translate(translate.LEGACY) == "Ayşe" and "Ýstanbul".translate(translate.LEGACY) == "İstanbul"
-
-
 # ---------- besteci ----------
 
-def test_the_composer_translates_descriptions_and_places_but_never_character_names(fake):
-    fake.table.update({"Terk edilmiş dökümhane.": "Abandoned foundry.", "Gül yavaşça içeri girer.": "Gül walks in slowly.",
-                       "Kızıl saçlı genç bir kadın": "A young woman with red hair", "Taksi.": "Taxi."})
+def test_the_composer_sends_the_stored_translation_the_panel_shows(table):
+    table(texts={"DÖKÜMHANE - GECE.": "Foundry - night.", "Gül yavaşça içeri girer.": "Gül walks in slowly.",
+                 "Kızıl saçlı genç bir kadın": "A young woman with red hair", "Terk Edilmiş Dökümhane": "Abandoned Foundry"})
     loc = N(type="location", name="Terk Edilmiş Dökümhane", description=None, render_style="painterly")
     ch = N(type="character", name="Gül", description="Kızıl saçlı genç bir kadın", render_style="clean_3d")
-    prop = N(type="prop", name="Taksi", description=None, render_style="clean_3d")
-    out = compose_prompt({"prompt": "Gül yavaşça içeri girer.", "characters": ["Gül"], "lang": "tr",
-                          "camera": {"shot": "wide"}}, [loc, ch, prop], None).prompt
-    assert out.startswith("Gül walks in slowly. Camera: wide shot.")
-    assert "Location Abandoned foundry:" in out and "Character Gül: A young woman with red hair" in out
-    assert "Prop Taxi:" in out and out.endswith("Only the listed characters appear: Gül. No other people or figures.")
+    out = compose_prompt({"prompt": "DÖKÜMHANE - GECE. Gül yavaşça içeri girer.", "description": "Gül yavaşça içeri girer.",
+                          "characters": ["Gül"], "lang": "tr", "camera": {"shot": "wide"}}, [loc, ch], None).prompt
+    assert out.startswith("Foundry - night. Gül walks in slowly. Camera: wide shot.")
+    assert "Location Abandoned Foundry:" in out and "Character Gül: A young woman with red hair" in out
 
 
-def test_an_english_script_reaches_the_provider_untouched(fake):
-    loc = N(type="location", name="Rooftop", description=None, render_style=None)
+def test_free_mode_and_english_scripts_are_untouched(monkeypatch):
+    monkeypatch.setattr(translate, "_rows", lambda hashes: pytest.fail("ücretsiz modda tabloya bakıldı"))
+    monkeypatch.setattr(translate, "enabled", lambda: not settings.dry_run)
+    assert translate.to_english("Köprü sarsılır.", lang="tr") == "Köprü sarsılır."
+    monkeypatch.setattr(translate, "enabled", lambda: True)
     shot = {"prompt": "ROOFTOP - SUNSET. Kerem stands on a rooftop at sunset.", "characters": ["Kerem"], "lang": "en"}
-    out = compose_prompt(shot, [loc], None).prompt
-    assert out.startswith("ROOFTOP - SUNSET. Kerem stands on a rooftop at sunset.") and fake.seen == []
+    assert compose_prompt(shot, [], None).prompt.startswith("ROOFTOP - SUNSET. Kerem stands on a rooftop at sunset.")
 
 
-def test_free_mode_prompts_are_unchanged(monkeypatch):
-    monkeypatch.setattr(settings, "prompt_translation", "auto")
+# ---------- çağrı ne zaman yapılır ----------
+
+def test_a_view_never_calls_claude_but_a_task_translates_the_whole_project_once(mk_project, claude):
+    pid = mk_project()
+    ingest(pid, SCRIPT)
+    assert translate.to_english("Sincap sağa doğru yürür.", ["Sincap"], "tr") == "Sincap sağa doğru yürür."
+    assert claude.calls == []
+    with translate.billing(pid):
+        assert translate.to_english("Sincap sağa doğru yürür.", ["Sincap"], "tr") == "EN(Sincap sağa doğru yürür.)"
+        translate.to_english("Sincap durur ve yukarı bakar.", ["Sincap"], "tr")
+    assert len(claude.calls) == 1 and claude.names == [["Sincap"]]
+    assert claude.calls[0][:3] == ["ORMAN - GECE.", "Sincap sağa doğru yürür.", "Sincap durur ve yukarı bakar."]
+    assert {"Orman", "Bohça"} <= set(claude.calls[0])
+    assert translate.to_english("Sincap durur ve yukarı bakar.", ["Sincap"], "tr").startswith("EN(")     # artık görünür
+    with translate.billing(pid):
+        translate.fill_project(pid)
+    assert len(claude.calls) == 1                                                  # ikinci kez ödenmez
+
+
+def test_every_prompt_text_of_the_project_is_covered_by_the_one_call(mk_project, claude):
+    """Üretimin kurduğu istemdeki her Türkçe parça, proje çevirisinin kapsamındadır (ayrı ayrı çağrı yapılmaz)."""
+    from app.core.state import load_assets, load_characters
+    from app.engine.iteration import compose_for_scene
+    pid = mk_project()
+    ingest(pid, SCRIPT)
+    with session_scope() as s, translate.billing(pid):
+        for sc in s.scalars(select(Scene).where(Scene.project_id == pid)):
+            sc.director_note = "Kuyruğu daha çok sallansın"
+            s.commit()
+            out = compose_for_scene(sc, load_characters(s, sc.id), load_assets(s, sc.id), None).prompt
+            assert f"EN({sc.description})" in out and "EN(Kuyruğu daha çok sallansın)" in out
+    assert len(claude.calls) == 1
+
+
+def test_a_name_marked_later_is_translated_again(mk_project, claude):
+    pid = mk_project()
+    claude.table["Gül güler."] = "The rose laughs."
+    with translate.billing(pid):
+        assert translate.to_english("Gül güler.", [], "tr") == "The rose laughs."
+        claude.table["Gül güler."] = "Gül laughs."
+        assert translate.to_english("Gül güler.", ["Gül"], "tr") == "Gül laughs."
+        claude.table["Gül güler."] = "The rose laughs."                           # Claude adı yine korumazsa döngü olmaz
+        assert translate.to_english("Gül güler.", ["Gül"], "tr") == "Gül laughs."
+
+
+def test_turkish_never_reaches_the_model_when_claude_is_unavailable(mk_project, claude, monkeypatch):
+    pid = mk_project()
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    with translate.billing(pid), pytest.raises(translate.TranslationUnavailable, match="ANTHROPIC_API_KEY"):
+        translate.to_english("Köprü sarsılır.", lang="tr")
+    with translate.billing(pid, strict=False):                                     # panel isteği düşmez
+        assert translate.to_english("Köprü sarsılır.", lang="tr") == "Köprü sarsılır."
+    with translate.billing(pid):
+        assert translate.to_english("The bridge shakes.", lang="en") == "The bridge shakes."
+
+
+def test_worker_tasks_carry_their_project_as_the_payer():
+    from app.worker import celery_app
+    pid = "0f0e0d0c-0b0a-4908-8706-050403020100"
+    celery_app._translation_billing(args=(pid, "x"))
+    assert translate._bill.get().project_id == pid and translate._bill.get().strict
+    celery_app._translation_billing_end()
+    assert translate._bill.get() is None
+    celery_app._translation_billing(args=())
+    assert translate._bill.get() is None
+
+
+# ---------- API ----------
+
+def test_the_panel_looks_up_for_free_and_translates_on_request(api, api_project, claude):
+    pid = api_project()
+    body = {"texts": ["Sincap  sağa\ndoğru yürür.", "The squirrel walks to the right."], "names": ["Sincap"], "lang": "tr"}
+    got = api.post("/api/translations/lookup", json=body).json()
+    assert [x["state"] for x in got["items"]] == ["missing", "english"] and got["unavailable"] is None and claude.calls == []
+    got = api.post(f"/api/projects/{pid}/translations", json=body).json()
+    assert got["items"][0] == {"state": "done", "english": "EN(Sincap sağa doğru yürür.)"} and len(claude.calls) == 1
+    assert api.post("/api/translations/lookup", json=body).json()["items"] == got["items"]
+
+
+def test_free_mode_shows_stored_translations_but_makes_none(api, api_project, claude, monkeypatch):
+    pid = api_project()
+    body = {"texts": ["Köprü sarsılır."], "lang": "tr"}
+    api.post(f"/api/projects/{pid}/translations", json=body)
     monkeypatch.setattr(settings, "dry_run", True)
-    loc = N(type="location", name="Çatı", description=None, render_style=None)
-    out = compose_prompt({"prompt": "Kerem şehre bakıyor.", "characters": ["Kerem"], "lang": "tr"}, [loc], None).prompt
-    assert out.startswith("Kerem şehre bakıyor.") and "Location Çatı:" in out
+    got = api.post("/api/translations/lookup", json=body).json()
+    assert got["items"][0]["state"] == "done" and "ücretsiz modda" in got["unavailable"]
+    r = api.post(f"/api/projects/{pid}/translations", json={"texts": ["Yeni bir cümle yazılır."], "lang": "tr"})
+    assert r.status_code == 409 and len(claude.calls) == 1
 
 
-# ---------- gerçek model (imajda; CI'da atlanır) ----------
+# ---------- Claude çağrısı ----------
 
-real = pytest.mark.skipif(translate.unavailable() is not None, reason="çeviri modeli kurulu değil")
+class FakeAnthropic:
+    """anthropic paketinin yerine geçer: isteği kaydeder, hazır yanıtı döner."""
+    class RateLimitError(Exception): ...
+    class InternalServerError(Exception): ...
+    class APIConnectionError(Exception): ...
+
+    def __init__(self, texts, stop="end_turn", error=None):
+        self.requests, self.texts, self.stop, self.error = [], texts, stop, error
+
+    def Anthropic(self, **_):
+        def create(**kw):
+            self.requests.append(kw)
+            if self.error:
+                raise self.error
+            return N(model="claude-opus-5-5", id="msg_1", stop_reason=self.stop, usage=N(input_tokens=1000, output_tokens=500),
+                     content=[N(type="thinking"), N(type="text", text=json.dumps({"texts": self.texts}))])
+        return N(beta=N(messages=N(create=create)))
 
 
-@real
-def test_the_real_model_translates_a_shot_and_keeps_names(monkeypatch):
-    monkeypatch.setattr(settings, "prompt_translation", "on")
-    out = translate.to_english("Kerem çatının kenarında durup sakin şehre bakıyor.", ["Kerem"], "tr")
-    assert "Kerem" in out and "roof" in out.lower() and "city" in out.lower()
-    out = translate.to_english("Ayşe karşı kenara atlar ve Kerem'in elini yakalar.", ["Kerem", "Ayşe"], "tr")
-    assert "Ayşe" in out and "Kerem" in out
-    assert translate.to_english("Gül sevinçle güler.", ["Gül"], "tr").startswith("Gül")
-    assert translate.to_english_name("Terk Edilmiş Dökümhane", "tr").lower() == "abandoned foundry"
+def ledger(pid):
+    from sqlalchemy import text
+    with session_scope() as s:
+        return [(k, float(a), p) for k, a, p in s.execute(text(
+            "SELECT kind, amount_usd, provider FROM cost_ledger WHERE project_id = :p ORDER BY created_at"), {"p": pid})]
 
 
-@real
-def test_the_real_model_is_deterministic(monkeypatch):
-    monkeypatch.setattr(settings, "prompt_translation", "on")
-    text = "Kızıl bir ışık paslı kazanların arasından süzülüyor."
-    first = translate.to_english(text, lang="tr")
-    translate._cache.clear()
-    assert translate.to_english(text, lang="tr") == first
+def test_the_call_is_budgeted_and_needs_no_consent(mk_project, paid, monkeypatch):
+    fake = FakeAnthropic(["Sincap (the squirrel) walks."])
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    pid = mk_project(limit=5)
+    got = translate_llm.ask(pid, ["Sincap yürür."], ["Sincap"])
+    assert got["texts"] == ["Sincap (the squirrel) walks."]
+    req = fake.requests[0]
+    assert req["model"] == "claude-opus-5-5" and req["output_config"]["format"]["type"] == "json_schema"
+    assert json.loads(req["messages"][0]["content"]) == {"names": ["Sincap"], "texts": ["Sincap yürür."]}
+    rows = ledger(pid)
+    assert [r[0] for r in rows] == ["reserve", "commit"] and rows[1][1] == pytest.approx(0.004 + 0.01)
+    assert consent.kind_of(translate_llm.LABEL) is None and consent.kind_of("anthropic") == "llm"
+    assert history.describe(translate_llm.LABEL).operation == "translate"
+
+
+def test_a_failed_or_incomplete_answer_is_never_used(mk_project, paid, monkeypatch):
+    pid = mk_project(limit=5)
+    monkeypatch.setitem(sys.modules, "anthropic", FakeAnthropic(["Tek"]))
+    with pytest.raises(translate.TranslationUnavailable, match="2 metin yerine 1"):
+        translate_llm.ask(pid, ["Bir.", "İki."], [])
+    monkeypatch.setitem(sys.modules, "anthropic", FakeAnthropic(["x"], stop="max_tokens"))
+    with pytest.raises(translate.TranslationUnavailable, match="max_tokens"):
+        translate_llm.ask(pid, ["Bir."], [])
+    monkeypatch.setitem(sys.modules, "anthropic", FakeAnthropic([], error=FakeAnthropic.RateLimitError("429")))
+    with pytest.raises(TransientError):
+        translate_llm.ask(pid, ["Bir."], [])
+    assert ledger(pid)[-1][0] == "release"
+
+
+def test_a_small_budget_is_not_frozen_by_a_translation(mk_project, paid, monkeypatch):
+    fake = FakeAnthropic(["x"])
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    pid = mk_project(limit=0.01)
+    with pytest.raises(translate.TranslationUnavailable, match="Kalan bütçe"):
+        translate_llm.ask(pid, ["Köprü sarsılır."], [])
+    assert fake.requests == [] and not killswitch.is_frozen(pid)
+
+
+def test_free_mode_blocks_the_call(mk_project):
+    with pytest.raises(PaidCallBlocked):
+        translate_llm.ask(mk_project(), ["Köprü sarsılır."], [])

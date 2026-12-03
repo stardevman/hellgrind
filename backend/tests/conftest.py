@@ -41,9 +41,10 @@ LEGACY_VIDEO = {"h3_platform": "vast", "video_draft_engine": "h3", "video_input_
                 "scene_render_mode": "per_shot"}
 for _name, _value in LEGACY_VIDEO.items():
     setattr(settings, _name, _value)
-# Prompt çevirisi testlerde kapalı: ücretli modu sahteyle açan testler yerel çeviri modelini yüklemesin (CI'da model yok).
-# Çeviri testleri ayarı kendi içinde açar (tests/test_translate.py).
-settings.prompt_translation = "off"
+# Prompt çevirisi testlerde kapalı: ücretli modu sahteyle açan testler Claude çevirisi beklemesin. Çeviri testleri kendi
+# içinde, sahte Claude ile açar (tests/test_translate.py).
+from app.hermes import translate as _translate  # noqa: E402
+_translate.enabled = lambda: False
 # Geçici ses testlerde espeak ile üretilir ve ses denetimi kapalıdır: Bölüm A-B testleri modelsiz (CI) ve modelli (imaj)
 # ortamda aynı sonucu versin. Okur ve Duyu-small testleri ayarları kendi içinde açar (tests/test_voice_models.py).
 settings.tts_engine = "espeak"

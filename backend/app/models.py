@@ -265,6 +265,18 @@ class PromptCache(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Translation(Base):
+    """Claude'un çevirdiği metin (hermes/translate.py): metnin özeti -> İngilizcesi."""
+    __tablename__ = "translations"
+    text_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    english: Mapped[str] = mapped_column(Text)
+    names: Mapped[list] = mapped_column(JSONB, default=list)
+    model: Mapped[str] = mapped_column(Text)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Variation(Base):
     __tablename__ = "variations"
     id: Mapped[uuid.UUID] = PK()

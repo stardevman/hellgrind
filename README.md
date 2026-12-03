@@ -690,13 +690,23 @@ senkronu bu projede hiç çağrılmaz. fal.ai anahtarı tanımlı değilse de du
 
 ### Prompt çevirisi
 
-Görüntü modelleri (MiniMax H3, Flux, Seedance) İngilizce istemi izler; Türkçe tarifle sahneyle ilgisiz görüntü üretirler. Ücretli
-modda bestecinin çıktısındaki Türkçe metinler (çekim tarifi, mekân ve nesne adları ve tarifleri) sağlayıcıya gitmeden yerel
-bir modelle (Helsinki-NLP opus-mt-tr-en, Apache 2.0, imajda sabit sürümle; ücretsiz, ağ kullanmaz) İngilizceye çevrilir.
-Yalnızca Türkçe cümleler çevrilir; kamera ve stil ifadeleri ile İngilizce yazılmış senaryo olduğu gibi gider. Karakter adları
-korunur ("Gül", "Işıl" kelime olarak çevrilmez). Senaryo, çekim tarifi ve görsel özet Türkçe kalır; çeviri hiçbir çekimi
-yeniden üretmez. Model yoksa Türkçe tarifli ücretli üretim para harcanmadan durur. Gönderilen istem, varyasyonun kaydında
-(`params.prompt`) durur. `PROMPT_TRANSLATION=off` çeviriyi kapatır, `on` ücretsiz modda da açar.
+Senaryoyu Türkçe yazar ve Türkçe görürsünüz; görüntü ve video modellerine her zaman İngilizce gider. Türkçe metinleri
+(çekim tarifi, yönetmen notu, varlık tarifleri, mekân ve nesne adları, stil kılavuzu) **Claude** çevirir
+(`ANTHROPIC_API_KEY`; model `TRANSLATION_MODEL`, Ayarlar › Anthropic).
+
+- **Görmek için** Senaryo sayfasında paragrafın sağındaki küçük çeviri simgesinin üstüne gelin. Gösterilen metin modele giden
+  metnin aynısıdır. Henüz çevrilmemişse Claude o anda senaryonun çevrilmemiş bütün paragraflarını birlikte çevirir (film
+  kayıtlı olmalı: **Filmi kaydet** senaryoyu işlemeden filmi oluşturur).
+- Simgeye hiç bakmasanız da eksik çeviri üretimden hemen önce yapılır. Claude çağrılamıyorsa (anahtar yok, bütçe yetmiyor)
+  çekim Türkçe istemle üretilmez, sebebi çekimin hatasında yazar.
+- Çeviriler saklanır (`translations` tablosu): metin değişmedikçe yeniden çevrilmez. Çeviri görsel özete girmez, hiçbir çekimi
+  yeniden üretmez. Bütün film tek istekte çevrildiği için bedeli birkaç senttir; projenin bütçesinden düşer, izin penceresi
+  sormaz ve Geçmiş'te "Senaryo çevirisi" olarak görünür.
+- Karakter adları değişmez. Ad Türkçe bir sözse ilk geçtiği yerde İngilizcesi eklenir: `Sincap (the squirrel) walks…`. Replikler
+  çevrilmez, Türkçe seslendirilir.
+- Ücretsiz modda Claude çağrılmaz; yerel çizici Türkçe tarifi olduğu gibi kullanır. API: `POST /api/translations/lookup`
+  (yalnızca saklananlar), `POST /api/projects/{id}/translations` (eksikleri çevirir). Gönderilen istem varyasyonun kaydında
+  (`params.prompt`) durur.
 
 Proje ücretli moda geçmeden önce oluşturulursa çekimler hemen yerel motorla üretilir ve sonradan geçişte yeniden üretilmez;
 o durumda Kurgu'da **Bu sahneyi baştan üret** kullanın. Sanal bütçe tavanı ücretli modda gerçek harcamanın da sınırıdır:
@@ -1378,7 +1388,7 @@ Bilinmesi gerekenler:
 | `VOICE_CHECK` | `auto` | `auto`: Duyu-small modeli varsa replik sesleri yazıya dökülüp metinle karşılaştırılır; `off`: denetim yok |
 | `QUALITY_SCORER` | `auto` | `auto`: ücretsiz modda sahte, ücretli modda gerçek skor; `dry`: her zaman sahte (ücretli modda üretim başlamaz); `real`: her zaman gerçek (ücretsiz modda da denenebilir) |
 | `SCORE_FACE_WEIGHT` | `0.4` | Birleşik skorda yüz kimliğinin payı (karede yüz görünüyorsa) |
-| `PROMPT_TRANSLATION` | `auto` | `auto`: ücretli modda Türkçe tarifler İngilizceye çevrilir; `on`: her zaman; `off`: hiç (senaryoyu İngilizce yazın) |
+| `TRANSLATION_MODEL` | `claude-opus-5-5` | Türkçe senaryoyu görüntü modelleri için İngilizceye çeviren Claude modeli |
 | `VAST_API_KEY`, `FAL_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir); MiniMax H3'ün kilidi vast.ai API anahtarıdır |
 | `H3_PLATFORM` | `kapali` | Kendi barındırdığımız MiniMax H3: `kapali` (video fal.ai'de) ya da `vast` (deneysel) |
 | `H3_ALLOW_NORDIC` | `false` | Kuzey ülkelerini (Norveç, İzlanda) vast.ai izinli listesine ekle |

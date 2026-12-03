@@ -26,6 +26,7 @@ OPERATIONS = {                       # işlem -> panelde ve CSV'de görünen ad
     "lipsync": "Dudak senkronu",
     "tts": "Diyalog seslendirme",
     "script_parse": "Senaryo ayrıştırma",
+    "translate": "Senaryo çevirisi (Türkçe → İngilizce)",
     "idle": "GPU makinesi boşta",
     "upscale": "Upscale (1080p)",
     "complete": "Taslağı 1080p'ye tamamlama",
@@ -84,6 +85,8 @@ def describe(label: str) -> Described:
         return Described("fal", purpose or "studio", (model,), resolution)
     if head == "elevenlabs":
         return Described("elevenlabs", "tts", (settings.elevenlabs_model,))
+    if head == "anthropic" and "translate" in rest:
+        return Described("anthropic", "translate", (settings.translation_model or settings.hermes_model,))
     if head == "anthropic":
         return Described("anthropic", "script_parse", (settings.hermes_model,))
     if head == "fal" and purpose == "lipsync":

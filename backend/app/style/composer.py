@@ -15,7 +15,7 @@ the eyes are dark — unlit, no glow." Yönetmen notu ("Değişiklik iste") "Dir
 Stil çekim bazında elle yazılmaz: ışık ve hareket dili yalnızca kılavuzdan gelir.
 
 Ücretli modda Türkçe metinler (çekim tarifi, mekân ve nesne adları ve tarifleri, Türkçe yazılmış kılavuz alanları)
-yerel modelle İngilizceye çevrilir (hermes/translate.py); karakter adları korunur. Ücretsiz modda metin olduğu gibidir.
+Claude ile İngilizceye çevrilir (hermes/translate.py); karakter adları korunur. Ücretsiz modda metin olduğu gibidir.
 """
 import re
 from dataclasses import dataclass
@@ -285,7 +285,7 @@ def compose_prompt(shot: dict, assets, bible) -> Composed:
     cast = list(shot.get("characters") or [])
     names = cast + [a.name for a in assets if a.type == "character"]
     ordered = sorted(assets, key=lambda a: (TYPE_ORDER.index(a.type), a.name))
-    described = translate.to_english(shot.get("prompt") or "", names, lang)
+    described = translate.shot_to_english(shot.get("prompt") or "", shot.get("description"), names, lang)
     note = translate.to_english(" ".join((shot.get("note") or "").split()), names, lang)
     english = lang == "en" or described != (shot.get("prompt") or "") or not translate.looks_turkish(described)
     invariants = [i for a in ordered if a.type == "character" for i in (getattr(a, "invariants", None) or [])]

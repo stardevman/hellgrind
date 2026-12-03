@@ -53,6 +53,29 @@ function ScriptForm() {
     setTitle(""); setBudget(BUDGET); setRound(round + 1);
     note("start", "");
   };
+  // Hız bekçisi (10 dakikada izin verilen harcama) bütçenin yarısıdır; yoğunluk sorulmaz: önizleme ön ayarı.
+  const createProject = (name: string) => {
+    const limit = Number(budget) || Number(BUDGET);
+    return api.post<{ id: string }>("/projects", {
+      title: name, budget_limit_usd: limit, settings: { ...meta!.presets.preview, max_spend_per_10min: Math.max(0.5, limit / 2) },
+    });
+  };
+  /** Filmi senaryoyu işlemeden kaydeder: taslak yeni filme taşınır, çeviriler onun bütçesinden yapılabilir. */
+  const save = async () => {
+    if (!meta || sending) return;
+    setSending(true);
+    try {
+      const { id } = await createProject(title.trim() || "Adsız film");
+      writeDraft(id, { blocks: edited, base: "" });
+      writeDraft(null, null);
+      await mutate("/projects");
+      selectProject(id);
+      note("start", "Film kaydedildi; senaryo henüz işlenmedi. Çeviri simgesinin üstüne gelerek İngilizcesini görebilirsin.", "ok");
+    } catch (err) {
+      note("start", (err as Error).message, "err");
+      setSending(false);
+    }
+  };
   const stale = !newProject && edited !== null && base !== undefined && project !== undefined && base !== (project.script_source ?? "");
   const text = script ?? (newProject ? "" : project?.script_source ?? "");
   const hasShots = Boolean(ov?.scenes.length);
@@ -74,11 +97,7 @@ function ScriptForm() {
     try {
       let id = projectId;
       if (newProject) {
-        const limit = Number(budget);
-        // Yoğunluk sorulmaz: önizleme ön ayarı. Hız bekçisi (10 dakikada izin verilen harcama) bütçenin yarısıdır.
-        const created = await api.post<{ id: string }>("/projects", {
-          title, budget_limit_usd: limit, settings: { ...meta.presets.preview, max_spend_per_10min: Math.max(0.5, limit / 2) },
-        });
+        const created = await createProject(title);
         id = created.id;
       }
       const r = await api.post<Ingest>(`/projects/${id}/script`, { text });
@@ -161,7 +180,7 @@ function ScriptForm() {
           {draft && <span className={`small ${kept ? "faint" : "warn"}`} title="Taslak yalnızca bu tarayıcıda saklanır; senaryo işlenince silinir.">{kept ? "Taslak kaydedildi" : "Taslak kaydedilemedi"}</span>}
           {draft && <button className="btn ghost" type="button" disabled={sending} onClick={discard}>{newProject ? "Taslağı sil" : "Değişiklikleri geri al"}</button>}
         </header>
-        <ScriptEditor key={round} value={text} initial={edited} known={known} issue={issue}
+        <ScriptEditor key={round} value={text} initial={edited} known={known} issue={issue} projectId={owner} onSave={() => void save()}
           onChange={(x, missing, next) => {
             if (edited === null) setBase(project ? project.script_source ?? "" : undefined);
             setScript(x); setEdited(next); setPending(missing); if (issue) { setIssue(null); note("start", ""); }

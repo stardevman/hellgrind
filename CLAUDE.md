@@ -486,7 +486,7 @@ Bu bölüm, Blender ve üretken yapay zekâyı birlikte kullanan profesyonel bir
 - **`live/hermes_llm.py`:** LangGraph akışı: Send ile paralel extract, ardından validate, ardından en fazla 2 tur repair. Çıktı şeması kural tabanlı ayrıştırıcıyla aynıdır.
 - **Önce görsel, sonra video (fal yolu, Seedance çekimleri):** ücretli modda kalite kontrolü önce ilk kare üzerinde yapılır. Video yalnızca eşiği geçen ilk kareler için üretilir.
 - **Karakter referansı:** karakterin durağan referans görseli varsa ücretli ilk kare ve storyboard karesi Flux Kontext (`fal-ai/flux-pro/kontext`) ile o görselden çizilir; LoRA varsa LoRA kazanır. `paid_audio: false` proje ayarı (fal.ai denemesi) ücretli modda da sesi yerel tutar ve dudak senkronunu çağırmaz.
-- **Prompt çevirisi:** görüntü modelleri İngilizce istemi izler. Ücretli modda bestecinin çıktısındaki Türkçe metin, sağlayıcıya gitmeden yerel ve ücretsiz bir modelle (opus-mt-tr-en) İngilizceye çevrilir; karakter adları korunur, görsel özet değişmez.
+- **Prompt çevirisi:** yönetmen Türkçe yazar ve görür; görüntü ve video modeline her zaman İngilizce gider (yönetmen kararı 2026-12-03). Ücretli modda bestecinin Türkçe metinlerini Claude çevirir (`live/translate_llm.py`, `TRANSLATION_MODEL`; bütçe rezervasyonuyla, izin penceresi sormadan), sonuç `translations` tablosunda saklanır; Senaryo sayfasındaki çeviri simgesi modele giden metnin aynısını gösterir. Karakter adları korunur, görsel özet değişmez. Salt okunur istekler Claude'u çağırmaz; çevrilemeyen Türkçe tarifle üretim yapılmaz. Yerel çeviri modeli (opus-mt-tr-en) kaldırıldı.
 - **Bölüm B ile bağlantılar:**
   - Storyboard karesi için Flux (Faz 14).
   - Previs rehber videosundan video-to-video stil aktarımı (Faz 15).

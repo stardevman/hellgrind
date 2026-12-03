@@ -46,9 +46,10 @@ SERVICES = {
     "elevenlabs": {"name": "ElevenLabs", "purpose": "Türkçe diyalog seslendirme", "key": "ELEVENLABS_API_KEY",
                    "console": "https://elevenlabs.io/app",
                    "used_by": ["Ses: diyalog kanalları (konuşma motoru elevenlabs iken)"]},
-    "anthropic": {"name": "Anthropic (Hermes)", "purpose": "Senaryo ayrıştırma (LLM modu)", "key": "ANTHROPIC_API_KEY",
+    "anthropic": {"name": "Anthropic (Claude)", "purpose": "Senaryoyu İngilizceye çevirme, istem yazma, asistan", "key": "ANTHROPIC_API_KEY",
                   "console": "https://console.anthropic.com",
-                  "used_by": ["Senaryo: ayrıştırma (Hermes llm modundayken)"]},
+                  "used_by": ["Senaryo: Türkçe metinler görüntü modellerine İngilizce gider (çeviri)",
+                              "Kurgu: sahne istemi yazıcı, panel asistanı", "Senaryo: ayrıştırma (Hermes llm modundayken)"]},
 }
 
 
@@ -66,8 +67,6 @@ def _active(service: str) -> bool:
                 and bool(settings.vast_instance_id))
     if service == "elevenlabs":
         return settings.tts_engine == "elevenlabs" and has_key
-    if service == "anthropic":
-        return settings.hermes_mode == "llm" and has_key
     return has_key
 
 
@@ -114,8 +113,6 @@ def _needed(service: str) -> tuple[bool, str]:
                        "seçilebilir")
     if service == "elevenlabs" and settings.tts_engine != "elevenlabs":
         return False, f"konuşma motoru {settings.tts_engine}: ElevenLabs çağrılmaz, anahtar gerekmez"
-    if service == "anthropic" and settings.hermes_mode != "llm":
-        return False, "senaryo ayrıştırma kural tabanlı: Anthropic çağrılmaz, anahtar gerekmez"
     return True, ""
 
 
@@ -129,14 +126,12 @@ def _scorer() -> dict:
 
 
 def _translator() -> dict:
-    """Ücretli modda Türkçe tarifler sağlayıcıya gitmeden yerel modelle İngilizceye çevrilir (hermes/translate.py)."""
+    """Ücretli modda Türkçe metinler sağlayıcıya gitmeden Claude ile İngilizceye çevrilir (hermes/translate.py)."""
     from app.hermes import translate
-    if settings.prompt_translation == "off":
-        return {"ready": False, "message": "PROMPT_TRANSLATION=off: Türkçe tarifler çevrilmez; senaryoyu İngilizce yazın"}
-    reason = translate.unavailable()
-    if reason:
-        return {"ready": False, "message": f"kullanılamıyor ({reason}): Türkçe senaryoyla ücretli üretim başlamaz, İngilizce senaryo çalışır"}
-    return {"ready": True, "message": "Türkçe tarifler sağlayıcıya gitmeden İngilizceye çevrilir (opus-mt-tr-en, yerel ve ücretsiz)"}
+    if not _key("ANTHROPIC_API_KEY")["set"]:
+        return {"ready": False, "message": "Anthropic anahtarı yok: Türkçe senaryoyla ücretli üretim başlamaz, İngilizce "
+                                           "senaryo çalışır"}
+    return {"ready": True, "message": f"Türkçe metinler görüntü modellerine gitmeden Claude ile İngilizceye çevrilir ({translate.model()})"}
 
 
 def state(s: Session) -> dict:

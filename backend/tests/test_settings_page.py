@@ -158,12 +158,12 @@ def test_on_off_and_number_settings_are_typed_when_applied(api, cfg):
     assert (fields["H3_AUTO_START"]["value"], fields["H3_STEPS"]["value"]) == ("false", "8")
 
 
-def test_only_fal_is_needed_with_the_default_engines(api, cfg):
-    """Konuşma motoru espeak ve Hermes kural tabanlıyken yalnızca fal.ai gerekir (kareler fal.ai'de); vast.ai deneysel ve
+def test_only_fal_and_claude_are_needed_with_the_default_engines(api, cfg):
+    """Konuşma motoru espeak iken fal.ai (video, kareler) ve Claude (senaryonun İngilizceye çevirisi) gerekir; vast.ai deneysel ve
     kapalıdır, Higgsfield isteğe bağlıdır."""
     body = api.get("/api/settings").json()
     needed = {s["id"]: s["needed"] for s in body["services"]}
-    assert needed == {"vast": False, "fal": True, "higgsfield": False, "elevenlabs": False, "anthropic": False}
+    assert needed == {"vast": False, "fal": True, "higgsfield": False, "elevenlabs": False, "anthropic": True}
     why = {s["id"]: s["not_needed_reason"] for s in body["services"]}
     assert "espeak" in why["elevenlabs"] and "MAGI-2" in why["higgsfield"]
     api.patch("/api/settings", json={"values": {"FAL_KEY": SECRET, "TTS_ENGINE": "elevenlabs", "HERMES_MODE": "llm"}})

@@ -1,11 +1,14 @@
 """Ortak API bağımlılıkları: kimlik biçimi doğrulama, 404 yardımcıları ve Kill-Switch denetimi."""
+import re
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import HTTPException, Path
+from fastapi import HTTPException, Path, Request
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.budget import killswitch
+from app.config import settings
 from app.models import Project, Scene
 
 UUID_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -57,3 +60,28 @@ def paid_errors():
         raise HTTPException(409, f"Ücretli çağrı engellendi: {e}")
     except TransientError as e:
         raise HTTPException(503, f"Ücretli servis geçici olarak yanıt vermedi; biraz sonra yeniden dene. ({e})")
+
+
+def _project_of(params: dict) -> str | None:
+    from app.db import session_scope
+    from app.models import Asset
+    if params.get("project_id"):
+        return params["project_id"]
+    for key, model in (("scene_id", Scene), ("asset_id", Asset)):
+        if params.get(key) and re.match(UUID_PATTERN, params[key]):
+            with session_scope() as s:
+                row = s.get(model, params[key])
+                return str(row.project_id) if row is not None and row.project_id else None
+    return None
+
+
+async def translation_billing(request: Request) -> None:
+    """Ücretli modda, değiştiren isteklerde (plan onayı, motor seçimi…) kurulan istemin eksik çevirisi projenin bütçesinden
+    yapılır. Salt okunur istekler ve kuru çalıştırma yalnızca saklanan çevirilere bakar. Eşzamansız olması şart: bağlam
+    değişkeni uç noktanın iş parçacığına ancak böyle geçer."""
+    if settings.dry_run or request.method == "GET" or request.query_params.get("dry_run") == "true":
+        return
+    project_id = await run_in_threadpool(_project_of, dict(request.path_params))
+    if project_id:
+        from app.hermes import translate
+        translate.begin(project_id, strict=False)
