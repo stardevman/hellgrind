@@ -102,8 +102,8 @@ function actionOf(raw: string): Of<"action"> {
 }
 
 function sceneOf(raw: string, prefix: string): Of<"scene"> {
-  const rest = raw.slice(prefix.length).replace(/^[ \-–—.]+|[ \-–—.]+$/g, "");
-  const [place, ...time] = rest.split(TIME_SEP);
+  const tail = raw.slice(prefix.length), rest = tail.replace(/^[ \-–—.]+|[ \-–—.]+$/g, "");
+  const [place, ...time] = /^[ .]*[-–—]/.test(tail) ? ["", rest] : rest.split(TIME_SEP);      // "DIŞ. - GECE": yer yok, yalnızca zaman
   return { id: uid(), raw, type: "scene", prefix, place, time: time.join(" - ") };
 }
 
@@ -159,7 +159,7 @@ function blockText(b: Block, lang: Lang): string {
     case "transition": return b.text;
     case "scene": {
       const place = squash(b.place), time = squash(b.time);
-      return place || time ? `${b.prefix} ${place}${time ? ` - ${time}` : ""}` : "";
+      return `${b.prefix}${place && ` ${place}`}${time && ` - ${time}`}`;       // yer boş kalabilir: başlık yine yeni sahne açar
     }
     case "speech": {
       const said = b.text.split("\n").map((x) => x.trim()).filter(Boolean).join("\n");
@@ -179,20 +179,16 @@ export function scriptText(blocks: Block[]): string {
   return parts.length ? `${parts.join("\n\n")}\n` : "";
 }
 
-/** Senaryo işlenmeden düzeltilmesi gereken ilk eksik (yarım bırakılmış konuşma ya da yersiz sahne). */
+/** Senaryo işlenmeden düzeltilmesi gereken ilk eksik: yarım bırakılmış konuşma. */
 export function firstIssue(blocks: Block[]): { id: number; text: string } | null {
   const lang = languageOf(blocks);
-  for (const [i, b] of blocks.entries()) {
+  for (const b of blocks) {
     if (b.raw !== undefined) continue;
     if (b.type === "speech") {
       const name = cueText(b.name, lang);
       if (name && !b.text.trim()) return { id: b.id, text: `${name} için replik yazılmadı. Repliği yaz ya da konuşmayı kaldır.` };
       if (!name && b.text.trim()) return { id: b.id, text: "Bir repliği kimin söylediği yazılmadı. Karakterin adını yaz." };
       if (name && !isCue(name)) return { id: b.id, text: `"${name}" konuşan karakter adı olamaz: en çok 4 kelime ve 40 harf, noktalama işareti olmadan.` };
-    }
-    // İlk sahnenin yeri boş kalabilir; sonrakiler boşsa çekimleri önceki sahneye karışırdı.
-    if (b.type === "scene" && !b.place.trim() && blocks.slice(0, i).some(isShot)) {
-      return { id: b.id, text: "Bir sahnenin nerede geçtiği yazılmadı. Yeri yaz ya da sahne başlığını kaldır." };
     }
   }
   return null;
@@ -202,6 +198,16 @@ export function firstIssue(blocks: Block[]): { id: number; text: string } | null
 
 /** Filmde çekime dönüşen blok: metni olan paragraf ya da replik. */
 export const isShot = (b: Block) => (b.type === "action" || b.type === "speech") && Boolean(b.text.trim());
+/** Her bloğun sahne numarası (arka uçtaki sırayla): başlıktan önce çekim varsa onlar 1. sahnedir. Sekans satırı ve sahnesiz
+    senaryo null. */
+export function sceneNumbers(blocks: Block[]): (number | null)[] {
+  const first = blocks.findIndex((b) => b.type === "scene");
+  let n = first > 0 && blocks.slice(0, first).some(isShot) ? 1 : 0;
+  return blocks.map((b) => {
+    if (b.type === "scene") n += 1;
+    return first < 0 || n === 0 || b.type === "sequence" ? null : n;
+  });
+}
 export const isBlank = (b?: Block) => b?.type === "action" && !b.text.trim() && !b.characters.length && !b.props.length;
 const splice = (blocks: Block[], at: number, remove: number, ...add: Block[]) => [...blocks.slice(0, at), ...add, ...blocks.slice(at + remove)];
 export const indexOf = (blocks: Block[], id: number) => blocks.findIndex((b) => b.id === id);

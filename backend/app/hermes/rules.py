@@ -225,8 +225,10 @@ def take_props(text: str) -> tuple[str, list[str]]:
 
 
 def location_name(heading: str) -> str | None:
-    """Sahne başlığındaki mekân, gün zamanı eki atılarak: "DIŞ. ÇÖKEN KÖPRÜ - ŞAFAK" -> "Çöken Köprü". Başlık yoksa None."""
-    if not is_slug(heading):
+    """Sahne başlığındaki mekân, gün zamanı eki atılarak: "DIŞ. ÇÖKEN KÖPRÜ - ŞAFAK" -> "Çöken Köprü". Başlık yoksa ya da
+    başlıkta yer yazmıyorsa ("DIŞ.", "DIŞ. - GECE") None."""
+    prefix = _slug_prefix(heading)
+    if prefix is None or re.match(r"[ .]*[-–—]", heading.strip()[len(prefix):]):
         return None
     place = TIME_OF_DAY_SEP.split(_location(heading))[0].strip(" -–—.")
     if not place:

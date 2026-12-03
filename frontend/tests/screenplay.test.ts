@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  addScene, addSequence, addSpeech, backspace, cueText, enter, firstIssue, languageOf, markTarget, namesIn, paragraph, parseScript, patch, scriptText,
+  addScene, addSequence, addSpeech, backspace, cueText, enter, firstIssue, languageOf, markTarget, namesIn, paragraph, parseScript, patch, sceneNumbers, scriptText,
   settle, toggleCut, type Block,
 } from "@/lib/screenplay";
 
@@ -71,7 +71,27 @@ describe("format buttons", () => {
     const b = forest(), cut = toggleCut(b, b[1].id).blocks, one = addScene(cut, b[1].id);
     expect(types(one.blocks)).toBe("action scene transition action");
     expect(addScene(one.blocks, b[1].id)).toEqual({ blocks: one.blocks, focus: one.focus });
-    expect(firstIssue(one.blocks)?.id).toBe(one.focus);          // yersiz ikinci sahne
+  });
+
+  it("a scene without a place is still a scene of its own, typed or edited", () => {
+    const b = forest(), one = addScene(b, b[1].id).blocks;
+    expect(firstIssue(one)).toBeNull();
+    expect(scriptText(one)).toBe("Gece. Ormandaki ışıklar parlayıp söner.\n\nİÇ.\n\nSincap sağa yürür.\n");
+    expect(types(parseScript(scriptText(one)))).toBe("action scene action");
+    const pasted = parseScript("DIŞ.\n\nBir.\n\nDIŞ.\n\nİki.\n");
+    expect(scriptText(patch(pasted, pasted[2].id, { prefix: "İÇ." }))).toBe("DIŞ.\n\nBir.\n\nİÇ.\n\nİki.\n");
+  });
+
+  it("a time without a place stays a time", () => {
+    const b = parseScript("DIŞ.\n\nBir.\n"), night = scriptText(patch(b, b[0].id, { time: "GECE" }));
+    expect(night).toBe("DIŞ. - GECE\n\nBir.\n");
+    expect(parseScript(night)[0]).toMatchObject({ place: "", time: "GECE" });
+  });
+
+  it("numbers scenes in the backend's order; paragraphs before the first heading are scene 1", () => {
+    expect(sceneNumbers(parseScript("# SEKANS: Yuva\n\nDIŞ.\n\nBir.\n\nİki.\n\n# SEKANS: Yol\n\nDIŞ.\n\nÜç."))).toEqual([null, 1, 1, 1, null, 2, 2]);
+    expect(sceneNumbers(parseScript("Bir.\n\nDIŞ.\n\nİki."))).toEqual([1, 2, 2]);
+    expect(sceneNumbers(forest())).toEqual([null, null]);
   });
 
   it("a sequence always sits before a scene heading, otherwise the parser would not apply it", () => {

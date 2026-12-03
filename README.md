@@ -124,7 +124,9 @@ aynı görünüm açılır.
      duygular yazarken önerilir.
    - Biçimi bilen elle de yazabilir: `DIŞ. ORMAN - GECE`, `CUT TO:`, `# SEKANS: Yolculuk` ya da `KEREM` yazıp Enter'a basmak
      satırı biçime çevirir. Hazır senaryo yapıştırılınca bloklara ayrılır.
-   - Yarım kalan bir konuşma ya da yersiz bir sahne varsa üretim başlamaz; eksik yer düzenleyicide gösterilir.
+   - Sahneler renkle ayrılır: başlık *Sahne 12* gibi numaralı, renkli bir şerittir ve aynı renkte bir çizgi sahnenin son
+     paragrafına kadar iner. Sahnenin yeri ve zamanı isteğe bağlıdır; boş bırakılan başlık da yeni sahne açar.
+   - Yarım kalan bir konuşma varsa üretim başlamaz; eksik yer düzenleyicide gösterilir.
    - Yazdıklarınız kendiliğinden taslak olarak saklanır (yalnızca bu tarayıcıda; yeni proje ve her proje için ayrı): başka
      sayfaya geçince, yenileyince ya da tarayıcı kapanınca kaybolmaz. Senaryo işlenince taslak silinir; **Taslağı sil** /
      **Değişiklikleri geri al** taslağı atar.

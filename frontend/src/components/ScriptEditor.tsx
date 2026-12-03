@@ -8,7 +8,7 @@ import {
 import { createPortal } from "react-dom";
 import {
   CONTINUOUS, CUT, HINTS, PREFIXES, TIMES, addScene, addSequence, addSpeech, anchor, backspace, continueAfter, copyOf, cueText, enter, firstIssue, indexOf, insertBefore,
-  isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, scriptText, settle, toggleCut, upper,
+  isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, sceneNumbers, scriptText, settle, toggleCut, upper,
   type Block, type Edit, type MarkKind, type Of,
 } from "@/lib/screenplay";
 import { plain, revisionText, wordDiff, type Piece, type Revision } from "@/lib/revision";
@@ -120,6 +120,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
     characters: merge(known.characters, inText.characters), props: merge(known.props, inText.props), places: merge(inText.places, known.places.map((x) => upper(x, lang))),
   };
   const source: Source = { projectId, names: names.characters, lang, texts: blocks.flatMap((b) => (b.type === "action" && b.text.trim() ? [b.text] : [])) };
+  const numbers = sceneNumbers(blocks);
   const spot = anchor(blocks, active);
   const lead = leadOf(spot.blocks, spot.at);
 
@@ -211,10 +212,11 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
       );
       case "scene": return (
         <>
+          <b className="sc-no">Sahne {numbers[i]}</b>
           <select className="sc-chip" aria-label="İç ya da dış mekân" value={b.prefix} onChange={(e) => set(b.id, { prefix: e.target.value }, "prefix")}>
             {PREFIXES[PREFIXES.en.includes(b.prefix) ? "en" : "tr"].map((p) => <option key={p} value={p}>{p.replace(/\.$/, "")}</option>)}
           </select>
-          <Combo main need className="sc-place" label="Sahnenin yeri" placeholder="Nerede geçiyor?" value={b.place} options={names.places}
+          <Combo main className="sc-place" label="Sahnenin yeri (isteğe bağlı)" placeholder="Nerede geçiyor? (isteğe bağlı)" value={b.place} options={names.places}
             onChange={(x) => set(b.id, { place: x }, "place")} onDone={(x) => { if (x !== upper(x, lang)) set(b.id, { place: upper(x, lang) }, "place"); }}
             onEnter={(el) => el.closest("[data-block]")?.querySelectorAll("input")[1]?.focus()} />
           <Combo className="sc-chip-in" label="Günün zamanı" placeholder="Ne zaman?" value={b.time} options={TIMES[lang]}
@@ -317,7 +319,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
           return (
             <Fragment key={b.id}>
               {gone(b.id)}
-              <div data-block={b.id} className={["sc-b", b.type, m?.kind, issue?.id === b.id && "issue"].filter(Boolean).join(" ")} onFocus={() => setActive(b.id)}>
+              <div data-block={b.id} className={["sc-b", b.type, numbers[i] && `in-scene ${numbers[i]! % 2 ? "odd" : "even"}`, m?.kind, issue?.id === b.id && "issue"].filter(Boolean).join(" ")} onFocus={() => setActive(b.id)}>
                 {row(b, i)}
                 {m?.kind === "new" && b.type !== "scene" && b.type !== "transition" && <span className="sc-flag">Yeni</span>}
                 {m?.kind === "changed" && <Was old={m.old} now={b} onRevert={() => { go(b.id); commit(now.current.map((x) => (x.id === b.id ? { ...m.old, id: b.id } : x))); }} />}
