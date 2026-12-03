@@ -19,8 +19,6 @@
   --warn: #f2c744;
   --bad: #ff5c55;
   --work: #a88bff;
-  --scene-odd: #5fa8f0;                              /* senaryoda art arda gelen sahneler; yeşil, sarı ve kırmızı farka aittir */
-  --scene-even: #cf8bf0;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --r: 4px;
@@ -791,15 +789,14 @@ select.sc-chip option { background: var(--raised); }
 .sc-b.scene:not(:first-child) { margin-top: 18px; }
 .sc-b.sequence + .sc-b.scene { margin-top: 2px; }
 .sc-b.transition { margin-top: 10px; }
-/* Sahne: renkli başlık şeridi ve sahnenin son paragrafına kadar inen aynı renkte çizgi */
-.sc-b.in-scene { --tone: var(--scene-odd); --in: 22px; }
-.sc-b.in-scene.even { --tone: var(--scene-even); }
-.sc-b.in-scene::after { content: ""; position: absolute; left: calc(var(--in) * -1); top: -10px; bottom: 0; width: 3px; background: var(--tone); pointer-events: none; }
+/* Sahne: numaralı gri başlık şeridi ve son paragrafına kadar inen çizgi. Tek sakin renk: yeşil, sarı ve kırmızı farka aittir */
+.sc-b.in-scene { --in: 22px; }
+.sc-b.in-scene::after { content: ""; position: absolute; left: calc(var(--in) * -1); top: -10px; bottom: 0; width: 2px; background: #4d6379; pointer-events: none; }
 .sc-b.in-scene.speech { --in: 68px; }                /* repliğin girintisi (44) + kenarı (2) + şeridin payı (22) */
-.sc-b.in-scene.scene { --in: 0px; margin-left: -22px; padding: 6px 8px 6px 22px; border-radius: 0 6px 6px 0; background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.sc-b.in-scene.scene { --in: 0px; margin-left: -22px; padding: 6px 8px 6px 22px; border-radius: 0 6px 6px 0; background: var(--panel); }
 .sc-b.in-scene.scene::after { top: 0; }
 .sc-b.scene + .sc-b { margin-top: 4px; }
-.sc-no { color: var(--tone); font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sc-no { color: #9db4cc; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sc-place ::placeholder { font-weight: 400; }
 .sc-b.speech { margin: 10px 0 10px 44px; padding-left: 14px; border-left: 2px solid var(--line-2); border-radius: 0; }
 .sc-b.issue { outline: 1.5px solid var(--bad); outline-offset: 5px; }
