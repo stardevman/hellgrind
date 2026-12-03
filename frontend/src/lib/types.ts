@@ -25,7 +25,6 @@ export interface Meta {
   presets: Record<string, Preset>;
   defaults: Record<string, number | string | boolean> & { probe_n: number; full_n: number };
   sample_script: string;
-  trial_script?: string;
   /** Video girdisi: reference (varsayılan; kare üretilmez, sahne referanslarla tek istekte) ya da keyframe. */
   video_input_mode?: "reference" | "keyframe";
   /** Referans modunda sahnenin üretimi: whole_scene (aynı kodlu çekimler tek parça) ya da per_shot. */
@@ -680,22 +679,6 @@ export interface CallSummary {
   by_operation: (CallFigures & { operation: string; title: string })[];
   by_project: (CallFigures & { project_id: string | null; title: string | null; deleted: boolean })[];
   by_day: (CallFigures & { day: string })[];
-}
-
-/** POST /estimate: çekim başına ve toplam tahmini maliyet. */
-export interface CostEstimateShot {
-  code: string; duration_s: number; billed_seconds: number; engine: string; mode: string; frame: string | null;
-  frame_usd: number; edit_mode?: string | null; probe_clip_usd: number; full_clip_usd: number; clips: number; expected_usd: number; max_usd: number;
-  /** Çekim sonu karesi (Kn_end, Qwen-Image-Edit Lightning): sonraki çekim kesmeyle geliyorsa. */
-  end_frame?: boolean; end_frame_usd?: number;
-  /** Kesme karesinin yöntemi ve kalemleri (kırp + iyileştir; açı LoRA'sı; ara kare). */
-  cut_method?: string; cut_attempts?: string[]; cut_place_usd?: number; cut_in_usd?: number | null; angles_usd?: number | null;
-}
-export interface CostEstimate {
-  shots: CostEstimateShot[]; model_loads: number; cold_start_usd: number; expected_usd: number; max_usd: number;
-  end_frames?: number; end_frame_usd?: number; cut_in_frames?: number; angles_frames?: number;
-  settings: { probe_n: number; probe_resolution: string; full_n: number; full_resolution: string; max_correction_rounds: number };
-  platform: string; dry_run: boolean;
 }
 
 /** GET /admin: yönetici şifresi tanımlı mı, bu tarayıcı yönetici mi (şifre yoksa her zaman). */

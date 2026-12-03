@@ -34,8 +34,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
   { target: "pages", title: "Sekme menüsü", text: "Her sekmede grup adının altında o an açık (ya da en son açtığın) sayfa yazar. Birden çok sayfası olan sekmeye basınca sayfaları ne işe yaradıklarıyla birlikte sekmenin üstünde bir menüde açılır; tek sayfalı sekme doğrudan açar. Esc ya da dışarı tıklamak menüyü kapatır." },
   { target: "home", title: "Proje yöneticisi", text: "Alt bandın solundaki ev simgesi ya da proje adı Proje yöneticisini açar: diziler sezon sezon, bağımsız filmler, \"Yeni film\" ve \"Yeni dizi\". Bir karta tıklamak o projeyi açar; hiç proje yokken bu ekran kendiliğinden gelir." },
   { target: "project", title: "Dizi, sezon ve bölüm", text: "Kırıntı yolu Dizi › Sezon › Bölüm biçimindedir: dizi adı Proje yöneticisini, sezon ve bölüm parçaları kendi menülerini açar (sezonlar, numaralı bölümler, \"Yeni bölüm\"). Bölüm bir projedir: kendi sanal bütçesi, onay kapıları ve teslimi vardır. Bağımsız film tek parça görünür." },
-  { page: "script", target: "script-form", when: "no-project", title: "1. Senaryoyu işle", text: "Bir ad, bütçe ve üretim yoğunluğu yeter. \"Örnek senaryo\" düğmesi hazır bir metin yükler; \"Senaryoyu işle ve üret\" senaryoyu çekimlere ayırır ve üretimi başlatır." },
-  { page: "script", target: "script-text", title: "Senaryo", text: "Sahne başlıkları (İÇ., DIŞ.), aksiyon paragrafları ve büyük harfli konuşmacı adları çekimlere dönüşür. Biçim kuralları sayfanın sağında durur. Yalnızca değişen çekimler yeniden üretilir." },
+  { page: "script", target: "script-form", when: "no-project", title: "1. Senaryoyu işle", text: "Bir ad yeter; sanal bütçe 20 dolar gelir, istersen değiştir. Senaryoyu yanındaki düzenleyiciye yaz; \"Senaryoyu işle ve üret\" onu çekimlere ayırır ve üretimi başlatır." },
+  { page: "script", target: "script-text", title: "Senaryo", text: "Ne olduğunu düz paragraflarla yaz; her paragraf ayrı bir çekim olur, Enter yenisini açar. Hazır bir senaryoyu yapıştırırsan başlıkları ve replikleri kendiliğinden tanınır. Yalnızca değişen çekimler yeniden üretilir." },
+  { page: "script", target: "script-format", title: "Biçim ekle", text: "Bu düğmeler imlecin olduğu paragrafa biçim ekler: CUT TO: kesmeyle yeni açı, SEKANS filmin yeni bölümü, SAHNE yer ve zaman, KONUŞMA replik, KARAKTER ve NESNE çekimde görünenler. Eklenen biçime metnin içinde tıklayıp değiştirebilir, × ile kaldırabilirsin." },
   { page: "voice", target: "voice", when: "project", title: "Ses: önce diyalog", text: "Sektörde diyalog animasyondan önce kaydedilir. Replikler sekans ve çekim altında; geçici ses (yerel Okur modeli) ya da final kayıt, ölçülen süre ve çekimdeki yeri yan yana. Fark 0,5 saniyeyi aşarsa amber uyarı çıkar." },
   { page: "voice", target: "voice-upload", when: "project", title: "Toplu ses yükleme", text: "Kayıtları buraya sürükle. S001_SH01_2.wav gibi adlandırılmış dosya ilgili repliğe kendiliğinden eşlenir; eşlenemeyenleri listeden elle ata." },
   { page: "voice", target: "voice-lock", when: "project", title: "Sesi kilitle", text: "Sekansın sesi kilitlenince replik düzenleme kapanır ve henüz üretilmemiş çekimlerin süresi ölçülen sesten hesaplanır (sesten). Kilidi açmak ayrı bir onay ister; ikisi de kürasyon kaydına düşer." },
@@ -68,20 +69,6 @@ export const tourStepsFor = (hasProject: boolean, id: TourId = "panel"): TourSte
   (id === "book" ? BOOK_STEPS : TOUR_STEPS)
     .filter((s) => !(s.when === "no-project" && hasProject) && !(s.when === "project" && !hasProject));
 
-/** Senaryo sayfasındaki "Kitap şablonu": konuşmasız, her kitap sayfası ayrı bir sahne (zincir yok, ilk kare sayfanın
-    kendisi). Aynı başlık tek bir mekân varlığı açar; bağı çekimlerden kaldırılır. */
-export const BOOK_TEMPLATE = `# SEKANS: Kitap
-
-DIŞ. KİTAP - GÜN
-Sayfa 1. Ponpon bahçede oturur, kuyruğunu yavaşça sallar ve gözlerini kırpar. Kamera sabit. [KARAKTER: Ponpon]
-
-DIŞ. KİTAP - GÜN
-Sayfa 2. Ponpon çitin üstünden hafifçe sıçrar, kelebeğe pati uzatır. Kamera sabit. [KARAKTER: Ponpon]
-
-DIŞ. KİTAP - GÜN
-Sayfa 3. Pamuk Nine pencereden bakar, başını sallayıp gülümser. Kamera sabit. [KARAKTER: Pamuk Nine]
-`;
-
 const scenes = (c: TourCtx): Scene[] => c.ov?.scenes ?? [];
 const allScenes = (c: TourCtx, f: (s: Scene) => boolean) => (scenes(c).length ? scenes(c).every(f) : null);
 
@@ -100,8 +87,8 @@ export const BOOK_STEPS: readonly TourStep[] = [
   { page: "script", target: "script-form", title: "Yeni proje",
     text: "Proje yöneticisinden (sol alttaki ev) \"Yeni film\" de ya da buradan bir ad ve sanal bütçe ver. Ücretsiz modda hiçbir ücretli servis çağrılmaz; çekimler yerel taslak olarak üretilir, böylece akışı para harcamadan deneyebilirsin.",
     check: (c) => Boolean(c.ov) },
-  { page: "script", target: "book-template", fallback: "script-text", title: "Senaryo: sayfa başına bir çekim",
-    text: "\"Kitap şablonu\" düğmesi örneği yükler. Her sayfa için \"DIŞ. KİTAP - GÜN\" başlığı ve tek paragraf yaz: sayfada ne kıpırdayacak, kısa ve sakin bir eylem, \"Kamera sabit\". Sayfada açıkça görünen karakterleri [KARAKTER: Ad] ile işaretle; karede küçük ya da kesik duranın adını yazma, model onu büyütüp yeniden çizer. Konuşma yazma: anlatım dışarıdan gelecek. Sonra \"Senaryoyu işle ve üret\".",
+  { page: "script", target: "script-format", fallback: "script-text", title: "Senaryo: sayfa başına bir çekim",
+    text: "Kitabın her sayfası için SAHNE düğmesine bas, yerine KİTAP yaz ve altına tek paragraf ekle: sayfada ne kıpırdayacak, kısa ve sakin bir eylem, \"Kamera sabit\". Sayfada açıkça görünen karakterleri KARAKTER düğmesiyle ekle; karede küçük ya da kesik duranın adını yazma, model onu büyütüp yeniden çizer. Konuşma yazma: anlatım dışarıdan gelecek. Sonra \"Senaryoyu işle ve üret\".",
     check: (c) => (c.ov ? c.ov.scenes.length > 0 : false) },
   { page: "script", target: "intensity", fallback: "script-form", admin: true, when: "project", title: "Yoğunluk ve eşikler",
     text: "Kitap çizimlerinde kalite kapısı fazla katıdır. Benzerlik eşiğini 0,65 civarına çek (Ponpon'da işe yaradı), insan karakterlerde Kimlik eşiğini düşür. H3 sesi kapalı kalsın: videoda konuşma ya da anlatıcı olmaz." },

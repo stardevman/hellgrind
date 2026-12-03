@@ -88,8 +88,8 @@ Alt bantta Yapılacaklar ya da Sıradaki düğmesi yoktur; bekleyen işler sekme
 Alt bandın sağındaki **Ayarlar** düğmesi herkese açıktır; Ayarlar'ın **Kullanıcı ve yönetici** bölümü modu seçer. **Kullanıcı modu** son kullanıcı içindir: her sayfada yalnızca
 filmi yapmak için gerekenler (senaryo, varlık onayı, storyboard, kurgu, renk, teslim, bütçe ve **Üretimi durdur**) kalır.
 **Yönetici modu** bütün ayrıntıları açar: **Ayarlar** (ücretli servisler, anahtarlar, model ve uç noktalar, çalışma modu,
-fiyat tablosu), **Geçmiş** (servis çağrıları ve harcama, alt banttaki makbuz simgesi), mod ve kalite skoru rozetleri, motor ve plan ayrıntıları, üretim
-yoğunluğu ve tahmini maliyet, Seedance tamamlama ve upscale, elle düzeltme ve Karşılaştır sayfası.
+fiyat tablosu), **Geçmiş** (servis çağrıları ve harcama, alt banttaki makbuz simgesi), mod ve kalite skoru rozetleri, motor ve plan ayrıntıları, mevcut
+projenin üretim yoğunluğu, Seedance tamamlama ve upscale, elle düzeltme ve Karşılaştır sayfası.
 
 Yönetici modu `.env`'deki `ADMIN_PASSWORD` ile korunur: tanımlıysa **Yönetici** seçeneği şifre sorar ve Ayarlar ile Geçmiş uçları
 (`/api/settings*`, `/api/history*`) sunucuda da şifresiz reddedilir (401). Giriş 12 saat geçerli, HttpOnly bir çereze yazılır;
@@ -103,8 +103,8 @@ Rehber turu ilk açılışta kendiliğinden başlar: sayfa menüsünü, Proje y�
 **Kitaptan çizgi film rehberi** (Rehberler › Kitaptan çizgi film): kitap sayfaları ve hazır seslerle (anlatım, müzik,
 efekt) baştan sona bir bölüm. Rehber ekranı kapatmaz; uygulama kullanılırken açık kalır, gerçek düğmeleri sırayla
 vurgular, her adımın durumunu (yapıldı / bekliyor) gösterir ve kaldığı adımı hatırlar. Akış: yönetici modu ve
-`VIDEO_INPUT_MODE=keyframe` → yeni proje → Senaryo'da **Kitap şablonu** (her sayfa ayrı `DIŞ. KİTAP - GÜN` sahnesi,
-konuşma yok, yalnızca karede açıkça görünen karakterler `[KARAKTER: Ad]`) → karakterlere kitaptan durağan referans,
+`VIDEO_INPUT_MODE=keyframe` → yeni proje → Senaryo'da her sayfa için ayrı bir **SAHNE** (yer: KİTAP;
+konuşma yok, yalnızca karede açıkça görünen karakterler **KARAKTER** düğmesiyle) → karakterlere kitaptan durağan referans,
 onay ve kilit → çekimlerden mekân bağını kaldırma → her çekime kitap sayfasını kırpmadan **ilk kare** olarak yükleme →
 "Yeni sahne" geçişi, süre, model sesi kapalı → üretim ve aday seçimi → Ses › **Anlatım ve dış sesler**'den hazır
 sesleri yükleme → filmi birleştirme ve dışa aktarma. Anlatım kanalı (`kind=dialogue`, yalnızca yüklenen dosya) filmde
@@ -113,14 +113,18 @@ müziği sidechain ile kısar ve teslim paketinde diyalog stem'ine girer; hiçbi
 Görünüm adres çubuğunda tutulur (proje, sayfa, çekim, varyasyon, karşılaştırılan adaylar, varlık): bağlantıyı paylaşınca
 aynı görünüm açılır.
 
-1. **Senaryo** sayfası: henüz proje yoksa **Yeni proje** formu açılır: proje adı, sanal bütçe, üretim yoğunluğu ve örnek
-   senaryo hazır dolu olarak; sağda senaryo biçiminin kılavuzu.
-   - *Önizleme*: en çok 4 test ve 8 tam klip (örnek film için yeterli, hızlı).
-   - *Brifing*: 10 test ve en çok 50 tam klip.
-   - *Üretim (ekonomik)*: 3 test (480p) ve 3 tam klip (720p), dalga 3, havuzda 1 aday, 1 düzeltme turu.
-   Formun altındaki **Tahmini maliyet** senaryodan çekim başına ve toplam tutarı hesaplar (kare + test + tam tur; "en çok"
-   kimlik kapısının yeniden denemeleri ve düzeltme turları dahil; kullanılan her model için bir soğuk başlatma). Mevcut
-   projede tutar projenin çekimlerinden ve ayarlarından hesaplanır (`POST /api/estimate`).
+1. **Senaryo** sayfası: henüz proje yoksa **Yeni proje** formu açılır: proje adı ve sanal bütçe (20 USD gelir). Üretim
+   yoğunluğu sorulmaz; yeni proje *Önizleme* ön ayarıyla açılır (çoklu aday modunda en çok 4 test ve 8 tam klip), sonradan
+   yönetici modunda Senaryo › **Yoğunluk**'tan değişir. Senaryo, yanındaki **etkileşimli düzenleyiciye** yazılır:
+   - Ne olduğunu düz paragraflarla yazın; her paragraf bir çekimdir. <kbd>Enter</kbd> yeni paragraf açar, paragrafın başında
+     <kbd>Backspace</kbd> öncekiyle birleştirir, <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> geri alır ve yineler.
+   - Üstteki düğmeler imlecin olduğu paragrafa biçim ekler: **CUT TO:** (kesme; yeniden basınca kalkar), **SEKANS**,
+     **SAHNE** (iç/dış, yer, zaman), **KONUŞMA** (kim, duygu, replik), **KARAKTER** ve **NESNE** (o çekimde görünenler;
+     imleç sahne başlığındaysa sahnenin tamamında). Eklenen biçim metnin içinde düzenlenir, × ile kalkar; adlar, yerler ve
+     duygular yazarken önerilir.
+   - Biçimi bilen elle de yazabilir: `DIŞ. ORMAN - GECE`, `CUT TO:`, `# SEKANS: Yolculuk` ya da `KEREM` yazıp Enter'a basmak
+     satırı biçime çevirir. Hazır senaryo yapıştırılınca bloklara ayrılır.
+   - Yarım kalan bir konuşma ya da yersiz bir sahne varsa üretim başlamaz; eksik yer düzenleyicide gösterilir.
    **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Mevcut projede bu sayfa senaryoyu düzenletir; **Değişiklikleri
    işle ve üret** yalnızca değişen çekimleri yeniden üretir.
 2. İlk seferde çekimlerin hepsi **Engellendi** durumundadır: karakterlerin (Kerem, Ayşe) ve mekânların (Terk Edilmiş
@@ -211,6 +215,9 @@ curl -s localhost:8000/api/projects/<id>/overview | jq .scenes[0].status
 ```
 
 ### Senaryo biçimi
+
+Düzenleyici arka uca aşağıdaki düz metni gönderir (`POST /api/projects/{id}/script`); API'yi doğrudan kullanırken ya da hazır
+bir senaryoyu yapıştırırken bu biçim geçerlidir.
 
 ```
 İÇ. TERK EDİLMİŞ DÖKÜMHANE - GECE          ← sahne başlığı (İÇ., DIŞ., İÇ/DIŞ., INT., EXT.)
@@ -642,12 +649,10 @@ ElevenLabs, Anthropic ve fal.ai olmadan, yalnızca kendi H3 sunucunuzla gerçek 
    **Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`**; kareler fal.ai'de çizilir (fal.ai anahtarı gerekir).
 2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (vast.ai ve fal.ai anahtarı ya da kalite
    skorlayıcısı hazır değilse düğme kapalıdır).
-3. **Senaryo › Yeni proje**: yoğunluk olarak **MiniMax H3 denemesi** seçin. Bu seçim:
-   - bütçeyi 3 USD yapar;
-   - **Deneme senaryosu**nu doldurur: İngilizce, tek çekim, 3 saniye, diyalogsuz; Kerem `[CHARACTER: Kerem]` ile kadroya alınır;
-   - çekim başına en çok 2 test ve 2 tam klip üretir, 480p, düzeltme turu yok;
-   - varlık onay akışını ve hareket testlerini atlar (referans kontrolü yalnızca uyarır).
-   Panel çekim başına en yüksek GPU maliyetini fiyat tablosundan hesaplar. **Senaryoyu işle ve üret**'e basın.
+3. **Senaryo › Yeni proje**: bütçeyi düşürün (ör. 3 USD), kısa ve diyalogsuz tek bir paragraf yazın ve **Senaryoyu işle ve
+   üret**'e basın. Daha da ucuz deneme ayarları (480p, en çok 2 test + 2 tam klip, varlık onayı yalnızca uyarır, ses yerel)
+   API'deki `trial` ön ayarındadır (`GET /api/meta` → `presets.trial`, `POST /api/projects` → `settings`). Tahmini maliyet
+   `POST /api/estimate` ile hesaplanır.
    Çekim FL2VA'dır: ilk kare için ComfyUI `keyframe.json`, fal.ai anahtarı ya da denetçiden yüklenen bir kare gerekir;
    hiçbiri yoksa çekim "ilk kare bekliyor" diye durur, kareyi yükleyip **Bu sahneyi baştan üret**'e basın.
 4. **Kurgu** sayfasında adayları izleyin. Her klip ilk kareden H3'te üretilir ve videonun kendisi puanlanır.

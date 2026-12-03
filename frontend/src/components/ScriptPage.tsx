@@ -1,65 +1,63 @@
 "use client";
-/* Senaryo sayfası: yeni proje (ad, sanal bütçe, üretim yoğunluğu) ya da mevcut projenin senaryosu; ortada eş aralıklı
-   senaryo düzenleyicisi, sağda biçim kılavuzu. Mevcut projede yalnızca değişen çekimler yeniden üretilir. */
-import { useEffect, useState, type FormEvent } from "react";
+/* Senaryo sayfası: yeni proje (ad ve sanal bütçe) ya da mevcut projenin senaryosu; yanında etkileşimli senaryo
+   düzenleyicisi (ScriptEditor). Mevcut projede yalnızca değişen çekimler yeniden üretilir. */
+import { useState, type FormEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { api, fetcher } from "@/lib/api";
 import { engineChoices } from "@/lib/engines";
 import { ENGINE_TR } from "@/lib/i18n";
 import { usePanel } from "@/lib/panel";
+import { parseScript } from "@/lib/screenplay";
 import { awaitingPlanText } from "@/lib/text";
-import type { CostEstimate, DispatchAll, PricingTable } from "@/lib/types";
+import type { DispatchAll } from "@/lib/types";
+import { ScriptEditor, type Issue } from "./ScriptEditor";
 import { NoteBox, Panel } from "./ui";
-import { BOOK_TEMPLATE } from "@/lib/tour";
 
 interface Ingest extends DispatchAll { cast: string[]; shots: number; created: string[]; updated: string[]; orphaned: string[] }
 
 const FROZEN_TITLE = "Üretim durduruldu, önce Üretime devam et";
 
+/** Proje değişince yazılan taslak da değişir: bir projenin senaryosu başka bir projeye işlenmesin. */
 export function ScriptPage() {
+  const { projectId, creating } = usePanel();
+  return <ScriptForm key={creating || !projectId ? "new" : projectId} />;
+}
+
+function ScriptForm() {
   const { meta, projects, projectId, creating, setCreating, selectProject, setPage, note, ov, frozen, busy, act, admin } = usePanel();
   const { mutate } = useSWRConfig();
   const newProject = creating || !projectId;
   const { data: project } = useSWR<{ script_source: string | null; title: string }>(!newProject ? `/projects/${projectId}` : null, fetcher);
-  const [title, setTitle] = useState("Örnek film");
-  const [budget, setBudget] = useState("60");
-  const [intensity, setIntensity] = useState("preview");
+  const [title, setTitle] = useState("");
+  const [budget, setBudget] = useState("20");
   const [script, setScript] = useState<string | null>(null);      // null: kullanıcı dokunmadı
+  const [pending, setPending] = useState<Issue | null>(null);     // yazılan senaryodaki ilk eksik
+  const [issue, setIssue] = useState<Issue | null>(null);         // İşle'ye basılınca gösterilen eksik
   const [sending, setSending] = useState(false);
-  const source = newProject ? meta?.sample_script : project?.script_source || meta?.sample_script;
-  const text = script ?? source ?? "";
+  const text = script ?? (newProject ? "" : project?.script_source ?? "");
   const hasShots = Boolean(ov?.scenes.length);
-  const lines = text.split("\n").length, words = text.split(/\s+/).filter(Boolean).length;
-  const { data: prices } = useSWR<{ table: PricingTable }>(admin && intensity === "trial" ? "/settings/pricing" : null, fetcher, { revalidateOnFocus: false });
-  const trial = meta?.presets.trial;
-  // Deneme: çekim başına en çok (test + tam) klip; her klip 480p MiniMax H3 videosu (en az 4 sn GPU'da üretilir).
-  // vast.ai (deneysel): makinenin saatlik ücreti × video saniyesi başına GPU süresi.
-  const h3 = prices?.table.self_hosted?.h3;
-  const probeRes = String(trial?.probe_resolution ?? "480p");
-  const perShot = !trial || !h3 ? null : (Number(trial.probe_n) + Number(trial.full_n)) * (h3.gpu_hourly_usd / 3600)
-    * (h3.render_seconds[probeRes] ?? Math.max(...Object.values(h3.render_seconds))) * 4;
-  const pickIntensity = (x: string) => {
-    setIntensity(x);
-    if (x === "trial") {
-      if (budget === "60") setBudget("3");
-      if (script == null && meta?.trial_script) setScript(meta.trial_script);
-    } else if (budget === "3") setBudget("60");
-  };
+  const blocks = parseScript(text);
+  const scenes = blocks.filter((b) => b.type === "scene").length, words = text.split(/\s+/).filter(Boolean).length;
+  const assets = newProject ? [] : (ov?.scenes ?? []).flatMap((s) => s.assets);
+  const named = (type: string) => [...new Set(assets.filter((a) => a.type === type).map((a) => a.name))];
+  const known = { characters: named("character"), props: named("prop"), places: named("location") };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!meta) return;
+    const missing = pending ?? (blocks.some((b) => (b.type === "action" || b.type === "speech") && b.text.trim()) ? null
+      : { id: -1, text: "Senaryo boş. Sahnede ne olduğunu en az bir paragrafla yaz." });
+    setIssue(missing && { ...missing });
+    if (missing) { note("start", missing.text, "err"); return; }
     setSending(true);
     note("start", "İşleniyor…");
     try {
       let id = projectId;
       if (newProject) {
         const limit = Number(budget);
-        const preset = meta.presets[intensity] || {};
-        // Hız bekçisi (10 dakikada izin verilen harcama) bütçenin yarısı olarak yazılır: örnek film saniyeler içinde
-        // ~22 sanal USD harcar ve varsayılan 20 USD sınırı filmin ortasında projeyi dondururdu.
+        // Yoğunluk sorulmaz: önizleme ön ayarı. Hız bekçisi (10 dakikada izin verilen harcama) bütçenin yarısıdır.
         const created = await api.post<{ id: string }>("/projects", {
-          title, budget_limit_usd: limit, settings: { ...preset, max_spend_per_10min: Math.max(0.5, limit / 2) },
+          title, budget_limit_usd: limit, settings: { ...meta.presets.preview, max_spend_per_10min: Math.max(0.5, limit / 2) },
         });
         id = created.id;
       }
@@ -78,8 +76,8 @@ export function ScriptPage() {
           + (started.length ? ` Üretime alındı: ${started.join(", ")}.` : " Değişen girdi yok; hiçbir çekim yeniden üretilmedi.")
           + (r.awaiting_plan?.length ? ` ${awaitingPlanText(r.awaiting_plan)}` : "")
           + (r.orphaned.length ? ` Senaryoda artık olmayan çekimler silinmedi: ${r.orphaned.join(", ")}.` : ""), "ok");
+        await mutate(`/projects/${id}`);               // önce yeni metin: düzenleyici eski senaryoya dönüp yanıp sönmesin
         setScript(null);
-        void mutate(`/projects/${id}`);
       }
     } catch (err) {
       note("start", (err as Error).message, "err");
@@ -88,59 +86,22 @@ export function ScriptPage() {
     }
   };
 
-  const p = meta?.presets.preview, d = meta?.defaults, eco = meta?.presets.economy;
   const blockedByFreeze = !newProject && frozen;
   const resume = () => act(() => api.post(`/projects/${projectId}/killswitch`, { action: "resume" }), "start");
   return (
-    <form className={`page ${admin ? "three" : "two-l"}`} onSubmit={submit}>
+    // Mevcut projede tarayıcı doğrulaması kapalı: Yoğunluk alanları ayrı kaydedilir, senaryonun gönderimini engellemesin.
+    <form className={`page ${admin && !newProject && ov ? "three" : "two-l"}`} noValidate={!newProject} onSubmit={submit}>
       <Panel title={newProject ? "Yeni proje" : "Proje"} meta={newProject ? "" : project?.title} tour="script-form"
         tools={creating && projects && projects.length > 0 ? <button className="btn ghost" type="button" onClick={() => setCreating(false)}>Vazgeç</button> : undefined}>
         <div className="pad stack">
           {newProject ? (
             <>
               <label className="field">Proje adı
-                <input type="text" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+                <input type="text" required maxLength={200} placeholder="Örn. Ormandaki ışık" value={title} onChange={(e) => setTitle(e.target.value)} />
               </label>
               <label className="field">Sanal bütçe (USD)
                 <input type="number" min={1} max={1000000} step={1} required value={budget} onChange={(e) => setBudget(e.target.value)} />
               </label>
-              <div className="stack" role="radiogroup" aria-label="Üretim yoğunluğu" style={{ gap: 6 }}>
-                <span className="field">Üretim yoğunluğu</span>
-                <label className="choice">
-                  <input type="radio" name="intensity" value="preview" checked={intensity === "preview"} onChange={() => pickIntensity("preview")} />
-                  <span><b>Önizleme</b><small>{p ? `En çok ${p.probe_n} test ve ${p.full_n} tam klip: hızlı sonuç, örnek film için uygun.` : ""}</small></span>
-                </label>
-                <label className="choice">
-                  <input type="radio" name="intensity" value="brief" checked={intensity === "brief"} onChange={() => pickIntensity("brief")} />
-                  <span><b>Brifing</b><small>{d ? `${d.probe_n} test ve en çok ${d.full_n} tam klip: brifingdeki yoğunluk.` : ""}</small></span>
-                </label>
-                {eco && admin && (
-                  <label className="choice">
-                    <input type="radio" name="intensity" value="economy" checked={intensity === "economy"} onChange={() => pickIntensity("economy")} />
-                    <span><b>Üretim (ekonomik)</b><small>{`${eco.probe_n} test (${eco.probe_resolution}) ve ${eco.full_n} tam klip (${eco.full_resolution}), ${eco.max_correction_rounds} düzeltme turu, havuzda ${eco.refined_k} aday: gerçek film için en az üretim.`}</small></span>
-                  </label>
-                )}
-                {trial && admin && (
-                  <label className="choice">
-                    <input type="radio" name="intensity" value="trial" checked={intensity === "trial"} onChange={() => pickIntensity("trial")} />
-                    <span><b>MiniMax H3 denemesi</b><small>
-                      {`${trial.probe_n} test ve ${trial.full_n} tam klip, 480p, düzeltme turu yok; varlık onayı ve hareket testleri atlanır; ses yerel (Okur), dudak senkronu yok.`}
-                      {perShot != null && ` Çekim başına en çok ~$${perShot.toFixed(3)} GPU süresi (3 sn'lik çekim 4 sn üretilir).`}
-                      {" "}Yalnızca MiniMax H3 (vast.ai makinesi) gerekir.
-                    </small></span>
-                  </label>
-                )}
-              </div>
-              {intensity === "trial" && meta?.dry_run && (
-                <div className="note err">
-                  Ücretsiz moddasınız: bu proje MiniMax H3 yerine yerel motorla üretilir. H3 ile denemek için önce Ayarlar'da
-                  sunucu adresini ve erişim anahtarını girip ücretli moda geçin, sonra buraya dönün.
-                  <div className="row mt8"><button className="btn" type="button" onClick={() => setPage("settings")}>Ayarlar'ı aç</button></div>
-                </div>
-              )}
-              {intensity === "trial" && meta && !meta.dry_run && (
-                <div className="note ok">Ücretli mod açık: bu proje MiniMax H3 sunucunuzda gerçek GPU süresiyle üretilir; sanal bütçe tavanı gerçek harcamanın da sınırıdır.</div>
-              )}
             </>
           ) : (
             <dl className="kv">
@@ -168,51 +129,20 @@ export function ScriptPage() {
           )}
           {!newProject && hasShots && <p className="faint small">Yalnızca değişen çekimler yeniden üretilir; değişmeyenler olduğu gibi kalır.</p>}
           <NoteBox id="start" />
-          {!admin && (
-            <details className="sec" style={{ margin: "4px -10px -10px" }}>
-              <summary>Senaryo nasıl yazılır?</summary>
-              <ul className="syntax sec-b">
-                <li><code>İÇ. DÖKÜMHANE - GECE</code>Sahne başlığı; mekân buradan çıkar.</li>
-                <li><code>Kerem kapıya koşar.</code>Aksiyon paragrafı: her paragraf bir çekim.</li>
-                <li><code>{"KEREM\n(tedirgin)\nKimse yok mu?"}</code>Konuşan karakter, duygu, replik.</li>
-                <li><code># SEKANS: Dökümhane</code>Filmi bölümlere ayırır (isteğe bağlı).</li>
-                <li><code>[KARAKTER: Ayşe] [NESNE: Taksi]</code>Konuşmayan karakteri ya da nesneyi çekime bağlar.</li>
-              </ul>
-            </details>
-          )}
         </div>
       </Panel>
 
       <section className="pnl script" data-tour="script-text">
         <header className="pnl-h">
-          <h2>Senaryo</h2><span className="meta mono">{lines} satır · {words} kelime</span>
+          <h2>Senaryo</h2><span className="meta">{scenes ? `${scenes} sahne · ` : ""}{words} kelime</span>
           <span className="grow" />
-          {script != null && <button className="btn ghost" type="button" onClick={() => setScript(null)}>Değişiklikleri geri al</button>}
-          {newProject && <button className="btn ghost" type="button" onClick={() => setScript(meta?.sample_script ?? "")}>Örnek senaryo</button>}
-          {newProject && <button className="btn ghost" type="button" data-tour="book-template" onClick={() => setScript(BOOK_TEMPLATE)}
-            title="Kitap sayfalarından konuşmasız çizgi film için şablon: her sayfa ayrı çekim">Kitap şablonu</button>}
-          {newProject && meta?.trial_script && <button className="btn ghost" type="button" onClick={() => setScript(meta.trial_script!)}>Deneme senaryosu</button>}
+          {script != null && !newProject && <button className="btn ghost" type="button" onClick={() => { setScript(null); setPending(null); setIssue(null); }}>Değişiklikleri geri al</button>}
         </header>
-        <textarea aria-label="Senaryo" spellCheck={false} required minLength={10} value={text} onChange={(e) => setScript(e.target.value)} />
+        <ScriptEditor value={text} known={known} issue={issue}
+          onChange={(x, missing) => { setScript(x); setPending(missing); if (issue) { setIssue(null); note("start", ""); } }} />
       </section>
 
       {admin && !newProject && ov && <Intensity />}
-
-      {admin && <Estimate body={newProject ? { text, preset: intensity } : { project_id: projectId, ...(script != null ? { text } : {}) }}
-        refresh={newProject ? "" : JSON.stringify(ov?.project.settings ?? {}) + (ov?.scenes.length ?? 0)} />}
-
-      {admin && <Panel title="Biçim">
-        <ul className="syntax pad">
-          <li><code># SEKANS: Dökümhane</code>Yeni sekans başlatır; sonraki sahne başlıkları ona aittir.</li>
-          <li><code>İÇ. TERK EDİLMİŞ DÖKÜMHANE - GECE</code>Sahne başlığı (İÇ., DIŞ., İÇ/DIŞ., INT., EXT.). Mekân başlıktan çıkar.</li>
-          <li><code>Kızıl bir ışık kazanların arasından süzülüyor.</code>Aksiyon: her paragraf yeni bir çekim. Koş, atla, patla gibi kelimeler geniş açı ve yüksek aksiyon demektir.</li>
-          <li><code>Kerem bir taksiye biner. [NESNE: Taksi]</code>Nesne: paragraf içindeyse o çekime, tek satırdaysa sahnenin bütün çekimlerine bağlanır.</li>
-          <li><code>CUT TO:</code>Sonraki çekim kesmeyle gelir: kamera açısı değişebilir, mekân ve karakterlerin durumu korunur. Aynı sahne başlığı altındaki diğer çekimler önceki çekimin karesinden devam eder (anahtar kare zinciri); yeni sahne başlığı zinciri kırar.</li>
-          <li><code>{"KEREM\n(tedirgin)\nBurada kimse yok mu?"}</code>Konuşan karakter (büyük harf, en çok 4 kelime), parantezde duygu, ardından replik.</li>
-          <li><code>[KARAKTER: Kerem]</code>Konuşmayan karakter: kadroya girer ve adı geçen çekimlere bağlanır; tek satırdaysa sahnenin bütün çekimlerine.</li>
-          <li><code>EXT. ROOFTOP - SUNSET</code>Senaryo İngilizce de yazılabilir ([CHARACTER: …], [PROP: …]). Ücretli modda Türkçe tarifler sağlayıcıya gitmeden İngilizceye çevrilir.</li>
-        </ul>
-      </Panel>}
     </form>
   );
 }
@@ -221,7 +151,6 @@ export function ScriptPage() {
 const RESOLUTIONS = ["480p", "720p"];
 const H3MAX_RESOLUTIONS = ["480P", "768P", "1080P"];
 const SEEDANCE25_RESOLUTIONS = ["480p", "720p", "1080p"];
-const EDIT_TR: Record<string, string> = { full: "tam", medium: "orta", lightning: "Lightning" };
 
 /** Proje yoğunluğu: test ve tam tur aday sayısı, çözünürlükler ve kimlik eşiği (proje ayarları; PATCH /projects). */
 function Intensity() {
@@ -356,64 +285,6 @@ function Intensity() {
           <button className="btn primary" type="button" disabled={busy || !changes} onClick={save}>Kaydet{changes ? ` (${changes})` : ""}</button>
           {changes > 0 && <button className="btn ghost" type="button" onClick={() => setDraft({})}>Geri al</button>}
         </div>
-      </div>
-    </Panel>
-  );
-}
-
-
-/** Tahmini maliyet (POST /estimate): yeni projede senaryo + ön ayardan, mevcut projede çekimlerden ve proje ayarlarından.
-    Rezervasyonla aynı fiyat fonksiyonları; yazarken 600 ms beklenir. */
-function Estimate({ body, refresh }: { body: Record<string, unknown>; refresh: string }) {
-  const [est, setEst] = useState<CostEstimate | null>(null);
-  const [err, setErr] = useState("");
-  const key = JSON.stringify(body) + refresh;
-  useEffect(() => {
-    if (typeof body.text === "string" && body.text.length < 10) return;
-    const timer = setTimeout(() => {
-      api.post<CostEstimate>("/estimate", body).then((r) => { setEst(r); setErr(""); }).catch((e: Error) => setErr(e.message));
-    }, 600);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const frameTr = (f: string | null) => (f === "qwen_edit" ? "karakterli kare" : f === "qwen" ? "kare" : f === "upload" ? "yüklenen kare" : "kare yok (Ref2VA)");
-  return (
-    <Panel title="Tahmini maliyet" meta={est ? `${est.shots.length} çekim` : ""}>
-      <div className="pad stack">
-        {err && <p className="warn small">{err}</p>}
-        {est && (
-          <>
-            <dl className="kv">
-              <dt>Toplam (tahmini)</dt><dd className="mono">${est.expected_usd.toFixed(2)}</dd>
-              <dt>En çok</dt><dd className="mono">${est.max_usd.toFixed(2)}</dd>
-              <dt>Model yükleme</dt><dd className="mono">{est.model_loads} × soğuk başlatma = ${est.cold_start_usd.toFixed(3)}</dd>
-              {(est.end_frames ?? 0) > 0 && <><dt>Son kareler</dt><dd className="mono">{est.end_frames} × Lightning = ${(est.end_frame_usd ?? 0).toFixed(3)}</dd></>}
-              {((est.cut_in_frames ?? 0) + (est.angles_frames ?? 0)) > 0 && <><dt>Kesme kareleri</dt><dd className="mono">{est.cut_in_frames ?? 0} kırp + iyileştir · {est.angles_frames ?? 0} açı LoRA'sı</dd></>}
-            </dl>
-            <table className="tbl">
-              <thead><tr><th>Çekim</th><th>Kare</th><th>Klip</th><th>Tahmini</th><th>En çok</th></tr></thead>
-              <tbody>
-                {est.shots.map((s) => (
-                  <tr key={s.code}>
-                    <td className="mono">{s.code}<small>{s.billed_seconds} sn · {s.mode === "ref2va" ? "Ref2VA" : s.engine === "h3" ? "FL2VA" : s.engine}</small></td>
-                    <td>{frameTr(s.frame)}{s.frame_usd ? <small className="mono">${s.frame_usd.toFixed(3)}{s.edit_mode ? ` · ${EDIT_TR[s.edit_mode] ?? s.edit_mode}` : ""}</small> : null}
-                      {s.end_frame ? <small className="mono">+ son kare ${(s.end_frame_usd ?? 0).toFixed(3)}</small> : null}
-                      {s.cut_in_usd != null ? <small className="mono">kırp + iyileştir ${s.cut_in_usd.toFixed(3)}{s.cut_place_usd ? " (ara kare dahil)" : ""}</small> : null}
-                      {s.angles_usd != null ? <small className="mono">açı LoRA'sı ${s.angles_usd.toFixed(3)}</small> : null}</td>
-                    <td className="mono">{s.clips}</td>
-                    <td className="mono">${s.expected_usd.toFixed(3)}</td>
-                    <td className="mono">${s.max_usd.toFixed(3)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="faint small">
-              Tahmini: kare + {est.settings.probe_n} test ({est.settings.probe_resolution}) + {est.settings.full_n} tam klip
-              ({est.settings.full_resolution}); tam tur erken durursa daha az. En çok: kimlik kapısının yeniden denemeleri ve
-              {" "}{est.settings.max_correction_rounds} düzeltme turu dahil. {est.dry_run ? "Ücretsiz modda harcama sanaldır, aynı fiyatlarla." : ""}
-            </p>
-          </>
-        )}
       </div>
     </Panel>
   );

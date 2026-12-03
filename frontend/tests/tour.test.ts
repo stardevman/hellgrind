@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BOOK_STEPS, BOOK_TEMPLATE, TOUR_STEPS, tourStepsFor, type TourCtx } from "@/lib/tour";
+import { BOOK_STEPS, TOUR_STEPS, tourStepsFor, type TourCtx } from "@/lib/tour";
 import type { Overview, Scene } from "@/lib/types";
 
 const dir = join(__dirname, "..", "src", "components");
@@ -67,10 +67,5 @@ describe("book tour", () => {
     expect(end.check!(ctx([sc({ keyframe_source: "upload", video_opts: { end_frame: "start" } })]))).toBe(true);
     const loc = BOOK_STEPS.find((s) => s.target === "shot-assets")!;
     expect(loc.check!(ctx([sc({ assets: [{ id: "a", type: "location", name: "Kitap", status: "draft" }] })]))).toBe(false);
-  });
-
-  it("ships a dialogue-free template where every page is its own scene", () => {
-    expect(BOOK_TEMPLATE.match(/^DIŞ\. KİTAP - GÜN$/gm)?.length).toBe(3);
-    expect(BOOK_TEMPLATE).not.toMatch(/^\(.*\)$/m);                 // duygu ipucu (replik) yok
   });
 });

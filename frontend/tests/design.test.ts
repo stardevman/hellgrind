@@ -59,6 +59,14 @@ describe("design contract", () => {
   });
 });
 
+describe("new project form", () => {
+  const PAGE = readFileSync(join(root, "components", "ScriptPage.tsx"), "utf8");
+  it("asks only for a name and a budget (20 USD); the cost estimate, format guide and template buttons are gone", () => {
+    expect(PAGE).toContain('useState("20")');
+    for (const x of ["Tahmini maliyet", 'title="Biçim"', "Üretim yoğunluğu", "Örnek senaryo", "Kitap şablonu", "Deneme senaryosu", "<textarea"]) expect(PAGE).not.toContain(x);
+  });
+});
+
 describe("documented Turkish texts", () => {
   it.each([
     // Faz 9
@@ -78,6 +86,8 @@ describe("documented Turkish texts", () => {
     // Karşılaştırma
     "Karşılaştır", "Adayları karşılaştır", "Perde (1 ↔ 2)", "Bir kare geri", "Denetçide aç",
     // Stüdyo sayfaları ve kalite skoru
+    // Etkileşimli senaryo düzenleyicisi
+    "SEKANS", "SAHNE", "KONUŞMA", "KARAKTER", "NESNE", "Nerede geçiyor?", "Kim konuşuyor?",
     "Senaryo", "Stil", "Varlıklar", "Storyboard", "Kurgu", "Renk", "Teslim", "Zaman çizelgesi", "İzleyici", "Klip şeridi",
     // Sayfa çubuğu, Proje yöneticisi, görünüm anahtarı ve rehber turu
     "Proje yöneticisi", "Yeni film", "Yeni dizi", "Yeni bölüm", "Bağımsız filmler", "Henüz proje yok.", "önce senaryo işlenmeli",
@@ -86,7 +96,7 @@ describe("documented Turkish texts", () => {
     // Ayarlar (ücretli servisler)
     "Ayarlar", "Çalışma modu", "Ücretli moda geç", "Ücretsiz moda dön", "Bağlantıyı sına", "Anahtarı kaydet", "Hesap paneli",
     "Model ve uç noktalar", "Fiyat tablosu", "Doğrula ve kaydet", "Değişiklik kaydı",
-    "MiniMax H3 denemesi", "Deneme senaryosu", "Yalnızca MiniMax H3 (", "gerekmez",
+    "gerekmez",
     "MiniMax H3 · vast.ai", "yalnızca seçtiğiniz çekimlerde", "Video motoru", "makinenin boşta geçen süresi",
     // Animasyon dizisi: çizim türü ve kare tutma
     "Çizim türü", "On twos (12 çizim/sn görünümü)", "Kareler", "her çizim iki kare",
