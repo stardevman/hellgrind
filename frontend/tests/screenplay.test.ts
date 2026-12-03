@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  addScene, addSequence, addSpeech, backspace, cueText, enter, firstIssue, languageOf, markTarget, namesIn, paragraph, parseScript, patch, sceneNumbers, scriptText,
+  addScene, addSequence, addSpeech, backspace, cueText, enter, firstIssue, languageOf, markTarget, namesIn, paragraph, parseScript, patch, sceneNumbers, scriptText, sequenceScenes,
   settle, toggleCut, type Block,
 } from "@/lib/screenplay";
 
@@ -92,6 +92,12 @@ describe("format buttons", () => {
     expect(sceneNumbers(parseScript("# SEKANS: Yuva\n\nDIŞ.\n\nBir.\n\nİki.\n\n# SEKANS: Yol\n\nDIŞ.\n\nÜç."))).toEqual([null, 1, 1, 1, null, 2, 2]);
     expect(sceneNumbers(parseScript("Bir.\n\nDIŞ.\n\nİki."))).toEqual([1, 2, 2]);
     expect(sceneNumbers(forest())).toEqual([null, null]);
+  });
+
+  it("a sequence heading says which scenes it covers", () => {
+    const b = parseScript("# SEKANS: Yuva\n\nDIŞ.\n\nBir.\n\nDIŞ.\n\nİki.\n\n# SEKANS: Yol\n\nDIŞ.\n\nÜç.\n\n# SEKANS: Boş");
+    const at = b.flatMap((x, i) => (x.type === "sequence" ? [i] : []));
+    expect(at.map((i) => sequenceScenes(b, sceneNumbers(b), i))).toEqual(["Sahne 1–2", "Sahne 3", ""]);
   });
 
   it("a sequence always sits before a scene heading, otherwise the parser would not apply it", () => {

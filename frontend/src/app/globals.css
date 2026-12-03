@@ -785,9 +785,12 @@ select.sc-chip option { background: var(--raised); }
 .sc-doc { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 22px max(38px, calc((100% - 760px) / 2)) 0 max(24px, calc((100% - 760px) / 2)); font-size: 15.5px; line-height: 1.65; }
 .sc-b { position: relative; flex: none; padding: 5px 0; border-radius: 6px; }
 .sc-b.sequence, .sc-b.scene, .sc-b.transition, .sc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sc-b.sequence:not(:first-child) { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); border-radius: 0; }
+/* Sekans filmin bölümüdür: sahne şeritlerinden geniş boşluk, kalın çizgi ve büyük başlıkla ayrılır */
+.sc-b.sequence { margin-left: -22px; padding: 0 8px 0 22px; border-radius: 0; }
+.sc-b.sequence:not(:first-child) { margin-top: 64px; padding-top: 20px; border-top: 2px solid #6a6a73; }
+.sc-range { margin-left: auto; font-variant-numeric: tabular-nums; }
 .sc-b.scene:not(:first-child) { margin-top: 18px; }
-.sc-b.sequence + .sc-b.scene { margin-top: 2px; }
+.sc-b.sequence + .sc-b.scene { margin-top: 18px; }
 .sc-b.transition { margin-top: 10px; }
 /* Sahne: numaralı gri başlık şeridi ve son paragrafına kadar inen çizgi. Tek sakin renk: yeşil, sarı ve kırmızı farka aittir */
 .sc-b.in-scene { --in: 22px; }
@@ -810,7 +813,7 @@ select.sc-chip option { background: var(--raised); }
 .sc-grow > textarea, .sc-in > input { grid-area: 1 / 1; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font-family: inherit; font-size: inherit; line-height: inherit; font-weight: inherit; letter-spacing: inherit; outline: none; }
 .sc-grow > textarea { resize: none; overflow: hidden; overflow-wrap: anywhere; }
 .sc ::placeholder { color: var(--text-3); opacity: 1; }
-.sc-title { font-size: 19px; font-weight: 600; line-height: 28px; min-width: 120px; }
+.sc-title { font-size: 24px; font-weight: 600; line-height: 34px; min-width: 120px; }
 .sc-place { font-weight: 600; line-height: 28px; min-width: 60px; }
 .sc-place:focus-within, .sc-title:focus-within { box-shadow: 0 1.5px 0 var(--accent); }
 .sc-chip-in { height: 28px; padding: 0 11px; border: 1.5px solid var(--line-2); border-radius: 8px; font-size: 12.5px; font-weight: 500; line-height: 25px; }
@@ -840,7 +843,8 @@ select.sc-chip option { background: var(--raised); }
 .sc-b.new::before, .sc-b.changed::before { content: ""; position: absolute; left: -14px; top: 5px; bottom: 5px; width: 3px; border-radius: 2px; background: var(--ok); }
 .sc-b.changed::before { background: var(--warn); }
 .sc-b.speech.new::before, .sc-b.speech.changed::before { left: -2px; }
-.sc-b.scene.new::before, .sc-b.scene.changed::before { left: 8px; }
+.sc-b:is(.scene, .sequence):is(.new, .changed)::before { left: 8px; }
+.sc-b.sequence .sc-flag { top: auto; bottom: 8px; margin-right: 8px; }
 .sc-flag { position: absolute; right: 100%; top: 9px; margin-right: 30px; font-size: 11.5px; line-height: 16px; color: var(--ok); }
 .sc-was, .sc-gone { display: flex; align-items: baseline; gap: 8px; width: 100%; margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--text-3); }
 .sc-was > span, .sc-gone > s { flex: 1; min-width: 0; }

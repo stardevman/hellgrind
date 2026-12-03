@@ -8,7 +8,7 @@ import {
 import { createPortal } from "react-dom";
 import {
   CONTINUOUS, CUT, HINTS, PREFIXES, TIMES, addScene, addSequence, addSpeech, anchor, backspace, continueAfter, copyOf, cueText, enter, firstIssue, indexOf, insertBefore,
-  isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, sceneNumbers, scriptText, settle, toggleCut, upper,
+  isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, sceneNumbers, scriptText, sequenceScenes, settle, toggleCut, upper,
   type Block, type Edit, type MarkKind, type Of,
 } from "@/lib/screenplay";
 import { plain, revisionText, wordDiff, type Piece, type Revision } from "@/lib/revision";
@@ -197,6 +197,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
           <span className="sc-chip">SEKANS</span>
           <Combo main className="sc-title" label="Sekans adı" placeholder="Bölümün adı" value={b.title}
             onChange={(x) => set(b.id, { title: x }, "title")} onEnter={() => apply(continueAfter(now.current, b.id))} />
+          <span className="sc-note sc-range">{sequenceScenes(blocks, numbers, i)}</span>
           <Remove label="Sekansı kaldır" onClick={() => drop(b.id)} />
         </>
       );

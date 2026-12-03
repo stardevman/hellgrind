@@ -208,6 +208,12 @@ export function sceneNumbers(blocks: Block[]): (number | null)[] {
     return first < 0 || n === 0 || b.type === "sequence" ? null : n;
   });
 }
+/** Sekansın kapsadığı sahneler: "Sahne 7–18"; altında sahne başlığı yoksa boş. */
+export function sequenceScenes(blocks: Block[], numbers: (number | null)[], at: number): string {
+  const end = blocks.findIndex((b, i) => i > at && b.type === "sequence");
+  const own = numbers.slice(at, end < 0 ? undefined : end).filter((_, i) => blocks[at + i].type === "scene");
+  return own.length ? `Sahne ${own[0]}${own.length > 1 ? `–${own[own.length - 1]}` : ""}` : "";
+}
 export const isBlank = (b?: Block) => b?.type === "action" && !b.text.trim() && !b.characters.length && !b.props.length;
 const splice = (blocks: Block[], at: number, remove: number, ...add: Block[]) => [...blocks.slice(0, at), ...add, ...blocks.slice(at + remove)];
 export const indexOf = (blocks: Block[], id: number) => blocks.findIndex((b) => b.id === id);
