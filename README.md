@@ -128,7 +128,7 @@ aynı görünüm açılır.
    - Yazdıklarınız kendiliğinden taslak olarak saklanır (yalnızca bu tarayıcıda; yeni proje ve her proje için ayrı): başka
      sayfaya geçince, yenileyince ya da tarayıcı kapanınca kaybolmaz. Senaryo işlenince taslak silinir; **Taslağı sil** /
      **Değişiklikleri geri al** taslağı atar.
-   **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Açık projede soldaki kutuda yalnızca bütçe ve (yönetici modunda)
+   **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Açık projede soldaki kutuda yalnızca proje adı, bütçe ve (yönetici modunda)
    video motoru durur; kalan üretim ayarları **Ayarlar › Üretim ayarları**'ndadır.
 
    **İşlenmiş senaryoyu değiştirmek:** düzenleyici farkı işlenmiş senaryoya göre gösterir. Yeni paragraf yeşil çizgili ve *Yeni*

@@ -1,7 +1,7 @@
 "use client";
-/* Senaryo sayfası: solda küçük bir kutu (yeni projede ad ve sanal bütçe; açık projede bütçe ve video motoru, diğer üretim
+/* Senaryo sayfası: solda küçük bir kutu (yeni projede ad ve sanal bütçe; açık projede ad, bütçe ve video motoru, diğer üretim
    ayarları Ayarlar'da) ve altında Biçim kutusu, yanında etkileşimli senaryo düzenleyicisi (ScriptEditor). Mevcut projede yalnızca değişen çekimler yeniden üretilir. */
-import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { api, fetcher } from "@/lib/api";
 import { readDraft, writeDraft } from "@/lib/draft";
@@ -141,7 +141,7 @@ function ScriptForm() {
     // Mevcut projede tarayıcı doğrulaması kapalı: bütçe ayrı kaydedilir, senaryonun gönderimini engellemesin.
     <form className={`page two-l ${newProject ? "" : "script-open"}`.trim()} noValidate={!newProject} onSubmit={submit}>
       <div className="script-side">
-      <Panel title={newProject ? "Yeni proje" : "Proje"} meta={newProject ? "" : project?.title} tour="script-form"
+      <Panel title={newProject ? "Yeni proje" : "Proje"} tour="script-form"
         tools={creating && projects && projects.length > 0 ? <button className="btn ghost" type="button" onClick={() => setCreating(false)}>Vazgeç</button> : undefined}>
         <div className="pad stack">
           {newProject ? (
@@ -202,29 +202,44 @@ function ScriptForm() {
   );
 }
 
-/** Açık projede günlük işte gereken iki ayar: bütçe ve (yönetici) video motoru. Gerisi Ayarlar › Üretim ayarları'nda. */
+/** Açık projede günlük işte gerekenler: ad, bütçe ve (yönetici) video motoru. Gerisi Ayarlar › Üretim ayarları'nda. */
 function ProjectBasics() {
   const { ov, meta, admin, busy, act, note, setPage } = usePanel();
   const p = ov?.project;
+  const [name, setName] = useState<string | null>(null);
   const [budget, setBudget] = useState<string | null>(null);
   if (!p) return <p className="faint small">Yükleniyor…</p>;
   const save = (body: Record<string, unknown>, done: string) => act(async () => {
     await api.patch(`/projects/${p.id}`, body);
-    setBudget(null);
+    if ("title" in body) setName(null); else setBudget(null);
     note("start", done, "ok");
   }, "start");
+  const saveName = () => {
+    const title = name?.trim();
+    if (title && title !== p.title) void save({ title }, "Proje adı değişti.");
+    else setName(null);
+  };
   const saveBudget = () => {
     const n = Number(budget);
     if (budget !== null && n > 0 && n !== p.budget_limit_usd) void save({ budget_limit_usd: n }, `Bütçe $${n.toFixed(2)} oldu.`);
     else setBudget(null);
   };
   const engine = String((p.settings as Record<string, unknown>).draft_engine ?? "");
+  /** Enter kaydeder (senaryoyu göndermez), Esc yazılanı bırakır. */
+  const keys = (cancel: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
+    if (e.key === "Escape") cancel();
+  };
   return (
     <>
+      <label className="field">Proje adı
+        <input type="text" maxLength={200} disabled={busy} value={name ?? p.title} onChange={(e) => setName(e.target.value)}
+          onBlur={saveName} onKeyDown={keys(() => setName(null))} />
+      </label>
       <p className="faint small">{ov.scenes.filter((x) => !x.left_script).length} çekim · {ov.sequences.length} sekans · harcanan <span className="mono">${p.spent_usd.toFixed(2)}</span></p>
       <label className="field">Bütçe (USD)
         <input type="number" min={0.01} step="any" disabled={busy} value={budget ?? String(p.budget_limit_usd)} onChange={(e) => setBudget(e.target.value)}
-          onBlur={saveBudget} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } if (e.key === "Escape") setBudget(null); }} />
+          onBlur={saveBudget} onKeyDown={keys(() => setBudget(null))} />
       </label>
       {admin && (
         <label className="field">Video motoru (yeni çekimler)
