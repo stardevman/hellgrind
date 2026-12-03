@@ -169,13 +169,13 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
     if (k === "y" || e.shiftKey) travel(future, past); else travel(past, future);
   };
 
-  const tools: { label: string; title: string; on?: boolean; run: () => void }[] = [
-    { label: CUT, title: "Bu paragraf kesmeyle gelir: kamera açısı değişir, mekân aynı kalır. Yeniden basınca kalkar.", on: Boolean(lead.cut), run: () => apply(toggleCut(now.current, active)) },
-    { label: "SEKANS", title: "Bu paragrafla filmin yeni bir bölümü başlar", on: Boolean(lead.sequence), run: () => apply(addSequence(now.current, active)) },
-    { label: "SAHNE", title: "Bu paragrafla yeni bir sahne başlar: nerede ve ne zaman", on: Boolean(lead.scene), run: () => apply(addScene(now.current, active)) },
-    { label: "KONUŞMA", title: "Bir karakterin repliği: adı, duygusu ve sözü", run: () => apply(addSpeech(now.current, active)) },
-    { label: "KARAKTER", title: "Bu paragrafta görünen, konuşmayan karakter. İmleç sahne başlığındaysa sahnenin tamamında görünür.", run: () => mark("characters") },
-    { label: "NESNE", title: "Bu paragrafta görünmesi gereken nesne. İmleç sahne başlığındaysa sahnenin tamamında görünür.", run: () => mark("props") },
+  const tools: { label: string; icon: ReactNode; title: string; on?: boolean; run: () => void }[] = [
+    { label: CUT, icon: <Icon.razor />, title: "Bu paragraf kesmeyle gelir: kamera açısı değişir, mekân aynı kalır. Yeniden basınca kalkar.", on: Boolean(lead.cut), run: () => apply(toggleCut(now.current, active)) },
+    { label: "SEKANS", icon: <Icon.bookmark />, title: "Bu paragrafla filmin yeni bir bölümü başlar", on: Boolean(lead.sequence), run: () => apply(addSequence(now.current, active)) },
+    { label: "SAHNE", icon: <Icon.clapper />, title: "Bu paragrafla yeni bir sahne başlar: nerede ve ne zaman", on: Boolean(lead.scene), run: () => apply(addScene(now.current, active)) },
+    { label: "KONUŞMA", icon: <Icon.chat />, title: "Bir karakterin repliği: adı, duygusu ve sözü", run: () => apply(addSpeech(now.current, active)) },
+    { label: "KARAKTER", icon: <Icon.person />, title: "Bu paragrafta görünen, konuşmayan karakter. İmleç sahne başlığındaysa sahnenin tamamında görünür.", run: () => mark("characters") },
+    { label: "NESNE", icon: <Icon.assets />, title: "Bu paragrafta görünmesi gereken nesne. İmleç sahne başlığındaysa sahnenin tamamında görünür.", run: () => mark("props") },
   ];
 
   /** Değişen paragrafta ya da replikte yeni kelimeler (metnin arkasında boyanır). */
@@ -290,7 +290,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
     <div className="sc" onKeyDown={keys}>
       {/* Düğmeler odağı almaz: imleç yazılan paragrafta kalır. */}
       <div className="sc-bar" role="toolbar" aria-label="Senaryo biçimleri" data-tour="script-format" onMouseDown={(e) => e.preventDefault()}>
-        {tools.map((t) => <button key={t.label} type="button" className="sc-chip" title={t.title} aria-pressed={t.on} onClick={t.run}>{t.label}</button>)}
+        {tools.map((t) => <button key={t.label} type="button" className="sc-chip" title={t.title} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.label}</button>)}
         <span className="grow" />
         {summary && <button type="button" className="sc-sum" title="Sıradaki değişikliğe git" disabled={!showChanges} onClick={nextChange}>{summary}</button>}
         {summary && <button type="button" className="btn ghost" onClick={() => setShowChanges(!showChanges)}

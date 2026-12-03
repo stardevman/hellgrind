@@ -50,6 +50,10 @@ export const Icon = {
   pointer: () => S(<path d="M5 3l14 7-6 2-2 6z" />),
   razor: () => S(<><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M8.6 7.5L20 18M8.6 16.5L20 6" /></>),
   magnet: () => S(<><path d="M6 3v8a6 6 0 0 0 12 0V3" /><path d="M6 7h4M14 7h4" /></>),
+  /* Senaryo biçimleri */
+  bookmark: () => S(<path d="M6 3h12v18l-6-5-6 5z" />),
+  clapper: () => S(<><path d="M3 10h18v10H3zM3 10l-.7-3.6L19.6 3l.7 3.6z" /><path d="M7.5 5.4l2.6 3.3M13 4.3l2.6 3.3" /></>),
+  person: () => S(<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></>),
   translate: () => S(<><path d="M3 5h10M8 3v2M11 5c-1 4-4 7-8 9" /><path d="M5 9c1 2 4 4 6 5" /><path d="M12 21l4.5-10L21 21M13.6 17.5h5.8" /></>),
   undo: () => S(<><path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></>),
   redo: () => S(<><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></>),

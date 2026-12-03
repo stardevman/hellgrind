@@ -769,6 +769,9 @@ button.card:hover { border-color: var(--line-2); background: var(--hover); }
 .sc { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #151518; }
 .sc-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .sc-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 1.5px solid #6a6a73; border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; font-weight: 500; letter-spacing: .01em; white-space: nowrap; }
+.sc-bar .sc-chip { gap: 6px; padding: 0 12px 0 9px; }
+.sc-bar .sc-chip svg { flex: none; width: 15px; height: 15px; color: var(--text-2); }
+.sc-bar .sc-chip[aria-pressed="true"] svg { color: inherit; }
 button.sc-chip:hover, select.sc-chip:hover { background-color: var(--hover); border-color: #8b8b95; }
 button.sc-chip:active { background: var(--accent-soft); }
 button.sc-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: #ffd9c2; }
