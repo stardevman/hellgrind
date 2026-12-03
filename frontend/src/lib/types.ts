@@ -333,6 +333,8 @@ export interface Scene {
   /** Çekim süresinin kaynağı: script (senaryodan tahmin) ya da voice (sekans ses kilidinde ölçülen sesten). */
   duration_source?: "script" | "voice";
   correction_count: number; characters: string[]; final_url: string | null;
+  /** Metni senaryodan çıkarıldı: filmde yok, kendiliğinden üretilmez; "Filme geri al" döndürür. */
+  left_script?: boolean;
   assets: SceneAssetRef[]; missing: SceneAssetRef[]; tracks: Track[]; variations: Variation[];
   /** MiniMax H3 koşulu: fl2va (ilk kareden) | ref2va (karakter referans setiyle). */
   /** Geçerli H3 koşulu (yönetmenin seçimi ya da otomatik); h3_mode_explicit: seçim (null = otomatik). */

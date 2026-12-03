@@ -196,7 +196,7 @@ def state(s, project_id) -> dict:
     engine = effective_tts_engine(cfg)
     names = {c.id: c.name for c in s.scalars(episode_characters_q(project_id))}
     seqs = list(s.scalars(select(Sequence).where(Sequence.project_id == project_id).order_by(Sequence.seq_order)))
-    scenes = list(s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order)))
+    scenes = list(s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)))
     groups = []
     for q in seqs + [None]:
         shots = [shot_state(s, sc, names, engine) for sc in scenes if (sc.sequence_id == (q.id if q else None))]
@@ -232,7 +232,7 @@ def ensure_temp(project_id: str, sequence_id: str | None = None) -> list[str]:
     with session_scope() as s:
         cfg = project_settings(s.get(Project, project_id).settings)
         engine = effective_tts_engine(cfg)
-        q = select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order)
+        q = select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)
         if sequence_id:
             q = q.where(Scene.sequence_id == sequence_id)
         work = [(sc, [t for t in dialogue(s, sc.id)
@@ -346,7 +346,7 @@ def ensure_editable(s, sc: Scene) -> None:
 def lock(s, seq: Sequence) -> dict:
     """Sekansın sesini kilitler. Her replik ölçülmüş olmalı. Görüntüsü üretilmemiş çekimlerin süresi ve replik
     ofsetleri sesten yeniden hesaplanır; üretilmiş çekimlerde yalnızca fark listelenir (yeniden üretim yok)."""
-    scenes = list(s.scalars(select(Scene).where(Scene.sequence_id == seq.id).order_by(Scene.seq_order)))
+    scenes = list(s.scalars(select(Scene).where(Scene.sequence_id == seq.id, Scene.left_script.is_(False)).order_by(Scene.seq_order)))
     per = [(sc, dialogue(s, sc.id)) for sc in scenes]
     unmeasured = sum(1 for _, ts in per for t in ts if not (t.file_key and t.duration_s))
     if unmeasured:

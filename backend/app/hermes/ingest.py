@@ -7,6 +7,9 @@ Kadrodaki her karakter, başlıktaki her mekân ve [NESNE: ...] ile işaretlenen
 durumunda oluşturulur ve çekime bağlanır. Taslak varlıkla üretim başlamaz (hermes/lint.py); yönetmen referansları
 onaylayıp kilitleyince başlar.
 
+Değişen senaryo projedeki çekimlerle metne göre eşlenir (hermes/revise.py): araya eklenen sahne diğer çekimleri kaydırmaz,
+senaryodan çıkan çekim silinmez ama filmden çıkar ve kendiliğinden üretilmez.
+
 Aynı senaryoyu yeniden yüklemek hiçbir şeyi değiştirmemeli: sahne alanları aynı değerlerle yazılır ve içeriği
 değişmeyen ses kanalları korunur; böylece Stateless Re-render planı boş çıkar ve para harcanmaz.
 """
@@ -21,7 +24,7 @@ from app.core.chain import sync_seams
 from app.core.hashing import stable_hash
 from app.db import session_scope
 from app.engine.providers import route_engine
-from app.hermes import rules
+from app.hermes import revise, rules
 from app.models import Asset, AudioTrack, Character, EpisodeAsset, Project, Scene, SceneAsset, SceneCharacter, Sequence, TimelineTrack
 
 log = logging.getLogger("hellgrind.hermes")
@@ -151,6 +154,8 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
     with session_scope() as s:
         # Aynı projeye eşzamanlı iki senaryo yüklemesi (project_id, scene_code) benzersizliğine çarpmasın.
         project = s.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
+        # önceki senaryoda yazan çekimler: yalnızca onlar "senaryodan çıkmış" sayılabilir (API'den eklenmiş çekim yerinde kalır)
+        written = {script_text(sh) for sh in rules.parse(project.script_source)["shots"]} if project.script_source else set()
         project.script_source = text
 
         seqs = _write_sequences(s, project_id, parsed)
@@ -160,7 +165,14 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
             ensure_character(s, book, project_id, name, chars)
         s.flush()
 
-        existing = {sc.scene_code: sc for sc in s.scalars(select(Scene).where(Scene.project_id == project_id))}
+        before = list(s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)))
+        existing = {sc.scene_code: sc for sc in before}
+        codes, removed = revise.assign_codes([script_row(sc) for sc in before if from_script(sc)],
+                                             [(sh["scene_id"], script_text(sh)) for sh in parsed["shots"]])
+        gone = written - {script_text(sh) for sh in parsed["shots"]}             # aynı metinli ikinci bir çekim de yerinde kalır
+        removed = [code for code in removed if existing[code].left_script or existing[code].script_text in gone]
+        for shot, code in zip(parsed["shots"], codes):
+            shot["scene_id"] = code
         from app.config import project_settings
         engine_cfg = project_settings(s.get(Project, project_id).settings)    # projenin taslak motoru
         for order, shot in enumerate(parsed["shots"], start=1):
@@ -194,24 +206,62 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
                     setattr(sc, key, value)
                 sc.prompt_spec = {**(sc.prompt_spec or {}), **prompt}    # düzeltme turlarının eklediği anahtarlar kalır
                 sc.engine = route_engine(sc, engine_cfg)
+                if sc.left_script:                          # metni senaryoya geri geldi: çekim filme döner
+                    sc.left_script, sc.in_cut = False, True
                 updated.append(shot["scene_id"])
             s.flush()
             _write_cast(s, sc, shot, chars)
             _write_assets(s, sc, shot, book)
             _write_tracks(s, sc, shot, chars, keep_timing=voice_locked)
+        newly = [code for code in removed if not existing[code].left_script]
+        _settle_order(s, project_id, before, codes, removed)
         music = _write_sequence_music(s, project_id, seqs, parsed["shots"]) if auto_music else []
         sync_seams(s, project_id)                          # geçişler ve zincirden gelen karakterler (core/chain.py)
         _board_approval_default(s, project)
 
-    orphaned = sorted(set(existing) - {shot["scene_id"] for shot in parsed["shots"]})
+    orphaned = sorted(newly)                                # yalnızca bu yüklemede çıkanlar
     if orphaned:
-        log.warning("senaryoda artık olmayan sahneler korunuyor (silinmedi): %s", orphaned)
+        log.warning("senaryodan çıkan çekimler filmden çıkarıldı (silinmedi): %s", orphaned)
     return {"cast": parsed["cast"], "shots": len(parsed["shots"]), "created": created, "updated": updated,
             "unchanged": unchanged, "orphaned": orphaned, "assets_created": book.created, "assets_linked": book.linked,
             "sequences": [{"code": q["code"], "title": q["title"],
                            "shots": sum(sh.get("sequence", DEFAULT_SEQUENCE["code"]) == q["code"] for sh in parsed["shots"])}
                           for q in parsed.get("sequences") or [DEFAULT_SEQUENCE]],
             "music_created": music}
+
+
+def from_script(sc) -> bool:
+    """Senaryodan gelen çekim; Kurgu'dan eklenen klip (dış çekim, senaryo metni yok) eşlemeye girmez."""
+    return bool(sc.script_text)
+
+
+def script_row(sc) -> revise.Row:
+    worked = sc.visual_hash or sc.final_video_key or sc.draft_video_key or sc.keyframe_key or sc.board_key or sc.external_key
+    return revise.Row(sc.scene_code, sc.script_text, fresh=not worked, left=bool(sc.left_script))
+
+
+def _settle_order(s, project_id: str, before: list, codes: list[str], removed: list[str]) -> None:
+    """Film sırası: senaryonun sırası; senaryoda yazmayan çekim (Kurgu'dan ya da API'den eklenen) önündeki çekimi izler;
+    senaryodan çıkanlar sonda, filmin dışında."""
+    scripted = {*codes, *removed}
+    rows = {sc.scene_code: sc for sc in s.scalars(select(Scene).where(Scene.project_id == project_id))}
+    after: dict[str | None, list] = {}
+    previous = None
+    for sc in before:
+        if sc.scene_code in scripted:
+            previous = sc.scene_code if sc.scene_code not in removed else previous
+        else:
+            after.setdefault(previous, []).append(sc)
+    order = list(after.get(None, ()))
+    for code in codes:
+        order += [rows[code], *after.get(code, ())]
+    for code in removed:
+        sc = rows[code]
+        if not sc.left_script:
+            sc.left_script, sc.in_cut = True, False
+        order.append(sc)
+    for n, sc in enumerate(order, start=1):
+        sc.seq_order = n
 
 
 def _write_sequences(s, project_id: str, parsed: dict) -> dict:

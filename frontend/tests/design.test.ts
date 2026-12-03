@@ -87,7 +87,7 @@ describe("documented Turkish texts", () => {
     "Karşılaştır", "Adayları karşılaştır", "Perde (1 ↔ 2)", "Bir kare geri", "Denetçide aç",
     // Stüdyo sayfaları ve kalite skoru
     // Etkileşimli senaryo düzenleyicisi
-    "SEKANS", "SAHNE", "KONUŞMA", "KARAKTER", "NESNE", "Nerede geçiyor?", "Kim konuşuyor?", "Taslak kaydedildi", "Video modeline giden İngilizce", "Filmi kaydet", "Taslağı sil",
+    "SEKANS", "SAHNE", "KONUŞMA", "KARAKTER", "NESNE", "Nerede geçiyor?", "Kim konuşuyor?", "Taslak kaydedildi", "Video modeline giden İngilizce", "Filmi kaydet", "Taslağı sil", "Eskisine dön", "Geri getir", "Değişiklikleri işle", "Diğer üretim ayarları", "Üretim ayarları",
     "Senaryo", "Stil", "Varlıklar", "Storyboard", "Kurgu", "Renk", "Teslim", "Zaman çizelgesi", "İzleyici", "Klip şeridi",
     // Sayfa çubuğu, Proje yöneticisi, görünüm anahtarı ve rehber turu
     "Proje yöneticisi", "Yeni film", "Yeni dizi", "Yeni bölüm", "Bağımsız filmler", "Henüz proje yok.", "önce senaryo işlenmeli",

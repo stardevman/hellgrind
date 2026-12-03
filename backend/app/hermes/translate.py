@@ -250,7 +250,7 @@ def project_texts(s, project_id: str) -> tuple[list[tuple[str, str | None]], lis
     from app.models import Asset, Scene, SceneAsset
     from app.style import bible
     out: list[tuple[str | None, str | None]] = []
-    scenes = list(s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order)))
+    scenes = list(s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)))
     for sc in scenes:
         spec = sc.prompt_spec or {}
         out += [(x, spec.get("lang")) for x in (*split_prompt(spec.get("prompt"), sc.description), sc.director_note)]

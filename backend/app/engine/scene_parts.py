@@ -103,7 +103,9 @@ def scene_shots(s, sc) -> list:
     q = select(Scene).where(Scene.project_id == sc.project_id)
     q = q.where(Scene.sequence_id == sc.sequence_id) if sc.sequence_id is not None else q.where(Scene.sequence_id.is_(None))
     key = heading_key(sc)
-    return [x for x in s.scalars(q.order_by(Scene.seq_order, Scene.scene_code)) if heading_key(x) == key]
+    # senaryodan çıkan çekim sahnenin ortak isteğine girmez (kendisi sorulursa yalnız kalır)
+    return [x for x in s.scalars(q.order_by(Scene.seq_order, Scene.scene_code))
+            if heading_key(x) == key and bool(x.left_script) == bool(sc.left_script)]
 
 
 def chunk(shots: list, engine: str) -> list[list]:

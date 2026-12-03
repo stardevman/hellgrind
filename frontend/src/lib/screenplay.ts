@@ -30,6 +30,9 @@ export function restoreBlocks(x: unknown): Block[] | null {
   return Array.isArray(x) && x.length > 0 && x.every(valid) ? x.map((b) => ({ ...b, id: uid() }) as Block) : null;
 }
 
+/** Aynı içerikle yeni kimlikli blok (silinen paragrafı geri getirmek için). */
+export const copyOf = (b: Block): Block => ({ ...b, id: uid() });
+
 export const PREFIXES: Record<Lang, string[]> = { tr: ["İÇ.", "DIŞ.", "İÇ/DIŞ."], en: ["INT.", "EXT.", "INT/EXT."] };
 export const TIMES: Record<Lang, string[]> = {
   tr: ["GÜNDÜZ", "GECE", "SABAH", "ŞAFAK", "GÜN BATIMI", "AKŞAM"],
@@ -206,6 +209,12 @@ export const indexOf = (blocks: Block[], id: number) => blocks.findIndex((b) => 
 /** Alan değişikliği: blok artık kaynak satırlarından değil alanlarından yazılır. */
 export const patch = (blocks: Block[], id: number, fields: object): Block[] =>
   blocks.map((b) => (b.id === id ? ({ ...b, ...fields, raw: undefined } as Block) : b));
+
+/** Bloğu verilen bloğun önüne koyar (before null: sona). */
+export function insertBefore(blocks: Block[], before: number | null, block: Block): Block[] {
+  const at = before == null ? -1 : indexOf(blocks, before);
+  return at < 0 ? [...blocks, block] : splice(blocks, at, 0, block);
+}
 
 export function remove(blocks: Block[], id: number): Block[] {
   const next = blocks.filter((b) => b.id !== id);

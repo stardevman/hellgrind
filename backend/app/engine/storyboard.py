@@ -233,7 +233,7 @@ def state_critical(s, scene, key: str | None, frame: str, style) -> bool:
     if frame == "start" and any(kind == flip for _, kind in compose_for_scene(
             scene, load_characters(s, scene.id), load_assets(s, scene.id), style).events):
         return True
-    q = select(Scene).where(Scene.project_id == scene.project_id, Scene.seq_order > scene.seq_order)
+    q = select(Scene).where(Scene.project_id == scene.project_id, Scene.seq_order > scene.seq_order, Scene.left_script.is_(False))
     if scene.sequence_id is not None:
         q = q.where(Scene.sequence_id == scene.sequence_id)
     for nxt in s.scalars(q.order_by(Scene.seq_order)):
@@ -296,7 +296,7 @@ def auto_state_reference(s, scene, ch, key: str, probe: dict, cfg: dict, style) 
     from app.quality import gate, scorer
     if gate.scorer_mode() != "real":
         return None
-    q = select(Scene).where(Scene.project_id == scene.project_id, Scene.seq_order < scene.seq_order)
+    q = select(Scene).where(Scene.project_id == scene.project_id, Scene.seq_order < scene.seq_order, Scene.left_script.is_(False))
     if scene.sequence_id is not None:
         q = q.where(Scene.sequence_id == scene.sequence_id)
     version = style.version if style else None

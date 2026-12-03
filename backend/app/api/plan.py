@@ -330,7 +330,8 @@ def _plan_all(s: Session, project_id: str, mode: str, allowed: Stage | None, bat
               blocked: dict, capped: list, awaiting: list, plans: list | None = None, post_only: bool = False,
               restyle: bool = False, voice: list | None = None) -> bool:
     frozen = False
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order)).all():
+    # senaryodan çıkan çekim kendiliğinden üretilmez (para harcanmasın); tek çekim isteği yine çalışır
+    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)).all():
         if frozen or killswitch.is_frozen(project_id):
             frozen, planned[sc.scene_code] = True, []
             continue

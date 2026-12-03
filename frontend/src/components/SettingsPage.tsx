@@ -12,10 +12,12 @@ import { COMFY_KIND_TR } from "@/lib/i18n";
 import type { ComfyState, PricingTable, ProbeResult, ReplacementJob, ReplacementState, Service, ServiceField, SettingsState, SetupLog, TlsState } from "@/lib/types";
 import type { ConsentState } from "@/lib/consent";
 import { Icon } from "./icons";
+import { takeSection } from "@/lib/settingsSection";
 import { FrameRatePanel } from "./FrameRatePanel";
+import { ProductionPanel } from "./ProductionPanel";
 import { NoteBox, Panel, Section } from "./ui";
 
-type Sec = "status" | "view" | "fps" | "mode" | Service["id"] | "pricing" | "audit";
+type Sec = "status" | "view" | "production" | "fps" | "mode" | Service["id"] | "pricing" | "audit";
 
 const tone = (ok: boolean | null) => (ok === true ? "ok" : ok === false ? "bad" : "warn");
 
@@ -720,7 +722,7 @@ function AdminSettings() {
   const { busy, setHistory } = usePanel();
   const { data: st, mutate } = useSWR<SettingsState>("/settings", fetcher, { refreshInterval: POLL_MS * 2 });
   const { data: prices } = useSWR<{ table: PricingTable }>("/settings/pricing", fetcher, { revalidateOnFocus: false });
-  const [sec, setSec] = useState<Sec>("status");
+  const [sec, setSec] = useState<Sec>(() => (takeSection() as Sec | null) ?? "status");
   if (!st) return <p className="loading">Yükleniyor…</p>;
   const refresh = () => { void mutate(); };
   const svc = st.services.find((s) => s.id === sec);
@@ -736,7 +738,7 @@ function AdminSettings() {
           {item("view", "Kullanıcı ve yönetici", <span className="st info">yönetici</span>)}
         </ul>
         <div className="side-h">Proje</div>
-        <ul className="list">{item("fps", "Kare hızı", "")}</ul>
+        <ul className="list">{item("production", "Üretim ayarları", "")}{item("fps", "Kare hızı", "")}</ul>
         <div className="side-h">Mod</div>
         <ul className="list">{item("mode", "Çalışma modu", <span className={`st ${st.dry_run ? "ok" : "bad"}`}>{st.dry_run ? "ücretsiz" : "ücretli"}</span>)}</ul>
         <div className="side-h">Servisler</div>
@@ -755,6 +757,7 @@ function AdminSettings() {
       </Panel>
 
       {sec === "status" ? <StatusView />
+        : sec === "production" ? <ProductionPanel />
         : sec === "fps" ? <FrameRatePanel />
         : sec === "view" ? <ViewModeView />
         : sec === "mode" ? <ModeView st={st} onSaved={refresh} />

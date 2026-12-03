@@ -115,7 +115,7 @@ aynı görünüm açılır.
 
 1. **Senaryo** sayfası: henüz proje yoksa **Yeni proje** formu açılır: proje adı ve sanal bütçe (20 USD gelir). Üretim
    yoğunluğu sorulmaz; yeni proje *Önizleme* ön ayarıyla açılır (çoklu aday modunda en çok 4 test ve 8 tam klip), sonradan
-   yönetici modunda Senaryo › **Yoğunluk**'tan değişir. Senaryo, yanındaki **etkileşimli düzenleyiciye** yazılır:
+   yönetici modunda Ayarlar › **Üretim ayarları**'ndan değişir. Senaryo, yanındaki **etkileşimli düzenleyiciye** yazılır:
    - Ne olduğunu düz paragraflarla yazın; her paragraf bir çekimdir. <kbd>Enter</kbd> yeni paragraf açar, paragrafın başında
      <kbd>Backspace</kbd> öncekiyle birleştirir, <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> geri alır ve yineler.
    - Üstteki düğmeler imlecin olduğu paragrafa biçim ekler: **CUT TO:** (kesme; yeniden basınca kalkar), **SEKANS**,
@@ -128,8 +128,15 @@ aynı görünüm açılır.
    - Yazdıklarınız kendiliğinden taslak olarak saklanır (yalnızca bu tarayıcıda; yeni proje ve her proje için ayrı): başka
      sayfaya geçince, yenileyince ya da tarayıcı kapanınca kaybolmaz. Senaryo işlenince taslak silinir; **Taslağı sil** /
      **Değişiklikleri geri al** taslağı atar.
-   **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Mevcut projede bu sayfa senaryoyu düzenletir; **Değişiklikleri
-   işle ve üret** yalnızca değişen çekimleri yeniden üretir.
+   **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Açık projede soldaki kutuda yalnızca bütçe ve (yönetici modunda)
+   video motoru durur; kalan üretim ayarları **Ayarlar › Üretim ayarları**'ndadır.
+
+   **İşlenmiş senaryoyu değiştirmek:** düzenleyici farkı işlenmiş senaryoya göre gösterir. Yeni paragraf yeşil çizgili ve *Yeni*
+   etiketli, değişen sarı çizgilidir (yeni kelimeler boyalı, altında eski metin ve **Eskisine dön**), silinen kırmızıdır
+   (**Geri getir**). Üstteki özet (*3 yeni · 1 değişti · 1 silindi*) sıradaki değişikliğe götürür. **Değişiklikleri işle** yalnızca
+   bu çekimleri etkiler: çekimler sıraya göre değil metne göre eşlenir (`hermes/revise.py`), araya eklenen sahne diğerlerini
+   kaydırmaz ve boştaki bir sonraki numarayı alır. Silinen paragrafın çekimi silinmez; filmden çıkar ve kendiliğinden
+   üretilmez, metni geri yazılırsa ya da Kurgu'da **Filme geri al** denirse döner.
 2. İlk seferde çekimlerin hepsi **Engellendi** durumundadır: karakterlerin (Kerem, Ayşe) ve mekânların (Terk Edilmiş
    Dökümhane, Çöken Köprü) henüz onaylı referansı yoktur. Denetçideki *Eksik referans* bağlantıları ilgili varlığa götürür.
 3. **Varlıklar** sayfası (solda tür ve durum süzgeçleri, ortada varlık ızgarası, sağda seçili varlık):
@@ -971,7 +978,7 @@ Denetçideki **H3 koşulu** her çekim için seçilir:
   (image 1 ana karakter — çekim tarifinde adı ilk geçen —, image 2 / 3 ikinci karakter ya da mekân;
   istem "Elif is the person in image 1" diye başlar, ardından çekim tarifi, kamera ve proje stili), karaktersiz çekimde
   Qwen-Image-2512 ile metinden. Ayarlar: `KEYFRAME_CHARACTER_PROVIDER` (qwen_edit varsayılan | qwen) ve
-  `QWEN_EDIT_MODE` (Tam 40 adım / Orta 20 adım / Lightning 10 adım, hızlandırma yüksek; projede Senaryo › Yoğunluk'tan da
+  `QWEN_EDIT_MODE` (Tam 40 adım / Orta 20 adım / Lightning 10 adım, hızlandırma yüksek; projede Ayarlar › Üretim ayarları'ndan da
   seçilir). Kare videoyla aynı kalite kapısından geçer;
   Qwen-Image-Edit karesinde ayrıca karedeki yüz referansa SFace ile en az `identity_threshold` (0,60) benzemelidir. Geçemezse
   yeni seed'le en çok 2 kez yeniden çizilir (her deneme maliyetiyle harcama geçmişine yazılır); yine olmazsa çekim "Kare
@@ -1430,7 +1437,7 @@ Bilinmesi gerekenler:
 | `PROMPT_WRITER` | `llm` | Sahne istemi: `llm` (Hermes modeli yönetmen tarzı istem yazar; ücretli, anahtar yoksa ya da ücretsiz modda kurallara düşer) ya da `rules` |
 | `CONFIG_ENV_FILE` | `/config/.env` (docker-compose) | Panelin yazdığı ayar dosyası; boşsa panelden düzenleme kapalıdır |
 
-Proje ayarları (proje oluştururken verilir; Senaryo › Yoğunluk'tan aday sayıları, çözünürlükler ve kimlik eşiği değiştirilir): `clip_threshold` 0,85 · `identity_threshold` 0,60 (insan karakterde 0-1 yüz kimliği — SFace kosinüsünün aynı kişi eşiği 0,363 çevresinde — bunun altında kalan ya da yüzü hiç görünmeyen aday rafine havuza giremez; kısa kenarı 80 px'ten küçük yüzde kimlik ölçülmez, eleme olmaz) · `look_threshold` 0,80 ve `look_dino_threshold` 0,84 (insan olmayan karakter — robot, hayvan, yaratık —: kare/klip ile referans arasındaki OpenCLIP görüntü benzerliği ve karenin kırpımlarıyla DINOv2 benzerliği; ikisi de geçmeli; yüz aranmaz) · `continuity_threshold` 0,80 · `cut_continuity_threshold` 0,60 · `transition_threshold` 0,80 · `qwen_edit_mode` boş (Ayarlar'daki QWEN_EDIT_MODE; full / medium / lightning) · `excellent_threshold` 0,92 · `min_pass_rate` 0,3 · `probe_n` 10 · `full_n` 50 · `wave_size` 10 · `refined_k` 3 · `max_correction_rounds` 2 · `probe_resolution` 480p · `full_resolution` 720p · `soft_budget_ratio` 0,8 · `max_spend_per_10min` 20 · `loudness_lufs` −23 · `lint_strictness` block (`off`: kontrol yok, `warn`: olay yazılır ama üretilir, `block`: engellenir) · `asset_min_status` locked (ya da `still_approved`, `motion_tested`).
+Proje ayarları (proje oluştururken verilir; Ayarlar › Üretim ayarları'ndan aday sayıları, çözünürlükler ve kimlik eşiği değiştirilir): `clip_threshold` 0,85 · `identity_threshold` 0,60 (insan karakterde 0-1 yüz kimliği — SFace kosinüsünün aynı kişi eşiği 0,363 çevresinde — bunun altında kalan ya da yüzü hiç görünmeyen aday rafine havuza giremez; kısa kenarı 80 px'ten küçük yüzde kimlik ölçülmez, eleme olmaz) · `look_threshold` 0,80 ve `look_dino_threshold` 0,84 (insan olmayan karakter — robot, hayvan, yaratık —: kare/klip ile referans arasındaki OpenCLIP görüntü benzerliği ve karenin kırpımlarıyla DINOv2 benzerliği; ikisi de geçmeli; yüz aranmaz) · `continuity_threshold` 0,80 · `cut_continuity_threshold` 0,60 · `transition_threshold` 0,80 · `qwen_edit_mode` boş (Ayarlar'daki QWEN_EDIT_MODE; full / medium / lightning) · `excellent_threshold` 0,92 · `min_pass_rate` 0,3 · `probe_n` 10 · `full_n` 50 · `wave_size` 10 · `refined_k` 3 · `max_correction_rounds` 2 · `probe_resolution` 480p · `full_resolution` 720p · `soft_budget_ratio` 0,8 · `max_spend_per_10min` 20 · `loudness_lufs` −23 · `lint_strictness` block (`off`: kontrol yok, `warn`: olay yazılır ama üretilir, `block`: engellenir) · `asset_min_status` locked (ya da `still_approved`, `motion_tested`).
 
 ## Depo yapısı
 

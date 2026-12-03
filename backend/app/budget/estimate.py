@@ -165,7 +165,7 @@ def from_project(s, project_id: str, cfg: dict) -> dict:
     parts_seen: set = set()
     plans = plans_for(s, project_id)
     angles_on = settings.qwen_edit_angles == "on" and bool(settings.qwen_edit_angles_lora)
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)):
+    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order, Scene.scene_code)):
         group = sc.sequence_id or sc.project_id
         prev, previous[group] = previous.get(group), sc
         if (sc.method or "generate") == "external":

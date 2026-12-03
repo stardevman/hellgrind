@@ -3,13 +3,14 @@
    (CUT TO:, sekans, sahne, konuşma, karakter, nesne) ve biçim metnin içinde tıklanıp değiştirilebilen bir çip olur.
    Senaryo biçimini bilen biri elle de yazabilir ya da yapıştırabilir: satırlar kendiliğinden çipe dönüşür. */
 import {
-  useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEventHandler, type KeyboardEvent, type KeyboardEventHandler, type ReactNode,
+  Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEventHandler, type KeyboardEvent, type KeyboardEventHandler, type ReactNode,
 } from "react";
 import {
-  CONTINUOUS, CUT, HINTS, PREFIXES, TIMES, addScene, addSequence, addSpeech, anchor, backspace, continueAfter, cueText, enter, firstIssue, indexOf,
+  CONTINUOUS, CUT, HINTS, PREFIXES, TIMES, addScene, addSequence, addSpeech, anchor, backspace, continueAfter, copyOf, cueText, enter, firstIssue, indexOf, insertBefore,
   isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, scriptText, settle, toggleCut, upper,
   type Block, type Edit, type MarkKind, type Of,
 } from "@/lib/screenplay";
+import { plain, revisionText, wordDiff, type Piece, type Revision } from "@/lib/revision";
 import { useTranslation, type Source } from "@/lib/translation";
 import { Icon } from "./icons";
 
@@ -19,7 +20,7 @@ export interface Issue { id: number; text: string }
 const merge = (a: string[], b: string[]) => [...new Map([...a, ...b].map((x) => [x.toLocaleLowerCase("tr"), x])).values()];
 const fromText = (text: string) => { const b = parseScript(text); return b.length ? b : [paragraph()]; };
 
-export function ScriptEditor({ value, initial, onChange, known, issue, projectId, onSave }: {
+export function ScriptEditor({ value, initial, onChange, known, issue, projectId, onSave, revision }: {
   value: string;
   /** Geri yüklenen taslağın blokları (`value` onların metnidir); yarım kalan parçaları da taşır. */
   initial?: Block[] | null;
@@ -33,6 +34,8 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
   projectId: string | null;
   /** Filmi senaryoyu işlemeden kaydeder (çeviri için). */
   onSave: () => void;
+  /** İşlenmiş senaryoya göre fark (yalnızca çekimleri olan projede). */
+  revision: Revision | null;
 }) {
   const [blocks, setBlocks] = useState<Block[]>(() => initial ?? fromText(value));
   const [active, setActive] = useState<number | null>(null);
@@ -42,6 +45,8 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
   const focus = useRef<{ id: number; pos: number } | null>(null);
   const past = useRef<Block[][]>([]), future = useRef<Block[][]>([]), last = useRef({ key: "", at: 0 });
   const doc = useRef<HTMLDivElement>(null);
+  const [showChanges, setShowChanges] = useState(true);
+  const visited = useRef(-1);
   const [, refocus] = useReducer((x: number) => x + 1, 0);       // metin değişmeden yalnızca odak taşınır
 
   const show = (next: Block[]) => { now.current = next; setBlocks(next); };
@@ -133,7 +138,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
   /** Ok tuşu metnin ucundaysa komşu bloğa geçer. */
   const arrows = (e: KeyboardEvent<HTMLTextAreaElement>, id: number) => {
     const el = e.currentTarget, at = indexOf(now.current, id);
-    if (e.shiftKey || el.selectionStart !== el.selectionEnd) return;
+    if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || el.selectionStart !== el.selectionEnd) return;
     const to = e.key === "ArrowUp" && el.selectionStart === 0 ? now.current[at - 1]
       : e.key === "ArrowDown" && el.selectionStart === el.value.length ? now.current[at + 1] : undefined;
     if (!to) return;
@@ -141,6 +146,21 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
     go(to.id, e.key === "ArrowUp" ? -1 : 0);
     refocus();
   };
+  const changes = revision && showChanges ? revision : null;
+  const summary = revision ? revisionText(revision) : "";
+  /** Sıradaki değişikliğe gider (sondan sonra başa döner). */
+  const nextChange = () => {
+    const rows = [...(doc.current?.querySelectorAll<HTMLElement>(".sc-b.new, .sc-b.changed, .sc-gone") ?? [])];
+    if (!rows.length) return;
+    visited.current = (visited.current + 1) % rows.length;
+    rows[visited.current].scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  const gone = (before: number | null) => changes?.removed.filter((x) => x.before === before).map(({ block }) => (
+    <div key={`gone-${block.id}`} className="sc-gone">
+      <b>Silindi</b><s>{plain(block) || "Boş başlık"}</s>
+      <button type="button" onClick={() => { const back = copyOf(block); go(back.id); commit(insertBefore(now.current, before, back)); }}>Geri getir</button>
+    </div>
+  ));
   const keys = (e: KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
     const k = e.key.toLowerCase();
@@ -157,6 +177,12 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
     { label: "KARAKTER", title: "Bu paragrafta görünen, konuşmayan karakter. İmleç sahne başlığındaysa sahnenin tamamında görünür.", run: () => mark("characters") },
     { label: "NESNE", title: "Bu paragrafta görünmesi gereken nesne. İmleç sahne başlığındaysa sahnenin tamamında görünür.", run: () => mark("props") },
   ];
+
+  /** Değişen paragrafta ya da replikte yeni kelimeler (metnin arkasında boyanır). */
+  const added = (b: Of<"action"> | Of<"speech">): Piece[] | undefined => {
+    const m = changes?.marks.get(b.id);
+    return m?.kind === "changed" && m.old.type === b.type ? wordDiff(m.old.text, b.text).after : undefined;
+  };
 
   const row = (b: Block, i: number): ReactNode => {
     switch (b.type) {
@@ -203,7 +229,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
               onChange={(x) => set(b.id, { hint: x }, "hint")} onEnter={(el) => el.closest("[data-block]")?.querySelector("textarea")?.focus()} />
             <Remove label="Konuşmayı kaldır" onClick={() => drop(b.id)} />
           </div>
-          <Grow label="Replik" placeholder="Ne söylüyor?" need value={b.text} onChange={(x) => set(b.id, { text: x }, "text")}
+          <Grow label="Replik" placeholder="Ne söylüyor?" need value={b.text} pieces={added(b)} onChange={(x) => set(b.id, { text: x }, "text")}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); apply(continueAfter(now.current, b.id)); }
               else if (e.key === "Backspace" && !b.text) { e.preventDefault(); if (b.name || b.hint) e.currentTarget.closest("[data-block]")?.querySelector("input")?.focus(); else drop(b.id); }
@@ -230,7 +256,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
               </div>
             )}
             {b.text.trim() && <TranslationMark text={b.text} source={source} onSave={onSave} />}
-            <Grow main label="Paragraf" value={b.text} onChange={(x) => set(b.id, { text: x }, "text")}
+            <Grow main label="Paragraf" value={b.text} pieces={added(b)} onChange={(x) => set(b.id, { text: x }, "text")}
               placeholder={blocks.length === 1 || (i === blocks.length - 1 && !blocks.some((x) => x.type === "action" && x.text)) ? "Sahnede ne oluyor? Yazmaya başla; her paragraf ayrı bir çekim olur." : active === b.id ? "Yaz ya da yukarıdan bir biçim seç" : ""}
               onBlur={() => { const next = settle(now.current, b.id); if (next !== now.current) commit(next, `${b.id}:text`); }}
               onPaste={(e) => {
@@ -266,13 +292,27 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
       <div className="sc-bar" role="toolbar" aria-label="Senaryo biçimleri" data-tour="script-format" onMouseDown={(e) => e.preventDefault()}>
         {tools.map((t) => <button key={t.label} type="button" className="sc-chip" title={t.title} aria-pressed={t.on} onClick={t.run}>{t.label}</button>)}
         <span className="grow" />
+        {summary && <button type="button" className="sc-sum" title="Sıradaki değişikliğe git" disabled={!showChanges} onClick={nextChange}>{summary}</button>}
+        {summary && <button type="button" className="btn ghost" onClick={() => setShowChanges(!showChanges)}
+          title="İşlenmiş senaryodan bu yana yapılan değişiklikler">{showChanges ? "Değişiklikleri gizle" : "Değişiklikleri göster"}</button>}
         <button type="button" className="btn ghost icon-btn" title="Geri al (⌘Z)" aria-label="Geri al" disabled={!past.current.length} onClick={() => travel(past, future)}><Icon.undo /></button>
         <button type="button" className="btn ghost icon-btn" title="Yinele (⇧⌘Z)" aria-label="Yinele" disabled={!future.current.length} onClick={() => travel(future, past)}><Icon.redo /></button>
       </div>
       <div className="sc-doc" ref={doc}>
-        {blocks.map((b, i) => (
-          <div key={b.id} data-block={b.id} className={`sc-b ${b.type} ${issue?.id === b.id ? "issue" : ""}`.trim()} onFocus={() => setActive(b.id)}>{row(b, i)}</div>
-        ))}
+        {blocks.map((b, i) => {
+          const m = changes?.marks.get(b.id);
+          return (
+            <Fragment key={b.id}>
+              {gone(b.id)}
+              <div data-block={b.id} className={["sc-b", b.type, m?.kind, issue?.id === b.id && "issue"].filter(Boolean).join(" ")} onFocus={() => setActive(b.id)}>
+                {row(b, i)}
+                {m?.kind === "new" && b.type !== "scene" && b.type !== "transition" && <span className="sc-flag">Yeni</span>}
+                {m?.kind === "changed" && <Was old={m.old} now={b} onRevert={() => { go(b.id); commit(now.current.map((x) => (x.id === b.id ? { ...m.old, id: b.id } : x))); }} />}
+              </div>
+            </Fragment>
+          );
+        })}
+        {gone(null)}
         <div className="sc-rest" aria-hidden="true" onMouseDown={(e) => {
           e.preventDefault();
           const tail = now.current[now.current.length - 1];
@@ -307,17 +347,34 @@ function TranslationMark({ text, source, onSave }: { text: string; source: Sourc
   );
 }
 
+const tags = (b: Block) => (b.type === "action" ? [...b.characters, ...b.props].join(", ") : "");
+
+/** Değişen bloğun işlenmiş hâli: çıkan kelimeler üstü çizili; tek tıkla eskisine dönülür. */
+function Was({ old, now, onRevert }: { old: Block; now: Block; onRevert: () => void }) {
+  const was = plain(old), is = plain(now);
+  return (
+    <div className="sc-was">
+      <b>Eskisi</b>
+      <span>{was === is ? `İşaretler: ${tags(old) || "yok"}` : wordDiff(was, is).before.map((p, i) => (p.changed ? <s key={i}>{p.text}</s> : p.text))}</span>
+      <button type="button" onClick={onRevert}>Eskisine dön</button>
+    </div>
+  );
+}
+
 function Remove({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" className="sc-x" title={label} aria-label={label} onClick={onClick}><Icon.close /></button>;
 }
 
 /** İçeriği kadar büyüyen metin alanı: görünmez kopyası (data-value) yüksekliği verir. */
-function Grow({ value, onChange, label, main, need, ...rest }: {
+function Grow({ value, onChange, label, main, need, pieces, ...rest }: {
+  /** Verilirse değişen parçalar metnin arkasında boyanır. */
+  pieces?: Piece[];
   value: string; onChange: (x: string) => void; label: string; placeholder: string; main?: boolean; need?: boolean;
   onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>; onPaste?: ClipboardEventHandler<HTMLTextAreaElement>; onBlur?: () => void;
 }) {
   return (
     <div className="sc-grow" data-value={value || rest.placeholder}>
+      {pieces && <div className="sc-hl" aria-hidden="true">{pieces.map((p, i) => (p.changed ? <mark key={i}>{p.text}</mark> : p.text))}</div>}
       <textarea rows={1} aria-label={label} value={value} data-main={main || undefined} data-need={need || undefined} spellCheck={false}
         onChange={(e) => onChange(e.target.value)} {...rest} />
     </div>

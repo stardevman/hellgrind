@@ -146,6 +146,9 @@ def upload_script(project_id: ProjectId, body: ScriptIn, s: Session = Depends(ge
     if body.auto_render:
         s.expire_all()
         result = dispatch_all(s, project_id)
+    if summary["orphaned"]:                           # senaryodan çıkan çekim filmden de çıksın (film varsa; para harcamaz)
+        from app.api.sequences import reassemble
+        reassemble(project_id)
     return {**summary, **result}
 
 
@@ -318,7 +321,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                              and sc.engine != fal_plan.final_engine(cfg),
         "sequence_id": str(sc.sequence_id) if sc.sequence_id else None,
         "board_status": sc.board_status, "board_note": sc.board_note, "board_url": _media(sc.board_key, sc.board_sha or sc.board_hash),
-        "upgrade_requested": sc.upgrade_requested, "in_cut": sc.in_cut is not False, "edit": shot_edit(sc.edit), "cut_tier": sc.cut_tier, "draft_url": _media(sc.draft_video_key),
+        "upgrade_requested": sc.upgrade_requested, "in_cut": sc.in_cut is not False, "left_script": bool(sc.left_script), "edit": shot_edit(sc.edit), "cut_tier": sc.cut_tier, "draft_url": _media(sc.draft_video_key),
         "method": sc.method, "method_hint": suggest_method(sc), "external_url": _media(sc.external_key),
         "h3_mode": effective_mode(sc, refs[sc.id], shot_assets(sc.id)),
         "h3_mode_explicit": sc.h3_mode,

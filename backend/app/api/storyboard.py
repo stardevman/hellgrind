@@ -36,7 +36,9 @@ BOARD_ACTIONS = {"approved": "board_approve", "changes_requested": "board_reject
 
 
 def _scenes(s: Session, project_id: str) -> list[Scene]:
-    return s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)).all()
+    """Filmin çekimleri, sırayla (senaryodan çıkanlar hariç: kareleri çizilmez, PDF'e girmez)."""
+    return s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False))
+                     .order_by(Scene.seq_order, Scene.scene_code)).all()
 
 
 def _storyboard_plan(s: Session, project_id: str) -> dict:
@@ -406,6 +408,8 @@ def set_in_cut(scene_id: SceneId, body: CutIn, s: Session = Depends(get_session)
     (EDL, OTIO, paket) yalnızca dahil çekimleri kullanır. Para harcamaz; film kendiliğinden yeniden birleşir."""
     sc = scene_or_404(s, scene_id)
     sc.in_cut = body.included
+    if body.included:                                # senaryodan çıkmış çekimi yönetmen geri aldı: yeniden filmin çekimi
+        sc.left_script = False
     s.commit()
     killswitch.event(str(sc.project_id), "cut_include" if body.included else "cut_exclude", scene=sc.scene_code)
     from app.api.sequences import reassemble
