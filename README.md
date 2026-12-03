@@ -125,6 +125,9 @@ aynı görünüm açılır.
    - Biçimi bilen elle de yazabilir: `DIŞ. ORMAN - GECE`, `CUT TO:`, `# SEKANS: Yolculuk` ya da `KEREM` yazıp Enter'a basmak
      satırı biçime çevirir. Hazır senaryo yapıştırılınca bloklara ayrılır.
    - Yarım kalan bir konuşma ya da yersiz bir sahne varsa üretim başlamaz; eksik yer düzenleyicide gösterilir.
+   - Yazdıklarınız kendiliğinden taslak olarak saklanır (yalnızca bu tarayıcıda; yeni proje ve her proje için ayrı): başka
+     sayfaya geçince, yenileyince ya da tarayıcı kapanınca kaybolmaz. Senaryo işlenince taslak silinir; **Taslağı sil** /
+     **Değişiklikleri geri al** taslağı atar.
    **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Mevcut projede bu sayfa senaryoyu düzenletir; **Değişiklikleri
    işle ve üret** yalnızca değişen çekimleri yeniden üretir.
 2. İlk seferde çekimlerin hepsi **Engellendi** durumundadır: karakterlerin (Kerem, Ayşe) ve mekânların (Terk Edilmiş

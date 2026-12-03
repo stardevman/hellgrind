@@ -18,16 +18,18 @@ export interface Issue { id: number; text: string }
 const merge = (a: string[], b: string[]) => [...new Map([...a, ...b].map((x) => [x.toLocaleLowerCase("tr"), x])).values()];
 const fromText = (text: string) => { const b = parseScript(text); return b.length ? b : [paragraph()]; };
 
-export function ScriptEditor({ value, onChange, known, issue }: {
+export function ScriptEditor({ value, initial, onChange, known, issue }: {
   value: string;
+  /** Geri yüklenen taslağın blokları (`value` onların metnidir); yarım kalan parçaları da taşır. */
+  initial?: Block[] | null;
   /** Yeni senaryo metni ve varsa işlenmeden düzeltilmesi gereken ilk eksik. */
-  onChange: (text: string, issue: Issue | null) => void;
+  onChange: (text: string, issue: Issue | null, blocks: Block[]) => void;
   /** Projede zaten olan adlar: yazarken önerilir. */
   known: Names;
   /** İşle düğmesine basılınca gösterilen eksik: blok vurgulanır ve odaklanır. */
   issue: Issue | null;
 }) {
-  const [blocks, setBlocks] = useState<Block[]>(() => fromText(value));
+  const [blocks, setBlocks] = useState<Block[]>(() => initial ?? fromText(value));
   const [active, setActive] = useState<number | null>(null);
   const [marking, setMarking] = useState<{ id: number; kind: MarkKind } | null>(null);
   const now = useRef(blocks);                    // blur ve tıklama aynı karede gelebilir: hep son hâl okunur
@@ -49,7 +51,7 @@ export function ScriptEditor({ value, onChange, known, issue }: {
   const emit = (next: Block[]) => {
     show(next);
     emitted.current = scriptText(next);
-    onChange(emitted.current, firstIssue(next));
+    onChange(emitted.current, firstIssue(next), next);
   };
   /** Değişikliği yazar. Aynı alana art arda yazılan harfler tek geri alma adımıdır. */
   const commit = (next: Block[], key = "") => {

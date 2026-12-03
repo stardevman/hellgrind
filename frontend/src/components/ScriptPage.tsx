@@ -1,13 +1,14 @@
 "use client";
 /* Senaryo sayfası: yeni proje (ad ve sanal bütçe) ya da mevcut projenin senaryosu; yanında etkileşimli senaryo
    düzenleyicisi (ScriptEditor). Mevcut projede yalnızca değişen çekimler yeniden üretilir. */
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { api, fetcher } from "@/lib/api";
+import { readDraft, writeDraft } from "@/lib/draft";
 import { engineChoices } from "@/lib/engines";
 import { ENGINE_TR } from "@/lib/i18n";
 import { usePanel } from "@/lib/panel";
-import { parseScript } from "@/lib/screenplay";
+import { firstIssue, parseScript, scriptText, type Block } from "@/lib/screenplay";
 import { awaitingPlanText } from "@/lib/text";
 import type { DispatchAll } from "@/lib/types";
 import { ScriptEditor, type Issue } from "./ScriptEditor";
@@ -15,6 +16,7 @@ import { NoteBox, Panel } from "./ui";
 
 interface Ingest extends DispatchAll { cast: string[]; shots: number; created: string[]; updated: string[]; orphaned: string[] }
 
+const BUDGET = "20";
 const FROZEN_TITLE = "Üretim durduruldu, önce Üretime devam et";
 
 /** Proje değişince yazılan taslak da değişir: bir projenin senaryosu başka bir projeye işlenmesin. */
@@ -28,12 +30,30 @@ function ScriptForm() {
   const { mutate } = useSWRConfig();
   const newProject = creating || !projectId;
   const { data: project } = useSWR<{ script_source: string | null; title: string }>(!newProject ? `/projects/${projectId}` : null, fetcher);
-  const [title, setTitle] = useState("");
-  const [budget, setBudget] = useState("20");
-  const [script, setScript] = useState<string | null>(null);      // null: kullanıcı dokunmadı
-  const [pending, setPending] = useState<Issue | null>(null);     // yazılan senaryodaki ilk eksik
+  const owner = newProject ? null : projectId;
+  const [saved] = useState(() => readDraft(owner));               // önceki ziyaretten kalan taslak
+  const [title, setTitle] = useState(saved?.title ?? "");
+  const [budget, setBudget] = useState(saved?.budget ?? BUDGET);
+  const [edited, setEdited] = useState<Block[] | null>(saved?.blocks ?? null);      // düzenleyicideki bloklar (taslak)
+  const [script, setScript] = useState<string | null>(() => (saved?.blocks ? scriptText(saved.blocks) : null));      // null: kullanıcı dokunmadı
+  const [base, setBase] = useState(saved?.base);
+  const [pending, setPending] = useState<Issue | null>(() => (saved?.blocks ? firstIssue(saved.blocks) : null));     // yazılan senaryodaki ilk eksik
+  const [round, setRound] = useState(0);                          // taslak atılınca düzenleyici baştan kurulur
+  const [kept, setKept] = useState(true);
   const [issue, setIssue] = useState<Issue | null>(null);         // İşle'ye basılınca gösterilen eksik
   const [sending, setSending] = useState(false);
+  const draft = edited !== null || (newProject && (title !== "" || budget !== BUDGET));
+  useEffect(() => {
+    setKept(writeDraft(owner, draft ? { blocks: edited, ...(newProject ? { title, budget } : { base }) } : null));
+  }, [owner, newProject, draft, edited, title, budget, base]);
+  const reset = () => { setEdited(null); setScript(null); setBase(undefined); setPending(null); setIssue(null); };
+  const discard = () => {
+    if (!window.confirm(newProject ? "Yazdığın taslak silinsin mi?" : "İşlenmemiş değişikliklerin silinsin mi?")) return;
+    reset();
+    setTitle(""); setBudget(BUDGET); setRound(round + 1);
+    note("start", "");
+  };
+  const stale = !newProject && edited !== null && base !== undefined && project !== undefined && base !== (project.script_source ?? "");
   const text = script ?? (newProject ? "" : project?.script_source ?? "");
   const hasShots = Boolean(ov?.scenes.length);
   const blocks = parseScript(text);
@@ -63,6 +83,7 @@ function ScriptForm() {
       }
       const r = await api.post<Ingest>(`/projects/${id}/script`, { text });
       if (newProject || !hasShots) {
+        writeDraft(owner, null);                       // senaryo artık projede
         note("start", "");
         await mutate("/projects");                     // yeni proje listede olmadan seçilirse en yeniye düşülürdü
         selectProject(id);
@@ -77,7 +98,7 @@ function ScriptForm() {
           + (r.awaiting_plan?.length ? ` ${awaitingPlanText(r.awaiting_plan)}` : "")
           + (r.orphaned.length ? ` Senaryoda artık olmayan çekimler silinmedi: ${r.orphaned.join(", ")}.` : ""), "ok");
         await mutate(`/projects/${id}`);               // önce yeni metin: düzenleyici eski senaryoya dönüp yanıp sönmesin
-        setScript(null);
+        reset();
       }
     } catch (err) {
       note("start", (err as Error).message, "err");
@@ -136,10 +157,15 @@ function ScriptForm() {
         <header className="pnl-h">
           <h2>Senaryo</h2><span className="meta">{scenes ? `${scenes} sahne · ` : ""}{words} kelime</span>
           <span className="grow" />
-          {script != null && !newProject && <button className="btn ghost" type="button" onClick={() => { setScript(null); setPending(null); setIssue(null); }}>Değişiklikleri geri al</button>}
+          {stale && <span className="caution small" title="Taslak eski senaryodan başladı; işlersen yeni senaryonun yerine geçer.">Senaryo bu taslaktan sonra değişti</span>}
+          {draft && <span className={`small ${kept ? "faint" : "warn"}`} title="Taslak yalnızca bu tarayıcıda saklanır; senaryo işlenince silinir.">{kept ? "Taslak kaydedildi" : "Taslak kaydedilemedi"}</span>}
+          {draft && <button className="btn ghost" type="button" disabled={sending} onClick={discard}>{newProject ? "Taslağı sil" : "Değişiklikleri geri al"}</button>}
         </header>
-        <ScriptEditor value={text} known={known} issue={issue}
-          onChange={(x, missing) => { setScript(x); setPending(missing); if (issue) { setIssue(null); note("start", ""); } }} />
+        <ScriptEditor key={round} value={text} initial={edited} known={known} issue={issue}
+          onChange={(x, missing, next) => {
+            if (edited === null) setBase(project ? project.script_source ?? "" : undefined);
+            setScript(x); setEdited(next); setPending(missing); if (issue) { setIssue(null); note("start", ""); }
+          }} />
       </section>
 
       {admin && !newProject && ov && <Intensity />}

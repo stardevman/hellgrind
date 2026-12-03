@@ -20,6 +20,16 @@ const uid = () => ++seq;
 export const paragraph = (text = ""): Of<"action"> => ({ id: uid(), type: "action", text, characters: [], props: [] });
 export const speech = (name = ""): Of<"speech"> => ({ id: uid(), type: "speech", name, hint: "", text: "" });
 
+/** Saklanan taslağın blokları: yeni kimliklerle; biçimi bozuksa null. */
+export function restoreBlocks(x: unknown): Block[] | null {
+  const text = (b: Record<string, unknown>, ...keys: string[]) => keys.every((k) => typeof b[k] === "string");
+  const names = (v: unknown) => Array.isArray(v) && v.every((n) => typeof n === "string");
+  const valid = (b: Record<string, unknown> | null) => Boolean(b) && typeof b === "object" && (b!.raw === undefined || typeof b!.raw === "string") && (
+    b!.type === "sequence" ? text(b!, "title") : b!.type === "scene" ? text(b!, "prefix", "place", "time") : b!.type === "transition" ? text(b!, "text")
+      : b!.type === "speech" ? text(b!, "name", "hint", "text") : b!.type === "action" && text(b!, "text") && names(b!.characters) && names(b!.props));
+  return Array.isArray(x) && x.length > 0 && x.every(valid) ? x.map((b) => ({ ...b, id: uid() }) as Block) : null;
+}
+
 export const PREFIXES: Record<Lang, string[]> = { tr: ["İÇ.", "DIŞ.", "İÇ/DIŞ."], en: ["INT.", "EXT.", "INT/EXT."] };
 export const TIMES: Record<Lang, string[]> = {
   tr: ["GÜNDÜZ", "GECE", "SABAH", "ŞAFAK", "GÜN BATIMI", "AKŞAM"],
