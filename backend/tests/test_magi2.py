@@ -387,12 +387,11 @@ def test_paid_mode_with_magi2_selected_needs_the_higgsfield_key(api, monkeypatch
     from tests.test_settings_page import ENV, SECRET
     path = tmp_path / ".env"
     base = (ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}") +
-            "H3_PLATFORM=kapali\nVIDEO_DRAFT_ENGINE=magi2\n")
+            "VIDEO_DRAFT_ENGINE=magi2\n")
     path.write_text(base)
     for f in rc.FIELDS:
         monkeypatch.setattr(settings, f.attr, getattr(settings, f.attr))
     monkeypatch.setattr(settings, "dry_run", True)
-    monkeypatch.setattr(settings, "h3_platform", "kapali")        # conftest eski testler için vast sabitler
     monkeypatch.setattr(settings, "config_env_file", str(path))
     monkeypatch.setattr(rc, "VERSION_KEY", "hg:test:config:version")
     monkeypatch.setattr(rc, "AUDIT_KEY", "hg:test:config:audit")

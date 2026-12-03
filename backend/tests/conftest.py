@@ -29,7 +29,7 @@ settings.config_env_file = ""
 settings.admin_password = ""
 os.environ.pop("ADMIN_PASSWORD", None)
 
-# Testler geliştirme .env'inden bağımsızdır: konteyner .env'i ortam değişkeni olarak yükler (ör. H3_ALLOW_NORDIC=true,
+# Testler geliştirme .env'inden bağımsızdır: konteyner .env'i ortam değişkeni olarak yükler (ör. VIDEO_INPUT_MODE,
 # anahtarlar). Panelden düzenlenen bütün ayarlar varsayılana döner ve ortamdan silinir; böylece
 # Settings() da varsayılanları görür. Ücretli testler sahte anahtarlarını kendileri verir (paid fikstürü).
 from app import runtime_config as _rc  # noqa: E402
@@ -37,10 +37,10 @@ for _f in _rc.FIELDS:
     os.environ.pop(_f.env, None)
     if _f.kind != "mode":
         setattr(settings, _f.attr, type(settings).model_fields[_f.attr].default)
-# H3 dönemi testleri: video fal.ai'ye taşınmadan önceki davranışı sınar (motor h3, kare girdisi, çekim başına istek;
-# H3 vast.ai'de, kareler fal.ai'de). fal.ai varsayılanlarını (H3 Max taslak, Seedance 2.5 final, kendi H3 kapalı)
+# H3 dönemi testleri: video fal.ai'ye taşınmadan önceki davranışı sınar (motor h3: ücretsiz modda yerel çizilir, ücretli
+# modda üretilemez; kare girdisi, çekim başına istek). fal.ai varsayılanlarını (H3 Max taslak, Seedance 2.5 final)
 # `fal_defaults` fikstürü açar (tests/test_fal_engines.py).
-LEGACY_VIDEO = {"h3_platform": "vast", "video_draft_engine": "h3", "video_input_mode": "keyframe",
+LEGACY_VIDEO = {"video_draft_engine": "h3", "video_input_mode": "keyframe",
                 "scene_render_mode": "per_shot"}
 for _name, _value in LEGACY_VIDEO.items():
     setattr(settings, _name, _value)
@@ -343,45 +343,13 @@ def paid(monkeypatch, no_network):
     kalır, genel internete bağlantı yasaktır (no_network) ve ücretli sağlayıcı çağrıları testlerde sahtedir: gerçek servise
     hiçbir istek gitmez."""
     monkeypatch.setattr(settings, "dry_run", False)
-    for name in ("vast_api_key", "h3_api_key", "fal_key", "higgsfield_key", "anthropic_api_key", "elevenlabs_api_key"):
+    for name in ("fal_key", "higgsfield_key", "anthropic_api_key", "elevenlabs_api_key"):
         monkeypatch.setattr(settings, name, f"test-{name}")
-    monkeypatch.setattr(settings, "vast_instance_id", "")       # makine yönetimi kapalı: testler vast.ai'yi sahteler
-
-
-@pytest.fixture
-def h3(monkeypatch, tmp_path, paid, s3):
-    """Ücretli mod + sahte MiniMax H3 sunucusu (httpx MockTransport; ağa çıkılmaz). Sunucu 4 sn'lik gerçek bir test
-    videosu döndürür ve her iş için 42 sn GPU süresi bildirir."""
-    from app.live import vast_h3
-    from tests.h3_fake import FakeH3
-    from tests.media_utils import make_video
-    video = make_video(tmp_path / "h3_source.mp4", seconds=4.0, size="320x180", fps=24)
-    fake = FakeH3(pathlib.Path(video).read_bytes())
-    monkeypatch.setattr(vast_h3, "TRANSPORT", fake.transport())
-    monkeypatch.setattr(vast_h3, "POLL_S", 0)
-    monkeypatch.setattr(vast_h3, "RETRY_BASE_S", 0)
-    monkeypatch.setattr(settings, "h3_platform", "vast")              # bu sahte vast.ai'nin H3 sunucusu (deneysel arka uç)
-    monkeypatch.setattr(settings, "h3_endpoint_url", "https://h3.test")
-    monkeypatch.setattr(settings, "h3_ref_endpoint_url", "")
-    monkeypatch.setattr(settings, "h3_backend", "sglang")
-    monkeypatch.setattr(settings, "h3_comfy_workflow_dir", str(tmp_path / "comfy"))
-    monkeypatch.setattr(settings, "work_dir", str(tmp_path / "work"))
-    vast_h3._reference_uris.clear()
-    from sqlalchemy import text
-    from app.db import session_scope
-    with session_scope() as s:                                   # çıktı kaydı ve sertifika sabitlemesi testten teste taşınmasın
-        s.execute(text("DELETE FROM h3_outputs"))
-        s.execute(text("DELETE FROM h3_tls_pins"))
-    from app.live import vast_box                                # önceki testin makine kaydı sızmasın
-    for name in ("inflight", "last_activity", "last_project", "tick", "box", "starting", "proposal", "replacement",
-                 "replacing", "retrieval", "tls_fallback", "tls_mismatch"):
-        vast_box._r().delete(vast_box._k(name))
-    return fake
 
 
 @pytest.fixture
 def give_keyframe(tmp_path):
-    """Çekime yönetmenin ilk karesini verir (MiniMax H3 FL2VA'nın kompozisyon koşulu): gerçek, düz olmayan bir görsel."""
+    """Çekime yönetmenin ilk karesini verir (image-to-video'nun kompozisyon koşulu): gerçek, düz olmayan bir görsel."""
     def make(scene_id: str) -> str:
         import numpy as np
         from PIL import Image
@@ -473,5 +441,4 @@ def frames(monkeypatch, tmp_path, paid, s3):
     png = tmp_path / "kf.png"
     Image.new("RGB", (64, 36), (20, 90, 160)).save(png)
     monkeypatch.setattr(settings, "work_dir", str(tmp_path / "work"))
-    monkeypatch.setattr(settings, "h3_endpoint_url", "https://h3.test")    # H3 (vast.ai) isteği kurulabilsin; ağ yok
     return FakeFrames(png.read_bytes(), tmp_path).install(monkeypatch)

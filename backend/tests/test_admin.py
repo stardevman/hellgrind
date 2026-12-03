@@ -90,6 +90,6 @@ def test_every_settings_and_history_route_is_admin_only(api, locked):
 
     guarded = [(method, re.sub(r"\{[^}]*\}", "x", path)) for path, ops in app.openapi()["paths"].items()
                if path.startswith(("/api/settings", "/api/history")) for method in ops]
-    assert len(guarded) > 15
+    assert len(guarded) >= 9
     for method, path in guarded:
         assert api.request(method.upper(), path).status_code == 401, (method, path)

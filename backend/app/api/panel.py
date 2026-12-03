@@ -112,11 +112,10 @@ def fal_request_view(req: dict | None) -> dict | None:
 def meta():
     return {"dry_run": settings.dry_run, "motion_test": not settings.dry_run or settings.local_motion_test,
             "hermes_mode": settings.hermes_mode, "tts_engine": settings.tts_engine,
-            "h3_platform": settings.h3_platform,
             "video_input_mode": settings.video_input_mode, "scene_render_mode": settings.scene_render_mode,
             "video": {"draft_engine": settings.video_draft_engine, "final_engine": settings.video_final_engine,
-                      "engines": [{"id": e, "label": fal_plan.ENGINE_TR[e], "disabled": h3_disabled(e)}
-                                  for e in ("h3max", "seedance25", "magi2", "seedance", "h3")],
+                      "engines": [{"id": e, "label": fal_plan.ENGINE_TR[e]}
+                                  for e in ("h3max", "seedance25", "magi2", "seedance")],
                       "h3max_resolutions": list(fal_plan.H3_RESOLUTIONS),
                       "seedance25_resolutions": list(fal_plan.SEEDANCE_RESOLUTIONS),
                       "h3max_resolution": settings.h3max_resolution,
@@ -166,7 +165,7 @@ def estimate(body: EstimateIn, s: Session = Depends(get_session)):
     result = costs.from_script(body.text, cfg) if body.text is not None else costs.from_project(s, body.project_id, cfg)
     return {**result, "settings": {k: cfg[k] for k in ("probe_n", "probe_resolution", "full_n", "full_resolution",
                                                          "max_correction_rounds", "candidate_mode")},
-            "platform": settings.h3_platform, "dry_run": settings.dry_run}
+            "dry_run": settings.dry_run}
 
 
 @router.post("/projects/{project_id}/finish-pending")

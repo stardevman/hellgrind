@@ -19,7 +19,7 @@ from app.budget import pricing
 from app.config import settings
 from app.db import session_scope
 from app.engine import fal_plan
-from app.models import Character, Scene, Variation
+from app.models import Asset, Character, Scene, Variation
 from app.style.composer import Composed
 from tests.fal_queue_fake import FakeQueue, HTTPError, validate
 
@@ -29,10 +29,10 @@ URLS = REQUESTS["seedance25_reference"]["body"]["image_urls"]
 
 @pytest.fixture
 def fal_defaults(monkeypatch):
-    """fal.ai motorlarının varsayılanları (taslak H3 Max, final Seedance 2.5, kareler fal.ai'de, kendi H3 kapalı), ama
+    """fal.ai motorlarının varsayılanları (taslak H3 Max, final Seedance 2.5, kareler fal.ai'de), ama
     kare yolu: VIDEO_INPUT_MODE=keyframe, SCENE_RENDER_MODE=per_shot (bu dosya o yolu sınar; referans modu ve tüm sahne
     tests/test_reference_mode.py'de). conftest eski testler için H3'ü sabitler."""
-    for name in ("h3_platform", "video_draft_engine", "video_final_engine"):
+    for name in ("video_draft_engine", "video_final_engine"):
         monkeypatch.setattr(settings, name, type(settings).model_fields[name].default)
     monkeypatch.setattr(settings, "video_input_mode", "keyframe")
     monkeypatch.setattr(settings, "scene_render_mode", "per_shot")
@@ -416,36 +416,115 @@ def test_a_storyboard_edit_frame_is_drawn_on_fal_with_uploaded_references(falq, 
     assert made.cost_usd == 0.03 and pathlib.Path(made.local_path).exists()
 
 
-# ---------- kendi H3'ümüz kapalı ----------
+# ---------- image-to-video: kalite kapısından geçen kare videonun ilk karesidir ----------
 
-def test_with_our_own_h3_off_no_h3_call_is_ever_made(paid, fal_defaults, monkeypatch, mk_project, mk_scene, s3, api):
-    from app.budget import killswitch
+def _i2v_shot(mk_project):
+    pid, sid, _ = _shot(mk_project, chain_end_frame=False)
+    with session_scope() as s:
+        sc = s.get(Scene, sid)
+        sc.h3_mode, sc.transition_in = "fl2va", "new_scene"            # açık image-to-video, zincirsiz
+    return pid, sid
+
+
+def test_the_scored_storyboard_frame_is_the_first_frame_of_the_video(falq, mk_project, fast):
+    from app.engine.iteration import run_tiered_generation
+    from app.engine.storyboard import clean_key
+    _, sid = _i2v_shot(mk_project)
+    assert run_tiered_generation(*(_ids(sid)), "draft") == "refined", _error(sid)
+    assert falq.endpoints()[-1] == "minimax/h3-max/image-to-video" and "qwen-image" in falq.endpoints()[0]
+    assert falq.submits[-1][1]["image_url"].startswith("https://v3b.fal.media/")
+    with session_scope() as s:
+        sc = s.get(Scene, sid)
+        assert sc.board_score == pytest.approx(0.95) and storage.exists(clean_key(sc.board_key))
+        assert [v.params["keyframe_key"] for v in _variations(sid)] == [clean_key(sc.board_key)]
+
+
+def test_a_frame_that_fails_the_gate_stops_the_shot_before_the_video(falq, mk_project, fast, monkeypatch, tmp_path):
+    from app.engine.iteration import run_tiered_generation
+    from app.live import fal_video
+
+    def black(url, suffix=".png"):
+        path = str(tmp_path / f"black{suffix}")
+        Image.new("RGB", (1280, 704)).save(path)
+        return path
+    monkeypatch.setattr(fal_video, "_download", black)
+    _, sid = _i2v_shot(mk_project)
+    assert run_tiered_generation(*(_ids(sid)), "draft") == "board_review"
+    assert falq.endpoints() and not [e for e in falq.endpoints() if "h3-max" in e] and _variations(sid) == []
+    with session_scope() as s:
+        sc = s.get(Scene, sid)
+        assert sc.board_status == "changes_requested" and "Kare inceleme gerekiyor" in sc.last_error
+
+
+def test_an_uploaded_first_frame_replaces_the_storyboard_frame(falq, mk_project, fast, give_keyframe):
+    from app.engine.iteration import run_tiered_generation
+    _, sid = _i2v_shot(mk_project)
+    key = give_keyframe(sid)
+    assert run_tiered_generation(*(_ids(sid)), "draft") == "refined", _error(sid)
+    assert falq.endpoints() == ["minimax/h3-max/image-to-video"]                    # kare çizilmedi, ödenmedi
+    assert [v.params["keyframe_key"] for v in _variations(sid)] == [key]
+
+
+def _ids(sid) -> tuple[str, str]:
+    with session_scope() as s:
+        return str(s.get(Scene, sid).project_id), sid
+
+
+# ---------- varlık videoları: dönüş videosu ve hareket testi (taslak motoruyla) ----------
+
+def _asset(pid, name):
+    with session_scope() as s:
+        a = s.scalar(select(Asset).where(Asset.project_id == pid, Asset.name == name))
+        a.references = {"still": {"key": _still(f"assets/{a.id}/still/ref.png")}}
+        return str(a.id)
+
+
+def test_a_paid_turnaround_starts_from_the_characters_still_on_the_draft_engine(falq, mk_project, api):
+    pid, _, _ = _shot(mk_project)
+    asset = _asset(pid, "Kerem")
+    r = api.post(f"/api/assets/{asset}/references/placeholder?kind=turnaround")
+    assert r.status_code == 201, r.text
+    (endpoint, body), = falq.submits
+    assert endpoint == "minimax/h3-max/image-to-video" and validate(endpoint, body) == []
+    assert body["image_url"].startswith("https://v3b.fal.media/") and "orbits 360 degrees" in body["prompt"]
+    with session_scope() as s:
+        assert s.get(Asset, asset).references["turnaround"]["frames"]
+        assert float(s.execute(text("SELECT SUM(amount_usd) FROM cost_ledger WHERE project_id = :p AND kind = 'commit'"),
+                               {"p": pid}).scalar()) > 0
+
+
+def test_a_paid_motion_test_starts_from_the_approved_reference(falq, mk_project):
+    from app.config import project_settings
+    from app.engine import motion_test
+    from app.models import Project
+    pid, _, _ = _shot(mk_project)
+    asset = _asset(pid, "Kerem")
+    with session_scope() as s:
+        vid = str(motion_test.create(s, s.get(Asset, asset), project_settings(s.get(Project, pid).settings)).id)
+    assert motion_test.run(pid, vid) == "passed"
+    (endpoint, body), = falq.submits
+    assert endpoint == "minimax/h3-max/image-to-video" and body["image_url"].startswith("https://v3b.fal.media/")
+
+
+# ---------- kendi H3'ümüz kaldırıldı ----------
+
+def test_an_old_h3_shot_is_never_produced_in_paid_mode(paid, fal_defaults, mk_project, mk_scene, s3, api):
+    """Kendi barındırdığımız H3 (RunPod, vast.ai) kaldırıldı: eski çekim durur ve H3 Max önerilir, hiçbir şey harcanmaz."""
     from app.engine import providers
     from app.engine.iteration import run_tiered_generation
-    from app.live import vast_h3
-    from app.worker import tasks
-    calls = []
-    for name in ("get_live_provider", "keyframe_image"):
-        monkeypatch.setattr(vast_h3, name, lambda *a, _n=name, **k: calls.append(_n))
-    assert settings.h3_platform == "kapali"
-    assert tasks.h3_idle() == "skip"
     pid = mk_project()
     sid = mk_scene(pid)
     with session_scope() as s:
         s.get(Scene, sid).engine = "h3"
-    killswitch.freeze(pid, "test")
-    killswitch.resume(pid)
     with pytest.raises(providers.H3Disabled):
         providers.get_provider("h3")
     assert run_tiered_generation(pid, sid) == "needs_review"
     with session_scope() as s:
         assert s.get(Scene, sid).last_error == providers.H3_DISABLED
-    assert api.post("/api/settings/runpod", json={"action": "refresh"}).status_code == 404   # RunPod kaldırıldı
-    assert api.post("/api/settings/test/runpod").status_code == 404
-    assert "runpod" not in [x["id"] for x in api.get("/api/settings").json()["services"]]
+        assert s.execute(text("SELECT COUNT(*) FROM cost_ledger WHERE project_id = :p"), {"p": pid}).scalar() == 0
     overview = api.get(f"/api/projects/{pid}/overview").json()
     assert next(x for x in overview["scenes"] if x["id"] == sid)["engine_disabled"] is True
-    assert calls == []
+    assert "h3" not in [e["id"] for e in api.get("/api/meta").json()["video"]["engines"]]
 
 
 def test_h3_shots_still_render_locally_in_free_mode(fal_defaults, mk_project, mk_scene, fast):

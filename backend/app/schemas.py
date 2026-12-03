@@ -66,7 +66,6 @@ SETTING_RULES = {
     "seam_mode": (lambda v: v in ("keyframe", "exact"), "keyframe ya da exact"),
     "seam_crossfade_frames": (_int(0, 6), "0 ile 6 arasında tam sayı"),
     "qwen_edit_mode": (lambda v: v in (None, "full", "medium", "lightning"), "full, medium, lightning ya da boş"),
-    "audio": (lambda v: v in ("on", "off"), "on ya da off"),
     "excellent_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
     "min_pass_rate": (_num(0, 1), "0 ile 1 arasında bir sayı"),
     "probe_n": (_int(1, 200), "1 ile 200 arasında tam sayı"),
@@ -84,7 +83,7 @@ SETTING_RULES = {
     "paid_audio": (lambda v: type(v) is bool, "true ya da false"),
     "asset_min_status": (lambda v: v in ("still_approved", "motion_tested", "locked"),
                          "still_approved, motion_tested ya da locked"),
-    # fal.ai video motorları: boş = Ayarlar'daki VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE
+    # video motorları: boş = Ayarlar'daki VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE. h3: kaldırılmış motor, eski projelerin değeri
     "draft_engine": (lambda v: v in (None, "h3max", "seedance25", "flux3max", "magi2", "seedance", "h3"),
                      "h3max, seedance25, flux3max, magi2, seedance, h3 ya da boş"),
     "final_engine": (lambda v: v in (None, "seedance25", "h3max", "magi2", "seedance"),

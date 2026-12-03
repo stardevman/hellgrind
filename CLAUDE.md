@@ -6,7 +6,7 @@ Kıdemli yapay zekâ sistem mimarı ve pipeline mühendisisin. Görevin, yönetm
 Repoda mevcut kod varsa referans olarak kullanabilirsin. Ancak tek doğruluk kaynağı bu belgedir.
 
 ## Değişmez kurallar
-1. **Ücretsiz mod varsayılandır.** `DRY_RUN=1` iken hiçbir ücretli API çağrılmaz; anahtar tanımlı olsa bile. Ücretli kodun her giriş noktası `app/live/guard(key_name)` fonksiyonundan geçer. Bu fonksiyon DRY_RUN=1 ise veya anahtar boşsa `PaidCallBlocked` fırlatır. Tek istisna panelin **Bağlantıyı sına** düğmesidir (`app/live/probe.py`): yalnızca elle çalışır, yalnızca ücretsiz ve salt okunur doğrulama uçlarına gider (H3 için vast.ai makine durumu okuması ve sunucunun sağlık ucu dahil), üretim yapmaz. vast.ai makinesini başlatma, durdurma ve boşta durdurma ücretli kilitten (`guard("vast_api_key")`) geçer: yalnızca ücretli modda çalışır.
+1. **Ücretsiz mod varsayılandır.** `DRY_RUN=1` iken hiçbir ücretli API çağrılmaz; anahtar tanımlı olsa bile. Ücretli kodun her giriş noktası `app/live/guard(key_name)` fonksiyonundan geçer. Bu fonksiyon DRY_RUN=1 ise veya anahtar boşsa `PaidCallBlocked` fırlatır. Tek istisna panelin **Bağlantıyı sına** düğmesidir (`app/live/probe.py`): yalnızca elle çalışır, yalnızca ücretsiz ve salt okunur doğrulama uçlarına gider, üretim yapmaz.
 2. **Ücretli kod yalnızca `app/live/` altında durur** ve yalnızca fonksiyon içinde, lazy import ile yüklenir. Testler, duman testi ve CI bu klasördeki hiçbir ağ çağrısını çalıştırmaz. Benden açık onay almadan `DRY_RUN=0` ile hiçbir şey çalıştırma. Ücretli moda geçiş yalnızca yönetmenin kendisi tarafından yapılır: `.env` elle düzenlenerek ya da panelin **Ayarlar** sayfasında onay ifadesi ("ücretli moda geç") yazılarak; üretim sürerken geçiş reddedilir. Testler `.env` ne derse desin her zaman ücretsiz modda koşar.
 3. **Her ücretli (ya da ücretsiz modda sanal) çağrı bütçe rezervasyonundan geçer:** önce `reserve`, sonra `commit` ya da hata durumunda `release`. Bütçe ücretsiz modda da gerçek sağlayıcı fiyatlarıyla sanal olarak tutulur.
 4. **Worker'lar durumsuzdur.** Girdi = veritabanı satırları + nesne deposu anahtarları. Çıktı = içerik-adresli yeni bir anahtar + veritabanı güncellemesi. Aynı girdi aynı anahtarı üretir; dosya zaten varsa iş atlanır.
@@ -23,7 +23,7 @@ Repoda mevcut kod varsa referans olarak kullanabilirsin. Ancak tek doğruluk kay
 - **Medya:** FFmpeg ve ffprobe, Okur TTS (ücretsiz yerel Türkçe konuşma, ONNX; yedek espeak-ng), Duyu-small (ücretsiz yerel konuşma tanıma: ses denetimi), fonts-dejavu-core.
 - **Panel:** Next.js (App Router) + TypeScript + SWR, `frontend/` altında. Statik dışa aktarım (`output: export`, `basePath: /panel`) Docker imajının ilk aşamasında Node 22 ile derlenir ve FastAPI tarafından `/panel` altında servis edilir; çalışma anında Node yoktur.
 - **Ücretli, kilitli entegrasyonlar** (ayrı `requirements-live.txt`): fal-client, langgraph, langchain-anthropic.
-- **Video motoru (ücretli modda, Ekim 2026'dan):** fal.ai kuyruğunda taslak **MiniMax H3 Max** (`h3max`, yeni çekimlerin varsayılanı), final **Seedance 2.5** (`seedance25`, "Seedance 2.5 ile yükselt"); kareler her zaman fal.ai'de Qwen-Image-2512 / Qwen-Image-Edit-2511. Girdi varsayılan olarak **referans modu**dur (`VIDEO_INPUT_MODE=reference`: hat hiçbir kare ya da görsel üretmez, video onaylı referans görselleri + senaryodan; tek istisna panelin **Görsel** sayfasındaki, yönetmenin elle kullandığı görsel stüdyosudur: Qwen-Image / Qwen-Image-Edit ile varlık görseli üretilir ve varlığa referans atanır, `app/live/fal_qwen.studio_image`, ücretsiz modda yerel taslak + sanal fiyat; `SCENE_RENDER_MODE=whole_scene`: sahnenin çekimleri tek istekte, render'dan önce plan onayı). İsteğe bağlı ikinci platform **Higgsfield**: Sand AI **MAGI-2** (`magi2`; `HIGGSFIELD_KEY`, `app/live/higgsfield_video.py`; image-to-video ve reference-to-video, 4–30 sn, 1080p) taslak ya da final motoru olarak seçilebilir, varsayılan değildir; plan, istem ve bütçe fal.ai motorlarıyla ortaktır (`engine/fal_plan.py`). Kendi barındırdığımız H3 **kapalıdır** (`H3_PLATFORM=kapali`). RunPod Serverless platformu 2026-12-02'de tamamen kaldırıldı (kod, worker imajı, ayarlar; yönetmen kararı: kullanılmayacak). Kendi H3'ümüz yalnızca vast.ai arka ucunda açılır (ComfyUI ya da SGLang, `backend/vast/setup.sh`; deneysel, `H3_PLATFORM=vast`). Bölgeler izinli listeyle denetlenir (`app/core/regions.py`). fal.ai isteğe bağlıdır: Seedance (yönetmenin seçtiği çekimler), Flux kareleri, previs aktarımı, dudak senkronu.
+- **Video motoru (ücretli modda, Ekim 2026'dan):** fal.ai kuyruğunda taslak **MiniMax H3 Max** (`h3max`, yeni çekimlerin varsayılanı), final **Seedance 2.5** (`seedance25`, "Seedance 2.5 ile yükselt"); kareler her zaman fal.ai'de Qwen-Image-2512 / Qwen-Image-Edit-2511. Girdi varsayılan olarak **referans modu**dur (`VIDEO_INPUT_MODE=reference`: hat hiçbir kare ya da görsel üretmez, video onaylı referans görselleri + senaryodan; tek istisna panelin **Görsel** sayfasındaki, yönetmenin elle kullandığı görsel stüdyosudur: Qwen-Image / Qwen-Image-Edit ile varlık görseli üretilir ve varlığa referans atanır, `app/live/fal_qwen.studio_image`, ücretsiz modda yerel taslak + sanal fiyat; `SCENE_RENDER_MODE=whole_scene`: sahnenin çekimleri tek istekte, render'dan önce plan onayı). İsteğe bağlı ikinci platform **Higgsfield**: Sand AI **MAGI-2** (`magi2`; `HIGGSFIELD_KEY`, `app/live/higgsfield_video.py`; image-to-video ve reference-to-video, 4–30 sn, 1080p) taslak ya da final motoru olarak seçilebilir, varsayılan değildir; plan, istem ve bütçe fal.ai motorlarıyla ortaktır (`engine/fal_plan.py`). Kendi barındırdığımız MiniMax H3 **tamamen kaldırıldı** (yönetmen kararı): RunPod Serverless 2026-12-02'de, vast.ai 2026-12-04'te (kod, ComfyUI iş akışları, makine yönetimi, ayarlar). `h3` yalnızca eski çekimlerin motor etiketidir: seçilemez, ücretli modda üretilmez (denetçi H3 Max'e geçmeyi önerir), ücretsiz modda yerel motor çizer; hazır klipleri filmde kalır.
 
 ## Repo yapısı
 - `docker-compose.yml`: postgres, redis, minio, api, worker, worker-gen, beat, flower servisleri. Ortak backend ayarları YAML anchor ile paylaşılır; panel kaynağı `additional_contexts: frontend` ile imaja verilir.
@@ -38,8 +38,7 @@ Repoda mevcut kod varsa referans olarak kullanabilirsin. Ancak tek doğruluk kay
   - `engine/` (procedural, providers, iteration), `quality/` (anomaly, gate, consistency)
   - `post/` (audio, mux, grade, pipeline, timeline, export)
   - `api/` (projects, scenes, assets, sequences, budget, panel), `worker/` (celery_app, tasks, dispatch)
-  - `live/` (`__init__` içinde guard, vast_h3, vast_box, vast_api, h3_outputs, tls_pin, fal_video, higgsfield_video, elevenlabs, hermes_llm, probe)
-  - `core/regions.py` (izinli bölgeler; ağ yok)
+  - `live/` (`__init__` içinde guard, fal_engines, fal_qwen, fal_video, higgsfield_video, elevenlabs, hermes_llm, translate_llm, probe)
 - `backend/scripts/smoke.py` ve `backend/tests/`.
 
 ---
@@ -72,7 +71,7 @@ Repoda mevcut kod varsa referans olarak kullanabilirsin. Ancak tek doğruluk kay
 ENUM tipleri:
 - `project_status`: draft, parsing, producing, paused, killed, completed
 - `scene_status`: pending, parsed, probing, generating, correcting, refined, needs_review, audio, lipsync, muxing, done, failed, frozen
-- `engine_kind`: fal_wan, seedance, higgsfield, h3 (h3 migration 011 ile eklendi; yeni çekimlerin varsayılanı)
+- `engine_kind`: fal_wan, seedance, higgsfield, h3 (migration 011; kaldırılmış motor, yalnızca eski çekimler), h3max (yeni çekimlerin varsayılanı), seedance25, flux3max, magi2
 - `variation_tier`: probe, full
 - `variation_status`: queued, running, generated, passed, rejected, purged, refined, failed
 - `audio_kind`: dialogue, music, sfx, ambience
@@ -116,7 +115,7 @@ Tablolar (UUID birincil anahtar `gen_random_uuid()`, JSONB alanlar):
   - Bayat rezervasyon toplayıcı (5 dk'da bir): 60 dakikadan eski, eşi olmayan rezervasyonları iade eder.
 - **Olaylar:** Redis'te `hg:events:{project}` listesi, son 200 kayıt.
 - **`pricing.yaml`** (USD; fal.ai fiyatları, Ekim 2026, periyodik güncellenmeli):
-  - `self_hosted.h3`: kiralanan GPU makinesinin saatlik ücreti (`gpu_hourly_usd`, 0.95) ve video saniyesi başına GPU saniyesi (`render_seconds`: 480p 8, 720p 16.5; yönetmenin ölçümü: ComfyUI, RTX 5090, int8_convrot, Turbo 8 adım), storyboard karesi için `keyframe_seconds`. Rezervasyon bunlardan tahmin edilir; işlenen tutar sunucunun bildirdiği GPU süresi × saatlik ücrettir. Makinenin boşta geçen süresi (kuyruk boşken) aynı ücretle son etkin projeye yazılır.
+  - h3: 480p için 0.0021, 720p için 0.0044 (video saniyesi başına; kaldırılmış motor, yalnızca eski çekimlerin sanal bütçesi).
   - fal_wan: 480p için 0.04, 720p için 0.08 (video saniyesi başına).
   - seedance: 720p için 0.242/sn.
   - higgsfield: 720p için 0.25/sn (tahmini).
@@ -182,7 +181,7 @@ Tablolar (UUID birincil anahtar `gen_random_uuid()`, JSONB alanlar):
 - **Sağlayıcılar:**
   - `LocalProvider`: ücretsiz. `dry_run_defect_rate` oranında bozuk klip üretir. Maliyet, motorun gerçek fiyatından sanal olarak hesaplanır.
   - `get_provider`: DRY_RUN açıkken her zaman LocalProvider döner; kapalıyken `app.live.fal_video` modülünü lazy import eder.
-  - `route_engine`: yeni çekim taslak motoruna gider (`VIDEO_DRAFT_ENGINE`, varsayılan h3max; proje ayarı `draft_engine` önce gelir). Seçilmiş motor (h3max, seedance25, seedance, h3) yeniden yönlendirmede korunur; eski fal_wan çekimleri taslak motoruna geçer.
+  - `route_engine`: yeni çekim taslak motoruna gider (`VIDEO_DRAFT_ENGINE`, varsayılan h3max; proje ayarı `draft_engine` önce gelir). Seçilmiş motor (h3max, seedance25, flux3max, magi2, seedance, eski h3) yeniden yönlendirmede korunur; eski fal_wan çekimleri taslak motoruna geçer.
 
 ## Faz 6 — Kademeli iterasyon ve Quality Gate
 - **Tek aday (varsayılan, yönetmen kararı 2026-11-04):** `candidate_mode=single` iken her çekim için tek aday üretilir; kalite kapısından kalırsa ya da skor eşiğin altındaysa hat kendiliğinden yeni aday üretmez. Panel yönetmene "Yeni aday üreteyim mi?" diye sorar ve tahmini ek maliyeti (fiyat tablosundan; ücretsiz modda sanal) ve kalan bütçeyi gösterir. Yeni adaylar yalnızca onayla (`POST /scenes/{id}/candidates?n=`) üretilir; en yüksek skorlu kurguya girer, önceki aday silinmez. Onay ve ret kürasyon kaydına yazılır. Aşağıdaki kademeli akış `candidate_mode=multi` içindir.
@@ -300,7 +299,7 @@ gibidir:
   4. Küratör seçimi yalnızca LIPSYNC ve MUX çalıştırır.
   5. Değişiklik yoksa plan boştur.
   6. Film 4 sahneyle birleşir.
-  7. Küçük bütçeli (0,05 USD; H3 bir klibi birkaç sentlik sanal GPU süresiyle üretir) projede sahne `frozen`, proje `paused` olur; harcama bütçeyi aşmaz ve yeni render isteği 423 döner.
+  7. Küçük bütçeli (0,05 USD; eski h3 motoru klip başına birkaç sent tutar) projede sahne `frozen`, proje `paused` olur; harcama bütçeyi aşmaz ve yeni render isteği 423 döner.
 
 **Bölüm A tamamlanma tanımı:** CI yeşil, duman testi "TÜM KONTROLLER GEÇTİ" yazıyor, panelde örnek film izlenebiliyor ve README Türkçe kurulum ile kullanım adımlarını içeriyor.
 
@@ -468,16 +467,8 @@ Bu bölüm, Blender ve üretken yapay zekâyı birlikte kullanan profesyonel bir
 # Bölüm C — Ücretli entegrasyonlar (Faz 18; yaz ama çalıştırma, yalnızca açık onayımla)
 
 ## Faz 18 — Canlı sağlayıcılar
-- **Bölge:** izinli liste (`app/core/regions.py`); ABD denizaşırı toprakları (PR, GU, VI, AS, MP, UM) ve AB en dış bölgeleri (Kanarya, GF, RE, GP, MQ, YT, MF, Azorlar, Madeira) her zaman yasaklı; konumu bilinmeyen asla seçilmez.
-- **`live/vast_h3.py` (deneysel, varsayılan kapalı):** MiniMax H3, yönetmenin vast.ai'de kiraladığı GPU makinesinde. Bilinen sorunlar README'de. Arka uç SGLang (`/v1/videos`) ya da ComfyUI (`/upload/image`, `/prompt`, `/history`, `/view`; yönetmenin "Export (API)" iş akışları, `{{...}}` yer tutucularıyla). Sunucu `127.0.0.1`'dedir; erişim SSH tüneli ya da portalın kimlik doğrulamalı vekiliyle (açık port yok).
-  - **Kompozisyon koşulla kontrol edilir** (aynı seed farklı çözünürlükte farklı kompozisyon verir). Çekim başına denetçiden: FL2VA (varsayılan; storyboard karesinin yazısız hâli ya da yönetmenin yüklediği kare her varyasyonun ilk karesi, test ve tam tur aynı kareden) ya da Ref2VA (karakter referans seti: durağan görsel, ifade sayfası, üç dönüş karesi; en çok 9; varsa ilk kare de). Ücretli modda storyboard karesi fal.ai'de Qwen-Image / Qwen-Image-Edit ile çizilir, kalite kapısından geçer (en çok 3 deneme); ilk kare kullanılamazsa FL2VA çekimi üretilmez.
-  - Model CFG damıtılmış: negatif istem gönderilmez, stil kılavuzunun negatifleri pozitif kısıtlara çevrilir (`style/constraints.py`).
-  - 4–15 sn ve 24 fps üretir (kısa çekim kesilir), kendi sesi atılır, video doğrudan puanlanır. Gönderilmiş iş yeniden denemede yeniden üretilmez.
-  - Kilit: `guard("vast_api_key")`; portal belirteci (`H3_API_KEY`) isteğe bağlı.
-- **`live/vast_box.py`, `live/vast_api.py` (makine yönetimi):** iş kaydı; kuyruk `H3_IDLE_STOP_MINUTES` (varsayılan 10) boşsa makine durdurulur; boşta geçen süre son etkin projenin bütçesine yazılır (Kill-Switch görür, bütçe yetmezse makine durur); isteğe bağlı otomatik başlatma; ücretsiz moda dönerken makine durdurulur.
-  - **Yedek makine:** otomatik başlatma başarısız olursa (GPU başkasına kiralanmış) uygun bölgede aynı GPU tipinde, fiyat tavanı ve en az RAM/disk/bağlantı koşullarına uyan teklif aranır; `H3_REPLACE_MODE` ask ise panelde onay beklenir, auto ise tavan altında sormadan kiralanır. Yeni makine `vastai/base-image` + `vast/setup.sh` ile kurulur (ComfyUI 127.0.0.1'de, portal kimlik doğrulamalı), kimlik/adres/belirteç Ayarlar'a yazılır, yeni makine hazır olunca eski durdurulmuş makine silinir.
-- **Storyboard görsel modeli:** yalnızca Apache 2.0 lisanslı modeller kurulur (Qwen-Image-2512 varsayılan, FLUX.1 [schnell]); FLUX.1 [dev] ticari olmayan lisanslıdır, yerel kurulmaz.
-- **Lisans koruması (MiniMax H3 Community License):** makine AB, BK, G. Kore ya da ABD'deyse izin işaretlenmedikçe üretim başlamaz (§V.4); her klibin kaydına ve MP4 meta verisine model, sürüm, arka uç ve sunucu konumu yazılır; çıktılar başka modelleri geliştirmek için kullanılamaz (§V.3): kürasyon kaydının eğitim dışa aktarımından gerçek H3 çıktılarından türeyen kararlar çıkarılır, pakete `MINIMAX_H3.txt` eklenir. H3'ün kendi türevleri (ör. H3 LoRA) serbesttir.
+- **Kare yolu (`VIDEO_INPUT_MODE=keyframe`):** kompozisyon koşulla kontrol edilir (aynı seed farklı çözünürlükte farklı kompozisyon verir). Çekim başına denetçiden: image-to-video (`fl2va`; storyboard karesinin yazısız hâli ya da yönetmenin yüklediği kare videonun ilk karesi) ya da reference-to-video (`ref2va`; onaylı referans görselleri). Ücretli modda kare fal.ai'de Qwen-Image / Qwen-Image-Edit ile çizilir ve kalite kapısından geçer; ilk kare kullanılamazsa image-to-video çekimi üretilmez. Video motorlarına negatif istem gönderilmez, stil kılavuzunun negatifleri pozitif kısıtlara çevrilir (`style/constraints.py`).
+- **Lisans koruması (MiniMax H3 Community License):** kendi barındırdığımız H3 ile üretilmiş eski klipler için sürer (`core/licensing.py`): çıktılar başka modelleri geliştirmek için kullanılamaz (§V.3), kürasyon kaydının eğitim dışa aktarımından gerçek H3 çıktılarından türeyen kararlar çıkarılır, pakete `MINIMAX_H3.txt` eklenir. `h3_outputs` tablosu ve `h3-outputs/` dosyaları silinmez.
 - **`live/fal_video.py` (isteğe bağlı; anahtarı yoksa storyboard karesi yerel çizilir ve dudak senkronu atlanır):**
   - Flux LoRA (`fal-ai/flux-lora`) ile ilk kare, ardından Wan 2.2 (`fal-ai/wan/v2.2-a14b/image-to-video`) ya da Seedance (`bytedance/seedance-2.0/fast/image-to-video`).
   - Dudak senkronu: `fal-ai/sync-lipsync/v2/pro`.

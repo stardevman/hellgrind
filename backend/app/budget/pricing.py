@@ -13,12 +13,6 @@ def table(path: str | None = None) -> dict:
         return yaml.safe_load(f)
 
 
-def self_hosted(engine: str, prices: dict | None = None) -> dict | None:
-    """Yönetmenin kendi GPU sunucusunda çalışan motor (ör. vast.ai'de MiniMax H3): saatlik ücret ve video saniyesi başına
-    GPU süresi. Diğer motorlar sağlayıcının video saniyesi fiyatıyla hesaplanır."""
-    return ((prices or table()).get("self_hosted") or {}).get(engine)
-
-
 # ---------- fal.ai video motorları (MiniMax H3 Max, Seedance 2.5) ----------
 
 FAL_VIDEO_ENGINES = ("h3max", "seedance25", "flux3max", "magi2")
@@ -191,10 +185,6 @@ def estimate_video(engine: str, resolution: str, duration_s: float, prices: dict
         from app.engine.fal_plan import billed_seconds, norm_resolution    # tur çözünürlüğü -> motorun değeri
         return fal_video_cost(engine, norm_resolution(engine, resolution), billed_seconds(engine, duration_s),
                               prices=prices)["reserve_usd"]
-    if (hosted := self_hosted(engine, prices)) is not None:
-        rows = hosted["render_seconds"]
-        gpu_seconds = rows.get(resolution, max(rows.values())) * duration_s      # bilinmeyen çözünürlük: en yavaşı
-        return estimate_gpu(engine, gpu_seconds, prices)
     per_engine = prices["video_per_second"][engine]
     per_second = per_engine.get(resolution, max(per_engine.values()))  # bilinmeyen çözünürlük: en pahalısı
     return round(per_second * duration_s, 4)
@@ -203,17 +193,9 @@ def estimate_video(engine: str, resolution: str, duration_s: float, prices: dict
 def estimate_keyframe(engine: str = "h3", prices: dict | None = None, cold: bool = False, model: str = "qwen",
                       edit_mode: str = "full", angles: bool = False) -> float:
     """Tek ilk karenin tahmini bedeli: fal.ai'de Qwen-Image-2512 / Qwen-Image-Edit-2511 (açı LoRA'sıyla /lora),
-    megapiksel başına (kalite modu fiyatı değiştirmez). Tabloda fal_image yoksa H3 sunucusunun GPU süresiyle."""
-    if (prices or table()).get("fal_image"):
-        name = "qwen_image" if model == "qwen" else "qwen_edit_lora" if angles else "qwen_edit"
-        return estimate_fal_image(name, prices=prices)
-    return estimate_gpu(engine, self_hosted(engine, prices).get("keyframe_seconds", 10), prices)
-
-
-def estimate_gpu(engine: str, gpu_seconds: float, prices: dict | None = None) -> float:
-    """Kendi sunucusunda geçen GPU süresinin bedeli: saatlik ücret × süre. Ücretli modda işlenen tutar budur (sunucunun
-    bildirdiği süreyle); makinenin boşta geçen süresi bütçeye yansımaz."""
-    return round(self_hosted(engine, prices)["gpu_hourly_usd"] / 3600.0 * max(0.0, gpu_seconds), 4)
+    megapiksel başına. engine, cold ve kalite modu: eski çağıranlar için, fiyatı değiştirmez."""
+    name = "qwen_image" if model == "qwen" else "qwen_edit_lora" if angles else "qwen_edit"
+    return estimate_fal_image(name, prices=prices)
 
 
 def estimate_lipsync(duration_s: float, prices: dict | None = None) -> float:
@@ -259,8 +241,7 @@ def estimate_llm(input_tokens: int, output_tokens: int, prices: dict | None = No
 
 # ---------- panelden düzenleme ----------
 
-REQUIRED_ENGINES = ("fal_wan", "seedance", "wan_v2v")      # kodun fiyat sorduğu video motorları
-REQUIRED_SELF_HOSTED = ("h3",)                             # kendi sunucusunda çalışan motorlar (saatlik GPU ücreti)
+REQUIRED_ENGINES = ("fal_wan", "seedance", "wan_v2v", "h3")      # kodun fiyat sorduğu video motorları
 
 
 class PricingError(ValueError):
@@ -292,23 +273,6 @@ def validate_table(text: str) -> dict:
             raise PricingError(f"video_per_second.{engine}: çözünürlük -> fiyat sözlüğü olmalı")
         for res, price in rows.items():
             _positive(price, f"video_per_second.{engine}.{res}")
-    hosted = data.get("self_hosted") or {}
-    if not isinstance(hosted, dict):
-        raise PricingError("self_hosted: motor -> {gpu_hourly_usd, render_seconds} sözlüğü olmalı")
-    for engine in REQUIRED_SELF_HOSTED:
-        if not isinstance(hosted.get(engine), dict):
-            raise PricingError(f"self_hosted.{engine} eksik (gpu_hourly_usd ve render_seconds)")
-    for engine, row in hosted.items():
-        if not isinstance(row, dict):
-            raise PricingError(f"self_hosted.{engine}: gpu_hourly_usd ve render_seconds içeren bir sözlük olmalı")
-        _positive(row.get("gpu_hourly_usd"), f"self_hosted.{engine}.gpu_hourly_usd")
-        seconds = row.get("render_seconds")
-        if not isinstance(seconds, dict) or not seconds:
-            raise PricingError(f"self_hosted.{engine}.render_seconds eksik (çözünürlük: video saniyesi başına GPU saniyesi)")
-        for res, value in seconds.items():
-            _positive(value, f"self_hosted.{engine}.render_seconds.{res}")
-        if "keyframe_seconds" in row:
-            _positive(row["keyframe_seconds"], f"self_hosted.{engine}.keyframe_seconds")
     fal = data.get("fal_video") or {}
     if not isinstance(fal, dict):
         raise PricingError("fal_video: motor -> fiyat satırı sözlüğü olmalı")

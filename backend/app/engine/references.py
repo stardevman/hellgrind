@@ -193,7 +193,6 @@ REFERENCE_STILL = {  # tür -> (tarif, kamera): yüksek çözünürlüklü dura�
              {"shot": "close_up", "movement": "static"}),
 }
 STILL_SIZES = {"character": (1328, 1328), "prop": (1328, 1328), "location": (1664, 928)}   # Qwen-Image'ın doğal boyları
-KEYFRAME_PIXELS = 1280 * 704                     # pricing.yaml › keyframe_seconds bu boyda ölçüldü
 
 
 def reference_kinds(asset_type: str) -> tuple[str, ...]:

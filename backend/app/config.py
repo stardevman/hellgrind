@@ -93,21 +93,12 @@ class Settings(BaseSettings):
     fal_qwen_image_endpoint: str = "fal-ai/qwen-image-2512"                  # metinden kare (Qwen-Image-2512)
     fal_qwen_edit_endpoint: str = "fal-ai/qwen-image-edit-2511"              # karakter referansından ve zincir kareleri
     fal_qwen_edit_lora_endpoint: str = "fal-ai/qwen-image-edit-2511/lora"    # Multiple Angles LoRA (loras alanıyla)
-    # MiniMax H3: yönetmenin kendi GPU sunucusu (vast.ai). Arka uç SGLang (/v1/videos) ya da ComfyUI (/prompt, /history,
-    # /view; 127.0.0.1'de, SSH tüneli ya da portalın kimlik doğrulamalı vekili üzerinden). Ücretli kilidin anahtarı vast.ai
-    # API anahtarıdır (makineyi o faturalar; boşta durdurma ve otomatik başlatma da onunla yapılır). Portal belirteci
-    # (OPEN_BUTTON_TOKEN ya da WEB_PASSWORD) isteğe bağlıdır: SSH tünelinde gerekmez.
-    # Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; video fal.ai'de) | vast (deneysel). Kapalıyken
-    # vast.ai'ye hiçbir çağrı yapılmaz.
-    h3_platform: str = "kapali"
-    # H3 DiT dosyası: fp8_scaled (cu128 torch'lu worker; varsayılan) | int8_convrot (Comfy-Org'un önerisi; cu130 torch ister)
-    h3_unet_variant: str = "fp8_scaled"
-    # Karakterli çekimin ilk karesi: qwen_edit (varsayılan; Qwen-Image-Edit-2511, karakterin onaylı referansından,
-    # edit_keyframe.json) | qwen (Qwen-Image, yalnızca metinden; kimlik kayabilir). Karaktersiz çekim her zaman qwen.
+    # Karakterli çekimin ilk karesi: qwen_edit (varsayılan; Qwen-Image-Edit-2511, karakterin onaylı
+    # referansından) | qwen (Qwen-Image, yalnızca metinden; kimlik kayabilir). Karaktersiz çekim her zaman qwen.
     keyframe_character_provider: str = "qwen_edit"
     qwen_edit_mode: str = "full"        # Qwen-Image-Edit: full (40 adım, cfg 4) | medium (20 adım, cfg 4) | lightning (4, cfg 1)
-    # Qwen-Image-Edit-2511 Multiple Angles LoRA (fal, Apache-2.0): kesmede açı değişimi; dosya volume'da models/loras/
-    qwen_edit_angles: str = "off"       # on: açı değişen kesme karelerinde açılır (dosya yüklenince açın)
+    # Qwen-Image-Edit-2511 Multiple Angles LoRA (fal, Apache-2.0): kesmede açı değişimi
+    qwen_edit_angles: str = "off"       # on: açı değişen kesme karelerinde açılır
     qwen_edit_angles_lora: str = "qwen-image-edit-2511-multiple-angles-lora.safetensors"
     # fal.ai'de aynı LoRA (loras[].path bir URL ister): Hugging Face'teki dosya (Apache-2.0)
     qwen_edit_angles_lora_url: str = ("https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/"
@@ -116,34 +107,6 @@ class Settings(BaseSettings):
     qwen_edit_angles_mode: str = "full"     # açı karesi: full | medium | lightning (Lightning ile uyumu ilk koşuda sınanacak)
     # İlk kareyi karakter referansıyla fal.ai'de çizme kancası: off (varsayılan) | flux_kontext (Qwen'in önüne geçer)
     h3_keyframe_reference: str = "off"
-    vast_api_key: str = ""
-    vast_instance_id: str = ""
-    h3_api_key: str = ""               # portal belirteci (Authorization: Bearer); boşsa gönderilmez
-    h3_backend: str = "comfyui"        # comfyui | sglang (deneysel)
-    h3_endpoint_url: str = ""          # FL2VA (SGLang) ya da ComfyUI adresi
-    h3_ref_endpoint_url: str = ""      # Ref2VA sunucusu (SGLang); ComfyUI'de boşsa aynı adres kullanılır
-    h3_comfy_workflow_dir: str = "/config/comfy"   # ComfyUI iş akışları (API biçimi, yer tutuculu): t2v, i2v, r2v, keyframe
-    h3_model: str = "MiniMaxAI/MiniMax-H3"
-    h3_model_revision: str = ""        # kayda ve klip meta verisine yazılır (ör. "fl2va pruned int8 convrot + turbo v4")
-    h3_steps: int = 9                  # sunucudaki kurulumla aynı olmalı: SGLang turbo LoRA 9 (8 değerlendirme), temel 20-50
-    h3_timeout_s: int = 3600           # tek işin (kuyrukta bekleme dahil) en uzun süresi
-    h3_idle_stop_minutes: int = 10     # kuyruk bu kadar dakika boşsa makine durdurulur (0: kapalı)
-    h3_auto_start: bool = False        # iş gelince durmuş makine başlatılır
-    h3_start_timeout_s: int = 900      # otomatik başlatmada sunucunun hazır olmasının beklendiği en uzun süre
-    h3_allow_nordic: bool = False      # izinli bölgelere Kuzey'i ekle: vast.ai NO, IS (app/core/regions.py)
-    h3_tls_mode: str = "verify"        # verify | pin (ilk başarılı bağlantıda sertifikayı sabitle; yeni makine) | off
-    # Yedek makine: otomatik başlatma başarısız olursa (durdurulan makinenin GPU'su başkasına kiralanmış olabilir) uygun
-    # bölgelerde aynı GPU tipinde yeni bir teklif bulunur, kiralanır, setup.sh ile kurulur; eski makine silinir.
-    h3_replace_mode: str = "ask"       # off | ask (her zaman sor) | auto (fiyat tavanı altındaysa sormadan kirala)
-    h3_max_dph: float = 0.95           # yeni makinenin saatlik fiyat tavanı ($/sa, vast.ai dph_total)
-    h3_min_ram_gb: int = 128           # ilk gerçek deneme: yalnızca H3 ~94 GB (sayfa önbelleği dahil); Qwen-Image +~30 GB
-    h3_min_disk_gb: int = 200          # H3 int8 FL2VA + Ref2VA + metin kodlayıcı (~75 GB) + görsel modeli (~30 GB) + ortam
-    h3_min_inet_mbps: int = 1000       # modeller ~105 GB: 1 Gbps'te ~15 dk, yavaş bağlantıda saatler
-    h3_gpu_name: str = ""              # boşsa eski makinenin GPU'su (ör. "RTX 5090")
-    h3_box_image: str = "vastai/base-image:@vastai-automatic-tag"
-    h3_setup_script_url: str = ""      # boşsa setup.sh isteğe gömülür (gzip + base64)
-    h3_image_model: str = "qwen-image-2512"   # storyboard ilk karesi: qwen-image-2512 | flux-schnell | none (Apache 2.0)
-    h3_setup_timeout_s: int = 5400     # yeni makinede kurulumun (model indirme dahil) en uzun süresi
     elevenlabs_model: str = "eleven_multilingual_v2"   # eleven_v4 en yenisi; ses anahtarı modele göre ayrılır
     elevenlabs_language: str = "tr"    # language_code (dili sabitler); "auto" = otomatik; Multilingual v2 desteklemez
     # Panelin yazdığı .env (konteynerlere bağlanır). Boşsa panelden ayar düzenleme kapalıdır (testler, CI).
@@ -187,7 +150,6 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "seam_mode": "keyframe",       # keyframe: continuous çekimler anahtar karelerle dikilir; exact: N+1'in ilk karesi N'nin
                                    # kazanan klibinin gerçek son karesi (sıralı üretim)
     "seam_crossfade_frames": 0,    # continuous dikişlerde filmde kaç karelik geçiş (0 kapalı; 3-4 önerilir)
-    "audio": "on",                 # off: H3 sesi üretilmez (ses VAE'si yüklenmez, video sessiz); film sesi Hell Grind'den
     "qwen_edit_mode": None,        # karakterli ilk kare: None = Ayarlar'daki QWEN_EDIT_MODE; full | medium | lightning    # kimlik kapısı: yüz beklenen çekimde karakter benzerliği bunun altındaysa havuza giremez
     "excellent_threshold": 0.92,   # tam turda erken durma için "mükemmel" eşiği
     "min_pass_rate": 0.3,          # test turunun geçmesi için gereken oran

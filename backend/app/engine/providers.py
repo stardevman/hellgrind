@@ -4,7 +4,8 @@ DRY_RUN=1 (varsayılan): LocalProvider, ücretsiz prosedürel render; hiçbir d�
 DRY_RUN=0, yalnızca açık onayla: taslak MiniMax H3 Max, final Seedance 2.5, ikisi de fal.ai kuyruğunda
 (app/live/fal_engines.py); MAGI-2 Higgsfield'da (app/live/higgsfield_video.py, yalnızca seçilirse); Seedance 2.0 fast ve
 eski Wan çekimleri fal.ai'de (app/live/fal_video.py). Kendi
-barındırdığımız MiniMax H3 (vast.ai, deneysel) yalnızca H3_PLATFORM=vast iken; varsayılan kapalı.
+barındırdığımız MiniMax H3 ("h3") kaldırıldı: eski çekimlerin etiketidir, ücretli modda üretmez; ücretsiz modda yerel
+motor çizer.
 """
 import math
 import os
@@ -114,28 +115,25 @@ def get_provider(engine: str):
     if engine in ("h3max", "seedance25", "flux3max"):           # fal.ai kuyruğu (taslak / final / projeye özel)
         from app.live.fal_engines import get_live_provider as fal_provider
         return fal_provider(engine)
-    if engine == "h3":
-        if settings.h3_platform != "vast":                      # deneysel, varsayılan kapalı
-            raise H3Disabled()
-        from app.live.vast_h3 import get_live_provider as h3_provider
-        return h3_provider()
+    if engine == "h3":                                          # kaldırılmış motor (eski çekimler)
+        raise H3Disabled()
     from app.live.fal_video import get_live_provider
     return get_live_provider(engine)
 
 
-H3_DISABLED = "Bu motor kapalı (kendi barındırdığımız MiniMax H3; H3_PLATFORM=kapali). Çekimi H3 Max'e geçirin."
+H3_DISABLED = "Bu motor kaldırıldı (kendi barındırdığımız MiniMax H3). Çekimi H3 Max'e geçirin."
 
 
 class H3Disabled(RuntimeError):
-    """Kendi barındırdığımız MiniMax H3 kapalı: hiçbir vast.ai çağrısı yapılmaz."""
+    """Kendi barındırdığımız MiniMax H3 kaldırıldı: eski "h3" çekimi ücretli modda üretilemez."""
 
     def __init__(self):
         super().__init__(H3_DISABLED)
 
 
 def h3_disabled(engine: str | None) -> bool:
-    """Ücretli modda vast.ai H3'ü kapalıyken "h3" motorlu çekim üretilemez (ücretsiz modda yerel motor çizer)."""
-    return (engine or "h3") == "h3" and settings.h3_platform != "vast"
+    """Kaldırılmış motor (kendi barındırdığımız MiniMax H3): ücretli modda üretilemez, ücretsiz modda yerel motor çizer."""
+    return (engine or "h3") == "h3"
 
 
 def route_engine(scene, cfg: dict | None = None) -> str:

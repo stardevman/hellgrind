@@ -63,7 +63,7 @@ def select(paths: list[str], tests: dict[str, str]) -> list[str]:
             picked.add(name)
         elif (module := module_of(path)) is not None:
             modules.add(module)
-        elif path.startswith(("backend/", "db/", "comfy-workflows/")) and path.endswith((".yaml", ".json", ".sql", ".txt")):
+        elif path.startswith(("backend/", "db/")) and path.endswith((".yaml", ".json", ".sql", ".txt")):
             words.add(name)                                    # ör. pricing.yaml: adını anan testler
     refs = {name: references(source) for name, source in tests.items()}
     stems = tuple(f"test_{m.rsplit('.', 1)[-1]}" for m in modules)

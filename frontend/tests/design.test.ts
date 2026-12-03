@@ -97,7 +97,7 @@ describe("documented Turkish texts", () => {
     "Ayarlar", "Çalışma modu", "Ücretli moda geç", "Ücretsiz moda dön", "Bağlantıyı sına", "Anahtarı kaydet", "Hesap paneli",
     "Model ve uç noktalar", "Fiyat tablosu", "Doğrula ve kaydet", "Değişiklik kaydı",
     "gerekmez",
-    "MiniMax H3 · vast.ai", "yalnızca seçtiğiniz çekimlerde", "Video motoru", "makinenin boşta geçen süresi",
+    "yalnızca seçtiğiniz çekimlerde", "Video motoru",
     // Animasyon dizisi: çizim türü ve kare tutma
     "Çizim türü", "On twos (12 çizim/sn görünümü)", "Kareler", "her çizim iki kare",
     // Ses-önce akışı

@@ -13,7 +13,7 @@ from app.config import DEFAULT_PROJECT_SETTINGS
 from app.db import session_scope
 from app.models import Scene, Variation
 from app.quality import gate, scorer
-from tests.test_chain import chained  # noqa: F401
+from tests.test_chain import chained, draft_i2v  # noqa: F401
 from tests.test_qwen_edit import edit  # noqa: F401
 
 BOLT = scorer.Target(looks=(("Bolt", ("assets/b/still/b.png",)),))
@@ -267,7 +267,7 @@ def _text_cut(codes, code="S001_SH02"):
         s.get(Scene, codes[code]).cut_method = "wide"
 
 
-def test_a_shot_before_a_cut_ends_on_its_own_end_frame(ended):
+def test_a_shot_before_a_cut_ends_on_its_own_end_frame(ended, monkeypatch):
     from app.engine.iteration import _prepare
     fake, pid, codes, _ = ended
     sb.make_board(pid, codes["S001_SH01"])                       # SH02 kesmeyle gelir: SH01 kendi son karesine gider
@@ -278,6 +278,7 @@ def test_a_shot_before_a_cut_ends_on_its_own_end_frame(ended):
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH01"])
         assert sc.end_board_key and sc.end_board_parent == sc.board_sha and sc.end_board_note is None
+    draft_i2v(monkeypatch, codes, "S001_SH01")
     ctx = _prepare(pid, codes["S001_SH01"], "run")
     assert ctx.render["last_frame_kind"] == "end" and ctx.target.arrival_kind == "end"
     assert ctx.render["last_frame_key"] == sb.clean_key(sc.end_board_key)
@@ -286,7 +287,7 @@ def test_a_shot_before_a_cut_ends_on_its_own_end_frame(ended):
         assert s.get(Scene, codes["S001_SH02"]).end_board_key is None
 
 
-def test_the_end_frame_passes_the_gates_or_the_video_ends_freely(ended):
+def test_the_end_frame_passes_the_gates_or_the_video_ends_freely(ended, monkeypatch):
     from app.engine.iteration import _prepare
     fake, pid, codes, state = ended
     state["continuity"] = [0.3] * 3                              # K1 (öncesiz) geçer; son kare üç denemede K1'den kopuk
@@ -294,6 +295,7 @@ def test_the_end_frame_passes_the_gates_or_the_video_ends_freely(ended):
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH01"])
         assert sc.end_board_note.startswith(sb.END_FAIL) and "3 deneme" in sc.end_board_note
+    draft_i2v(monkeypatch, codes, "S001_SH01")
     ctx = _prepare(pid, codes["S001_SH01"], "run")
     assert ctx.last_frame is None                               # kapıdan geçmeyen son kare videoya verilmez
 

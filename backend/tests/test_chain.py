@@ -1,7 +1,10 @@
 """Sahneler arası süreklilik ("Kıvılcım" SH05 -> SH06 sıçraması): çekim geçişi (continuous | cut | new_scene), anahtar kare
 zinciri (Kn = Qwen-Image-Edit, image 1 = K(n-1)), FL2VA last_frame (çekimin son karesi = sonraki çekimin ilk karesi),
 karakter tasarım değişmezleri, DINOv2 benzerlik kapısı ve board/draw düzeltmesi. Sahte fal.ai kare çizimi (ağ yok)."""
+import hashlib
 import pathlib
+import sys
+import types
 
 import pytest
 from sqlalchemy import select
@@ -12,7 +15,6 @@ from app.core import chain
 from app.db import session_scope
 from app.hermes import rules
 from app.hermes.ingest import ingest
-from app.live import vast_h3
 from app.models import Asset, Scene
 from app.quality import gate, scorer
 from tests.test_qwen_edit import edit, edit_runs, qwen_runs  # noqa: F401
@@ -164,13 +166,26 @@ def test_board_draw_redraws_on_request_and_refuses_without_a_paid_source(chained
     assert r.status_code == 409 and "ücretli kare kaynağı yok" in r.text
 
 
-# ---------- FL2VA last_frame ----------
+# ---------- son kare (image-to-video) ----------
 
-def test_last_frame_is_in_the_request(chained):
+def draft_i2v(monkeypatch, codes, *shots):
+    """Çekimleri taslak motoruna (H3 Max) açık image-to-video olarak alır; fal.ai yüklemesi sahtedir."""
+    from app.live import fal_queue
+    monkeypatch.setitem(sys.modules, "fal_client", types.ModuleType("fal_client"))        # CI'da paket kurulu değil
+    monkeypatch.setattr(fal_queue, "upload_cached", lambda client, path: (
+        f"https://fal.test/{hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}", "", False))
+    with session_scope() as s:
+        for code in shots:
+            sc = s.get(Scene, codes[code])
+            sc.engine, sc.h3_mode = "h3max", "fl2va"
+
+
+def test_last_frame_is_in_the_request(chained, monkeypatch):
     from app.engine import storyboard
     from app.engine.iteration import _prepare
     from app.engine.providers import GenRequest
     fake, pid, codes, _ = chained
+    draft_i2v(monkeypatch, codes, "S001_SH02", "S001_SH03")
     storyboard.make_board(pid, codes["S001_SH03"])
     with session_scope() as s:                                    # sahte fal.ai her kareye aynı görseli verir: K3 farklı olsun
         k3 = s.get(Scene, codes["S001_SH03"]).board_key
@@ -181,14 +196,14 @@ def test_last_frame_is_in_the_request(chained):
     ctx = _prepare(pid, codes["S001_SH02"], "run")               # SH03 devam ediyor: son kare = K3
     assert ctx.keyframe and ctx.last_frame and ctx.target.next_frame.endswith("_clean.jpg")
     assert ctx.keyframe != ctx.last_frame and ctx.render["last_frame_key"] == ctx.target.next_frame
-    job = vast_h3.build_job(GenRequest(prompt="p", seed=1, resolution="480p", duration_s=4.0, image_url=ctx.keyframe,
-                                       extra={**ctx.render, "last_frame": ctx.last_frame}), server="http://h3.test")
-    assert job.task == "fl2va" and job.last_frame == ctx.last_frame          # H3 FL2VA isteğinde son kare
+    _, body = ctx.provider.arguments(GenRequest(prompt="p", seed=1, resolution="480p", duration_s=4.0, image_url=ctx.keyframe,
+                                                extra={**ctx.render, "last_frame": ctx.last_frame}))
+    assert (body["image_url"], body["end_image_url"]) == (ctx.keyframe, ctx.last_frame)      # istekte ilk ve son kare
     last = _prepare(pid, codes["S001_SH03"], "run")              # sonraki çekim kesme: yalnızca ilk kare
     assert last.keyframe and last.last_frame is None
-    job = vast_h3.build_job(GenRequest(prompt="p", seed=2, resolution="480p", duration_s=4.0, image_url=last.keyframe,
-                                       extra=dict(last.render)), server="http://h3.test")
-    assert job.last_frame is None
+    _, body = last.provider.arguments(GenRequest(prompt="p", seed=2, resolution="480p", duration_s=4.0,
+                                                 image_url=last.keyframe, extra=dict(last.render)))
+    assert "end_image_url" not in body
 
 
 def test_a_clip_that_does_not_end_on_the_next_frame_is_rejected(monkeypatch, tmp_path):

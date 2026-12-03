@@ -168,7 +168,7 @@ def test_more_candidates_are_refused_over_budget_and_when_frozen(sample_scene, a
 
 def test_reference_mode_makes_one_attempt_and_more_only_on_request(mk_project, fast, dispatched, monkeypatch):
     from tests.test_reference_mode import nora
-    for name in ("h3_platform", "video_draft_engine", "video_final_engine", "video_input_mode",
+    for name in ("video_draft_engine", "video_final_engine", "video_input_mode",
                  "scene_render_mode"):
         monkeypatch.setattr(settings, name, type(settings).model_fields[name].default)
     monkeypatch.setattr(settings, "dry_run_score_mean", 0.5)

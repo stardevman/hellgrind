@@ -643,32 +643,3 @@ def watchdog():
 @celery.task(name="hg.reap_stale")
 def reap_stale():
     return killswitch.reap_stale_reservations()
-
-
-@celery.task(name="hg.h3_idle")
-def h3_idle():
-    """MiniMax H3 makinesi: boşta bekleme bedeli ve boşta durdurma (dakikada bir). Ücretsiz modda hiçbir şey yapmaz."""
-    if settings.dry_run or settings.h3_platform != "vast" or not settings.vast_instance_id:
-        return "skip"
-    from app.live import vast_box, vast_h3        # ücretli modüller: yalnızca fonksiyon içinde
-    return vast_box.idle_tick(queue_empty=vast_h3.queue_empty if settings.h3_endpoint_url else None)
-
-
-@celery.task(name="hg.h3_replace")
-def h3_replace(offer_id: int):
-    """Yedek MiniMax H3 makinesi: teklifi kiralar, setup.sh kurulumunu bekler, Ayarlar'ı günceller, eski makineyi siler.
-    Kurulum (modeller ~100 GB) bir saati bulabilir. Ücretsiz modda hiçbir şey yapmaz."""
-    if settings.dry_run:
-        return "skip"
-    from app.live import vast_box                 # ücretli modül: yalnızca fonksiyon içinde
-    return vast_box.replace(offer_id)
-
-
-@celery.task(name="hg.h3_retrieve")
-def h3_retrieve(instance_id: str, destroy_after: bool = False):
-    """Çıktı güvencesi: makinenin yerel depoda olmayan çıktılarını indirir ve doğrular (makine gerekirse başlatılır);
-    destroy_after ve hepsi indirildiyse eski makine silinir. Ücretsiz modda hiçbir şey yapmaz."""
-    if settings.dry_run:
-        return "skip"
-    from app.live import vast_box                 # ücretli modül: yalnızca fonksiyon içinde
-    return vast_box.retrieve_outputs(instance_id, destroy_after)

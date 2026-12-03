@@ -49,7 +49,7 @@ def test_free_mode_always_returns_the_local_provider(monkeypatch, engine):
 # ---------- sanal maliyet ----------
 
 @pytest.mark.parametrize("engine,resolution,seconds,expected", [
-    ("fal_wan", "480p", 5.0, 0.2), ("fal_wan", "720p", 5.0, 0.4), ("seedance", "720p", 4.0, 0.968),
+    ("h3", "720p", 6.0, 0.0264), ("fal_wan", "480p", 5.0, 0.2), ("fal_wan", "720p", 5.0, 0.4), ("seedance", "720p", 4.0, 0.968),
 ])
 def test_cost_is_the_real_providers_price_even_though_nothing_is_paid(engine, resolution, seconds, expected):
     assert LocalProvider(engine).estimate(request(resolution=resolution, duration=seconds)) == pytest.approx(expected)
@@ -69,14 +69,6 @@ def test_generate_reports_the_estimate_as_its_cost(small):
                                                    ("seedance", 2.0, 4.0), ("fal_wan", 3.0, 3.0)])
 def test_engines_with_a_minimum_length_are_billed_for_what_they_render(engine, seconds, billed):
     assert providers.billed_seconds(engine, seconds) == billed
-
-
-def test_h3_is_priced_by_gpu_time_on_the_rented_machine(monkeypatch):
-    monkeypatch.setattr(settings, "h3_platform", "vast")
-    hosted = pricing.self_hosted("h3")
-    per_video_second = hosted["gpu_hourly_usd"] / 3600 * hosted["render_seconds"]["720p"]
-    assert LocalProvider("h3").estimate(request(resolution="720p", duration=6.0)) == pytest.approx(round(per_video_second * 6, 4))
-    assert pricing.estimate_gpu("h3", 3600) == hosted["gpu_hourly_usd"]
 
 
 # ---------- üretim ----------

@@ -2,7 +2,6 @@
 çıktı; Qwen-Image-Edit-2511 kompozisyonu koruyor, kamerayı metinle taşımıyor. Kamera artık modelin yapabildiği yollarla
 değişir: kırp + iyileştir (cut-in), Multiple Angles LoRA, geniş plandan çizim; yöntem çekim başına seçilir. Sahte fal.ai
 kare çizimi (ağ yok); gerçek kare kalibrasyonu tests/data/kivilcim."""
-import json
 import pathlib
 
 import pytest
@@ -14,13 +13,11 @@ from app.core import chain
 from app.db import session_scope
 from app.engine import cutin
 from app.engine import storyboard as sb
-from app.live import vast_h3
 from app.models import Scene
 from app.quality import gate, scorer
 from tests.test_chain import chained  # noqa: F401
 from tests.test_qwen_edit import edit, edit_runs  # noqa: F401
 
-FLOWS = pathlib.Path(__file__).resolve().parents[2] / "comfy-workflows"
 FRAMES = pathlib.Path(__file__).parent / "data" / "kivilcim"
 MEDIUM = {"shot": "medium", "side": 0, "angle": "eye", "lens_mm": 35}
 SH03 = {"shot": "close_up", "side": -35, "angle": "low", "lens_mm": 50}         # canlı plan: yakın, 35° soldan, alçak
@@ -83,26 +80,6 @@ def test_a_medium_crop_never_cuts_the_character_and_is_at_least_one_and_a_half_t
     assert x0 <= box[0] and x1 >= box[2] and y0 <= box[1] and y1 >= box[3]
     assert c["zoom"] >= 1.5
     assert cutin.centre_crop(1280, 704, 1)["zoom"] >= 1.5
-
-
-# ---------- LoRA düğümü ----------
-
-def _edit_job(**kw):
-    return vast_h3.Job(task="edit_keyframe", url="u", prompt="p", seed=1, seconds=4, width=1280, height=704, steps=8,
-                       references=[("Bolt", "data:image/png;base64,AAAA")], **kw)
-
-
-def test_the_angles_lora_node_is_removed_unless_an_angle_frame_asks_for_it(monkeypatch):
-    workflow = json.loads((FLOWS / "edit_keyframe.json").read_text())
-    assert workflow["170:180"]["inputs"]["lora_name"] == "{{angles_lora}}"
-    assert workflow["170:153"]["inputs"]["model"] == ["170:180", 0]
-    off = vast_h3.bypass_unused_loras(json.loads(json.dumps(workflow)), {})
-    assert "170:180" not in off and off["170:153"]["inputs"]["model"] == ["170:152", 0] \
-        and off["170:163"]["inputs"]["on_false"] == ["170:152", 0]     # dosya yokken diğer işler bozulmaz
-    on = vast_h3.bypass_unused_loras(json.loads(json.dumps(workflow)), {"angles_lora": "a.safetensors"})
-    assert on["170:163"]["inputs"]["on_false"] == ["170:180", 0]
-    assert _edit_job().key() != _edit_job(angles_lora="a.safetensors", angles_strength=0.9).key()
-    assert _edit_job(angles_lora="a", angles_strength=0.9).key() != _edit_job(angles_lora="a", angles_strength=1.0).key()
 
 
 def _kivilcim(mk_project, **kw) -> tuple[str, dict]:

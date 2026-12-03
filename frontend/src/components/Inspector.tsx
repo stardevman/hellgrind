@@ -106,7 +106,7 @@ function Shot({ sc }: { sc: Scene }) {
       {error && <p className="warn small" style={rejected ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}>{error}</p>}
       {sc.engine_disabled && (
         <div className="hint">
-          Bu motor kapalı; H3 Max'e geç. {ENGINE_TR[sc.engine ?? ""] ?? sc.engine} kendi barındırdığımız H3'tür ve kapalı (H3_PLATFORM=kapali): bu çekim üretilemez.
+          Bu motor kaldırıldı: {ENGINE_TR[sc.engine ?? "h3"] ?? sc.engine} çekimi ücretli modda yeniden üretilemez. Hazır klibi filmde kalır; yeniden üretmek için H3 Max'e geçin.
           <div className="row mt8">
             <button className="btn primary" type="button" disabled={busy || frozen} title={frozen ? FROZEN_TITLE : undefined} onClick={() => pickEngine("h3max")}>H3 Max'e geç</button>
           </div>
@@ -172,9 +172,9 @@ function Shot({ sc }: { sc: Scene }) {
         <dt>Motor</dt>
         <dd>
           <select value={sc.engine ?? meta?.video?.draft_engine ?? "h3max"} disabled={busy || frozen} aria-label="Video motoru"
-            title={frozen ? FROZEN_TITLE : "H3 Max (fal.ai) taslak, Seedance 2.5 (fal.ai) final; Seedance 2.0 fast yalnızca seçtiğiniz çekimlerde. MiniMax H3 (vast.ai) kapalı."}
+            title={frozen ? FROZEN_TITLE : "H3 Max (fal.ai) taslak, Seedance 2.5 (fal.ai) final; Seedance 2.0 fast yalnızca seçtiğiniz çekimlerde."}
             onChange={(e) => pickEngine(e.target.value)}>
-            {engines.map((e) => <option key={e.id} value={e.id} disabled={e.disabled && e.id !== sc.engine}>{e.label}</option>)}
+            {engines.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
           </select>
         </dd>
         <dt>Karakterler</dt><dd>{sc.characters.filter((c) => !sc.chain_cast?.includes(c)).join(", ") || "—"}

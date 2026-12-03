@@ -41,7 +41,8 @@ AGG_KEYS = ("calls", "failed", "running", "real_calls", "virtual_calls", "real_u
 
 
 # Kaldırılmış servisler: Ayarlar'da yoklar, ama geçmişteki çağrıları adıyla görünür.
-RETIRED = {"runpod": {"name": "MiniMax H3 · RunPod (kaldırıldı)", "console": "https://console.runpod.io/serverless"}}
+RETIRED = {"runpod": {"name": "MiniMax H3 · RunPod (kaldırıldı)", "console": "https://console.runpod.io/serverless"},
+           "h3": {"name": "MiniMax H3 (eski çekimler)"}}        # ücretsiz modda yerel çizilen eski "h3" çekimleri
 
 
 def service_name(service: str) -> str:

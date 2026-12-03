@@ -16,7 +16,7 @@ export function ProductionPanel() {
   const { ov, busy, act, note, meta } = usePanel();
   const cfg = (ov?.project.settings ?? {}) as Record<string, unknown>;
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const fields: { group: string; key: string; label: string; kind: "int" | "res" | "num" | "edit" | "audio" | "bool" | "seam" | "cand" | "engine" | "h3res" | "sdraft" | "sres"; min?: number; max?: number; step?: string }[] = [
+  const fields: { group: string; key: string; label: string; kind: "int" | "res" | "num" | "edit" | "bool" | "seam" | "cand" | "engine" | "h3res" | "sdraft" | "sres"; min?: number; max?: number; step?: string }[] = [
     { group: "Video motoru", key: "draft_engine", label: "Taslak motoru (yeni çekimler)", kind: "engine" },
     { group: "Video motoru", key: "final_engine", label: "Final motoru (yükseltme)", kind: "engine" },
     { group: "Video motoru", key: "h3max_resolution", label: "H3 Max çözünürlüğü", kind: "h3res" },
@@ -33,11 +33,10 @@ export function ProductionPanel() {
     { group: "Kalite eşikleri", key: "identity_threshold", label: "Kimlik eşiği (insan: yüz)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "look_threshold", label: "Benzerlik eşiği (robot, hayvan: görsel)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "arrival_review_threshold", label: "Varış eşiği (altı: inceleme önerilir)", kind: "num", min: 0, max: 1, step: "0.01" },
-    { group: "Kareler, geçişler ve ses", key: "qwen_edit_mode", label: "Karakterli ilk kare kalitesi (Qwen-Image-Edit)", kind: "edit" },
-    { group: "Kareler, geçişler ve ses", key: "chain_end_frame", label: "Kesme öncesi çekim kendi son karesinde biter (Kn_end)", kind: "bool" },
-    { group: "Kareler, geçişler ve ses", key: "seam_mode", label: "Devam eden çekimlerin dikişi", kind: "seam" },
-    { group: "Kareler, geçişler ve ses", key: "seam_crossfade_frames", label: "Dikişte geçiş (kare; 0 kapalı)", kind: "int", min: 0, max: 6 },
-    { group: "Kareler, geçişler ve ses", key: "audio", label: "H3 sesi (ortak ses + video üretimi)", kind: "audio" },
+    { group: "Kareler ve geçişler", key: "qwen_edit_mode", label: "Karakterli ilk kare kalitesi (Qwen-Image-Edit)", kind: "edit" },
+    { group: "Kareler ve geçişler", key: "chain_end_frame", label: "Kesme öncesi çekim kendi son karesinde biter (Kn_end)", kind: "bool" },
+    { group: "Kareler ve geçişler", key: "seam_mode", label: "Devam eden çekimlerin dikişi", kind: "seam" },
+    { group: "Kareler ve geçişler", key: "seam_crossfade_frames", label: "Dikişte geçiş (kare; 0 kapalı)", kind: "int", min: 0, max: 6 },
   ];
   const value = (k: string) => draft[k] ?? String(cfg[k] ?? "");
   const engineDefault = (k: string) => {
@@ -46,7 +45,7 @@ export function ProductionPanel() {
   };
   const dirty = fields.filter((f) => draft[f.key] != null && draft[f.key] !== String(cfg[f.key] ?? ""));
   const save = () => act(async () => {
-    const settings = Object.fromEntries(dirty.map((f) => [f.key, f.kind === "res" || f.kind === "audio" || f.kind === "seam" || f.kind === "cand" ? value(f.key)
+    const settings = Object.fromEntries(dirty.map((f) => [f.key, f.kind === "res" || f.kind === "seam" || f.kind === "cand" ? value(f.key)
       : f.kind === "bool" ? value(f.key) === "true" : f.kind === "sdraft" ? (value(f.key) === "" ? null : value(f.key) === "true")
       : f.kind === "edit" || f.kind === "engine" || f.kind === "h3res" || f.kind === "sres" ? (value(f.key) || null) : Number(value(f.key))]));
     await api.patch(`/projects/${ov!.project.id}`, { settings });
@@ -70,7 +69,7 @@ export function ProductionPanel() {
                     <select value={value(f.key)} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
                       <option value="">Ayarlar'daki varsayılan ({engineDefault(f.key)})</option>
                       {engineChoices(meta?.video, String(cfg[f.key] ?? "") || null).map((e) => (
-                        <option key={e.id} value={e.id} disabled={e.disabled && e.id !== cfg[f.key]}>{e.label}</option>
+                        <option key={e.id} value={e.id}>{e.label}</option>
                       ))}
                     </select>
                   ) : f.kind === "h3res" || f.kind === "sres" ? (
@@ -98,11 +97,6 @@ export function ProductionPanel() {
                     <select value={value(f.key) || "single"} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
                       <option value="single">Tek aday: skor düşükse yeni aday için sorulur (ek maliyet gösterilir)</option>
                       <option value="multi">Çoklu: test ve tam tur adayları sormadan üretilir (aşağıdaki sayılar)</option>
-                    </select>
-                  ) : f.kind === "audio" ? (
-                    <select value={value(f.key) || "on"} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
-                      <option value="on">Açık: H3 sesi üretilir (filmde kullanılmaz)</option>
-                      <option value="off">Kapalı: ses VAE'si yüklenmez, video sessiz</option>
                     </select>
                   ) : f.kind === "edit" ? (
                     <select value={value(f.key)} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>

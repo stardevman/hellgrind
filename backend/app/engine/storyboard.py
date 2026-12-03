@@ -443,8 +443,8 @@ def end_prompt(prompt: str, refs: list[dict], camera: dict | None = None, tight:
 
 def paid_frame(out_path: str, source: str, project_id: str, scene_id: str, seed: int, prompt: str, extra: dict,
                details: dict | None = None) -> str:
-    """Ücretli kare (yazısız): fal.ai Flux (karakter LoRA'larıyla ya da referans görseliyle Kontext) ya da H3
-    makinesindeki ComfyUI görsel iş akışı. Kilit rezervasyondan önce çalışır; geçici hatalar yeniden denenir.
+    """Ücretli kare (yazısız): fal.ai Flux (karakter LoRA'larıyla ya da referans görseliyle Kontext) ya da
+    fal.ai Qwen-Image / Qwen-Image-Edit. Kilit rezervasyondan önce çalışır; geçici hatalar yeniden denenir.
     details: harcama geçmişine yazılır (ör. kalite kapısı denemesi)."""
     from app.engine import frames
     if source == "qwen_edit":                       # Qwen-Image-Edit-2511 (fal.ai), karakter referansından

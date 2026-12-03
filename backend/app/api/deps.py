@@ -47,7 +47,7 @@ def ensure_not_frozen(project_id: str) -> None:
 def paid_errors():
     """İstek içinde yapılan ücretli çağrının (Faz 18) hatalarını Türkçe HTTP yanıtlarına çevirir. Her durumda
     rezervasyon iade edilmiş ya da hiç alınmamıştır."""
-    from app.engine.providers import TransientError
+    from app.engine.providers import H3Disabled, TransientError
     from app.live import PaidCallBlocked                 # yalnızca kilit; ücretli paket yüklenmez
     from app.budget.consent import ConsentRequired
     try:
@@ -58,6 +58,8 @@ def paid_errors():
         raise HTTPException(423, "Bütçe limiti doldu ya da proje donduruldu")
     except PaidCallBlocked as e:
         raise HTTPException(409, f"Ücretli çağrı engellendi: {e}")
+    except H3Disabled as e:                              # kaldırılmış motorun eski klibi
+        raise HTTPException(409, str(e))
     except TransientError as e:
         raise HTTPException(503, f"Ücretli servis geçici olarak yanıt vermedi; biraz sonra yeniden dene. ({e})")
 

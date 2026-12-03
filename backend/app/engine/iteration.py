@@ -457,7 +457,6 @@ def _prepare(project_id: str, scene_id: str, run_id: str, seam_key: str | None =
                     "action": scene.action_complexity,
                     **loras_of(chars),
                     "project_id": project_id, "scene_id": str(scene_id), "h3_mode": effective_mode(scene, chars, assets),
-                    "audio": cfg.get("audio", "on") != "off",
                     "label": f"{scene.scene_code}  {camera.get('shot', '')} {camera.get('movement', '')}"},
             target=scorer.target_for(scene, chars, style))
         if fal_plan.is_fal(scene.engine):                 # fal.ai: mod (i2v / ref), istem, referanslar
@@ -887,7 +886,7 @@ def run_tiered_generation(project_id: str, scene_id: str, mode: str = "full") ->
         return run_guide(project_id, scene_id, visual_hash, style)
     with session_scope() as s:
         engine = s.get(Scene, scene_id).engine
-    if not settings.dry_run and h3_disabled(engine):      # vast.ai H3 kapalı: hiçbir çağrı yapılmaz
+    if not settings.dry_run and h3_disabled(engine):      # kaldırılmış motor: hiçbir çağrı yapılmaz
         advance_scene(project_id, scene_id, status="needs_review", last_error=H3_DISABLED)
         killswitch.event(project_id, "engine_disabled", scene_id=scene_id, engine="h3")
         return "needs_review"

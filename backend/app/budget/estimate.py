@@ -23,7 +23,7 @@ import math
 from app.budget import pricing
 from app.config import settings
 
-H3_SECONDS = (4, 15)                 # açık model 4-15 sn üretir (kısa çekim kesilir); live/vast_h3.SECONDS ile aynı
+H3_SECONDS = (4, 15)                 # eski H3 motoru 4-15 sn üretirdi (kısa çekim kesilir)
 EDIT_ATTEMPTS = 3                    # Qwen-Image-Edit karesi: ilk deneme + 2 yeniden deneme (engine/storyboard.EDIT_RETRIES)
 
 
@@ -104,7 +104,7 @@ def fal_shot(cfg: dict, code: str, duration_s: float, engine: str, mode: str = "
 def summarize(shots: list[dict], prices: dict | None = None) -> dict:
     models = {s["frame"] for s in shots if s["frame"] in ("qwen", "qwen_edit")} | \
         {s["mode"] for s in shots if s["engine"] == "h3"} | ({"qwen_edit"} if any(s.get("end_frame") for s in shots) else set())
-    loads = 0.0                                  # model yükleme bedeli yok: kareler fal.ai'de, H3 saatlik makinede
+    loads = 0.0                                  # model yükleme bedeli yok: kareler ve videolar sağlayıcıda
     return {"shots": shots, "model_loads": len(models), "cold_start_usd": loads,
             "end_frames": sum(bool(s.get("end_frame")) for s in shots),
             "end_frame_usd": round(sum(s.get("end_frame_usd", 0.0) for s in shots), 4),

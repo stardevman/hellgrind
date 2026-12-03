@@ -3,8 +3,6 @@
 Her şey `.env` dosyasına (ve fiyatlar `pricing.yaml`'a) yazılır; bkz. app.runtime_config. Anahtarlar yanıtlarda yalnızca
 maskeli görünür. Ücretli moda geçiş açık onay ister ve üretim sürerken yapılmaz.
 """
-import os
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field as PField
 from sqlalchemy import select, text
@@ -22,14 +20,6 @@ router = APIRouter(tags=["settings"], dependencies=[Depends(require_admin)])   #
 WORKING = ("storyboard", "probing", "generating", "correcting", "audio", "lipsync", "grading", "muxing")
 
 SERVICES = {
-    "vast": {"name": "MiniMax H3 · vast.ai (deneysel)", "purpose": "Video üretimi: MiniMax H3, kendi GPU makinenizde (SGLang ya da ComfyUI)",
-             "key": "VAST_API_KEY", "console": "https://cloud.vast.ai/instances/",
-             "used_by": ["Kurgu: görüntü üretimi (test ve tam tur; FL2VA ilk kareden, Ref2VA karakter referanslarıyla)",
-                         "Storyboard ilk kareleri (ComfyUI keyframe.json iş akışı varsa)",
-                         "Varlıklar: hareket testi ve karakter dönüş videosu", "Elle düzeltme: düzenlenmiş ilk kareden video",
-                         "Makine yönetimi: boşta durdurma, otomatik başlatma, boşta bekleme bedeli",
-                         "Yeni ve yedek makine: teklif arama, onaylı kiralama, setup.sh ile kurulum, eski makineyi silme",
-                         "Çıktı güvencesi: her çıktı indirilip yerel depoda doğrulanır; eksik çıktılı makine silinmez"]},
     "fal": {"name": "fal.ai", "purpose": "Video: MiniMax H3 Max (taslak) ve Seedance 2.5 (final); kareler Qwen-Image / Qwen-Image-Edit",
             "key": "FAL_KEY", "console": "https://fal.ai/dashboard",
             "used_by": ["Kurgu: taslak H3 Max, \"Seedance 2.5 ile yükselt\" final (fal kuyruğu, request_id'den sürdürme)",
@@ -62,9 +52,6 @@ def _key(env: str) -> dict:
 def _active(service: str) -> bool:
     """Servis ücretli modda gerçekten çağrılır mı (anahtar dolu ve ilgili motor seçili)."""
     has_key = _key(SERVICES[service]["key"])["set"]
-    if service == "vast":
-        return (settings.h3_platform == "vast" and has_key and bool(settings.h3_endpoint_url)
-                and bool(settings.vast_instance_id))
     if service == "elevenlabs":
         return settings.tts_engine == "elevenlabs" and has_key
     return has_key
@@ -106,8 +93,6 @@ def higgsfield_selected() -> bool:
 
 def _needed(service: str) -> tuple[bool, str]:
     """Servis şu ayarlarla ücretli modda çağrılır mı; çağrılmıyorsa neden."""
-    if service == "vast" and settings.h3_platform != "vast":
-        return False, "deneysel ve kapalı: video fal.ai'de (H3 Max, Seedance 2.5) üretilir (Platform ayarı)"
     if service == "higgsfield" and not higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
         return False, ("isteğe bağlı: taslak ve final motoru MAGI-2 değil; anahtar girilince MAGI-2 projede ya da çekimde "
                        "seçilebilir")
@@ -164,27 +149,7 @@ def state(s: Session) -> dict:
         "spent_usd": _sum(spend, None, "real"), "virtual_usd": _sum(spend, None, "virtual"),
         "unknown_usd": _sum(spend, None, "unknown"), "audit": rc.audit(),
         "pricing_file": settings.pricing_file, "scorer": _scorer(), "translator": _translator(),
-        "comfy": _comfy(),
     }
-
-
-def _comfy() -> dict:
-    """ComfyUI iş akışlarının durumu (arka uç ComfyUI iken gerekir): dosya var mı, hangi yer tutucular var, eksik var mı."""
-    from app.live import vast_h3                         # iş akışı denetimi saf; ağ yok
-    flows = []
-    for kind in vast_h3.COMFY_KINDS:
-        path = vast_h3.workflow_path(kind)
-        item = {"kind": kind, "present": os.path.exists(path), "required": list(vast_h3.COMFY_REQUIRED[kind]),
-                "placeholders": [], "error": None}
-        if item["present"]:
-            try:
-                with open(path, encoding="utf-8") as f:
-                    item["placeholders"] = sorted(vast_h3.placeholders(vast_h3.validate_workflow(kind, f.read())))
-            except (OSError, ValueError) as e:
-                item["error"] = str(e)
-        flows.append(item)
-    backend = settings.h3_backend
-    return {"backend": backend, "platform": settings.h3_platform, "dir": settings.h3_comfy_workflow_dir, "workflows": flows}
 
 
 @router.get("/settings")
@@ -214,22 +179,12 @@ class ModeIn(BaseModel):
 @router.post("/settings/mode")
 def set_mode(body: ModeIn, s: Session = Depends(get_session)):
     """Ücretli moda geçiş: onay ifadesi ve üretimin durmuş olması gerekir. Ücretsiz moda dönüş her zaman serbesttir."""
-    if body.paid and settings.h3_platform == "vast" and not _key("VAST_API_KEY")["set"]:
-        raise HTTPException(422, "vast.ai API anahtarı tanımlı değil: video MiniMax H3 ile vast.ai makinesinde üretilir. "
-                                 "Önce Ayarlar › MiniMax H3 · vast.ai'den anahtarı girin; makineyi sonra \"Yeni makine "
-                                 "kirala\" ile kurabilir ya da kimliğini ve adresini elle girebilirsiniz.")
-    if body.paid and settings.h3_platform not in ("kapali", "vast"):
-        raise HTTPException(422, f"H3_PLATFORM={settings.h3_platform} geçersiz (RunPod kaldırıldı): .env'de H3_PLATFORM=kapali "
-                                 "(video fal.ai'de) ya da vast (deneysel) yapın.")
     if body.paid and higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
         raise HTTPException(422, "Higgsfield anahtarı tanımlı değil: taslak ya da final video motoru MAGI-2 (Higgsfield). "
                                  "Önce Ayarlar › Higgsfield'den anahtarı (KEY_ID:KEY_SECRET) girin ya da motoru değiştirin.")
     if body.paid and not _key("FAL_KEY")["set"]:                # kareler ve video motorları fal.ai'de
         raise HTTPException(422, "fal.ai anahtarı tanımlı değil: video (H3 Max taslak, Seedance 2.5 final) ve kareler "
                                  "fal.ai'de üretilir. Önce Ayarlar › fal.ai'den anahtarı girin.")
-    note = None
-    if not body.paid and not settings.dry_run and _active("vast") and int(settings.h3_idle_stop_minutes or 0) > 0:
-        note = _stop_box_before_free_mode()
     if body.paid:
         missing = [m for sid in SERVICES if _needed(sid)[0] for m in _missing(sid)]
         if missing:
@@ -239,196 +194,7 @@ def set_mode(body: ModeIn, s: Session = Depends(get_session)):
         result = rc.set_mode(body.paid, body.confirm, _busy(s) if body.paid else [])
     except rc.ConfigError as e:
         raise HTTPException(409 if "Üretim sürerken" in str(e) else 422, str(e))
-    return {**result, "vast_note": note, **state(s)}
-
-
-def _stop_box_before_free_mode() -> str | None:
-    """Ücretsiz moda dönerken (hâlâ ücretli moddayken) çalışan H3 makinesi durdurulur: ücretsiz modda hiçbir şey onu
-    kullanmaz ama vast.ai saatle faturalamaya devam ederdi. Başarısızlık mod değişimini engellemez."""
-    from app.live import vast_api                       # ücretli modül: yalnızca fonksiyon içinde
-    try:
-        if not vast_api.instance().running:
-            return None
-        vast_api.set_state("stopped")
-        return "vast.ai makinesi durduruldu (ücretsiz modda kullanılmaz)."
-    except Exception as e:                              # noqa: BLE001
-        return f"vast.ai makinesi durdurulamadı; vast.ai panelinden durdurun ({type(e).__name__})."
-
-
-class InstanceIn(BaseModel):
-    action: str = PField(pattern="^(start|stop)$")
-
-
-@router.post("/settings/vast/instance")
-def instance_action(body: InstanceIn):
-    """H3 makinesini başlatır ya da durdurur (yalnızca ücretli modda: vast.ai API'si ücretli kilitten geçer)."""
-    rc.refresh_if_changed()
-    if settings.dry_run:
-        raise HTTPException(409, "Ücretsiz modda makine başlatılıp durdurulamaz (vast.ai API'si ücretli kilitten geçer); "
-                                 "vast.ai panelini kullanın.")
-    from app.live import PaidCallBlocked, vast_api       # ücretli modül: yalnızca fonksiyon içinde
-    try:
-        vast_api.set_state("running" if body.action == "start" else "stopped")
-        box = vast_api.instance()
-    except PaidCallBlocked as e:
-        raise HTTPException(409, str(e))
-    except Exception as e:                               # noqa: BLE001
-        raise HTTPException(502, f"vast.ai yanıt vermedi: {type(e).__name__}")
-    return {"status": box.status, "intended": box.intended, "geolocation": box.geolocation, "dph": box.dph}
-
-
-@router.get("/settings/vast/replacement")
-def replacement_state():
-    """Makine: onay bekleyen öneri, kiralama/kurulum durumu, çıktı güvencesi ve sertifika sabitleme (yalnızca kayıt
-    okunur; vast.ai ve makine çağrılmaz)."""
-    rc.refresh_if_changed()
-    from app.live import h3_outputs, tls_pin, vast_box  # Redis ve veritabanı kaydı; ağ yok
-    return {"mode": settings.h3_replace_mode, "proposal": vast_box.proposal(), "job": vast_box.job(),
-            "states": vast_box.JOB_TR, "conditions": vast_box.conditions(), "outputs": h3_outputs.summary(),
-            "retrieval": vast_box.retrieval(), "retrieval_states": vast_box.RETRIEVAL_TR, "tls": tls_pin.state(),
-            "instance_id": settings.vast_instance_id or None}
-
-
-@router.post("/settings/vast/provision")
-def provision():
-    """"Yeni makine kirala": uygun teklifi bulur ve onaya sunar (yedek makine akışı; hiçbir makine silinmez). Yalnızca
-    ücretli modda: teklif arama ve kiralama vast.ai API'sinin ücretli kilidinden geçer."""
-    rc.refresh_if_changed()
-    if settings.dry_run:
-        raise HTTPException(409, "Ücretsiz modda makine kiralanmaz: önce ücretli moda geçin.")
-    from app.live import PaidCallBlocked, vast_box
-    current = vast_box.job()
-    if current and current.get("state") in vast_box.ACTIVE_JOB:
-        raise HTTPException(409, f"Yeni makine zaten {vast_box.JOB_TR[current['state']]}.")
-    try:
-        prop = vast_box.propose_initial()
-    except PaidCallBlocked as e:
-        raise HTTPException(409, str(e))
-    except Exception as e:                               # noqa: BLE001
-        raise HTTPException(502, f"vast.ai yanıt vermedi: {type(e).__name__}")
-    return {"proposal": prop, "job": current}
-
-
-@router.get("/settings/vast/setup-log")
-def setup_log():
-    """Kiralanan makinenin kurulum günlüğü (setup.sh; portalın kimlik doğrulamalı günlük portundan). Yalnızca ücretli modda."""
-    rc.refresh_if_changed()
-    if settings.dry_run:
-        raise HTTPException(409, "Ücretsiz modda makineye bağlanılmaz.")
-    from app.live import PaidCallBlocked, vast_box
-    try:
-        return vast_box.setup_log()
-    except PaidCallBlocked as e:
-        raise HTTPException(409, str(e))
-    except Exception as e:                               # noqa: BLE001 — makine açılırken bağlantı hatası olağan
-        return {"available": False, "lines": [], "message": f"Günlüğe ulaşılamadı ({type(e).__name__}); makine "
-                                                            "açılıyor olabilir."}
-
-
-class OutputsIn(BaseModel):
-    action: str = PField(pattern="^(retrieve|abandon)$")
-    instance_id: str = PField(min_length=1, max_length=80, pattern=r"^[0-9A-Za-z_:-]+$")
-    destroy_after: bool = False
-
-
-@router.post("/settings/vast/outputs")
-def outputs_action(body: OutputsIn):
-    """Çıktı güvencesi: makinenin eksik çıktılarını indir (gerekirse makine başlatılır; destroy_after: hepsi inince eski
-    makine silinir) ya da kaybı kabul edip eski makineyi sil. Yalnızca ücretli modda."""
-    rc.refresh_if_changed()
-    if settings.dry_run:
-        raise HTTPException(409, "Ücretsiz modda makineye bağlanılmaz.")
-    from app.live import PaidCallBlocked, vast_box
-    if body.action == "retrieve":
-        running = vast_box.retrieval()
-        if running and running.get("state") in ("starting", "waiting", "downloading"):
-            raise HTTPException(409, "Eksik çıktılar zaten indiriliyor.")
-        return {"retrieval": vast_box.start_retrieval(body.instance_id, body.destroy_after)}
-    if body.instance_id.startswith("runpod:"):           # RunPod kaldırıldı: eski kayıtlar yalnızca kayıp kabul edilir
-        from app.live import h3_outputs
-        lost = h3_outputs.mark_lost(body.instance_id)
-        vast_box._event("h3_outputs_abandoned", instance_id=body.instance_id, lost=lost)
-        return {"instance_id": body.instance_id, "lost": lost}
-    try:
-        return vast_box.abandon(body.instance_id)
-    except PaidCallBlocked as e:
-        raise HTTPException(409, str(e))
-    except Exception as e:                               # noqa: BLE001
-        raise HTTPException(502, f"vast.ai yanıt vermedi: {type(e).__name__}")
-
-
-@router.delete("/settings/vast/tls-pin")
-def reset_pin():
-    """Sunucu sertifikası sabitlemesini sıfırlar (makine bilerek yenilendiyse): bir sonraki başarılı bağlantı yeniden
-    sabitler. Yalnızca kayıt silinir; ağ yok."""
-    rc.refresh_if_changed()
-    from app.live import tls_pin
-    endpoint = tls_pin.state()["endpoint"]
-    tls_pin.forget(endpoint) if endpoint else tls_pin.forget()
-    try:
-        rc.bump([{"field": "h3_tls_pin", "action": "clear", "detail": f"sertifika sabitlemesi sıfırlandı ({endpoint or 'hepsi'})"}])
-    except Exception:                                     # Redis yoksa yalnızca kayıt eksik kalır
-        pass
-    return tls_pin.state()
-
-
-class ReplacementIn(BaseModel):
-    action: str = PField(pattern="^(approve|reject)$")
-
-
-@router.post("/settings/vast/replacement")
-def replacement_decision(body: ReplacementIn):
-    """Yönetmenin kararı: öneriyi onaylarsa yeni makine kiralanır ve kurulur (yalnızca ücretli modda); reddederse öneri silinir."""
-    rc.refresh_if_changed()
-    from app.live import vast_box
-    prop = vast_box.proposal()
-    if prop is None:
-        raise HTTPException(404, "Onay bekleyen yedek makine önerisi yok.")
-    if body.action == "reject":
-        vast_box._r().delete(vast_box._k("proposal"))
-        return {"proposal": None, "job": vast_box.job()}
-    if settings.dry_run:
-        raise HTTPException(409, "Ücretsiz modda makine kiralanmaz.")
-    current = vast_box.job()
-    if current and current.get("state") in vast_box.ACTIVE_JOB:
-        raise HTTPException(409, f"Yeni makine zaten {vast_box.JOB_TR[current['state']]}.")
-    return {"proposal": prop, "job": vast_box.start_replacement(prop)}
-
-
-class WorkflowIn(BaseModel):
-    text: str = PField(min_length=2, max_length=2_000_000)
-
-
-@router.put("/settings/comfy/{kind}")
-def put_workflow(kind: str, body: WorkflowIn):
-    """ComfyUI iş akışını (Export (API) JSON'u, yer tutuculu) doğrular ve iş akışı klasörüne yazar."""
-    from app.live import vast_h3                         # iş akışı denetimi saf; ağ yok
-    try:
-        vast_h3.validate_workflow(kind, body.text)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    try:
-        os.makedirs(settings.h3_comfy_workflow_dir, exist_ok=True)
-        with open(vast_h3.workflow_path(kind), "w", encoding="utf-8") as f:
-            f.write(body.text)
-    except OSError as e:
-        raise HTTPException(422, f"İş akışı yazılamadı ({e.strerror}): {settings.h3_comfy_workflow_dir}")
-    try:
-        rc.bump([{"field": f"comfy/{kind}.json", "action": "set", "detail": f"ComfyUI iş akışı güncellendi: {kind}"}])
-    except Exception:                                     # Redis yoksa yalnızca kayıt eksik kalır
-        pass
-    return _comfy()
-
-
-@router.delete("/settings/comfy/{kind}")
-def delete_workflow(kind: str):
-    from app.live import vast_h3
-    if kind not in vast_h3.COMFY_KINDS:
-        raise HTTPException(404, "Bilinmeyen iş akışı")
-    path = vast_h3.workflow_path(kind)
-    if os.path.exists(path):
-        os.remove(path)
-    return _comfy()
+    return {**result, **state(s)}
 
 
 @router.get("/settings/pricing")

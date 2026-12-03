@@ -84,7 +84,7 @@ export const PURGE_TR: Record<string, string> = {
 /** Video motorları: panelde görünen ad ve nerede çalıştığı. */
 export const ENGINE_TR: Record<string, string> = {
   h3max: "MiniMax H3 Max (fal.ai)", seedance25: "Seedance 2.5 (fal.ai)", flux3max: "FLUX 3 Max (fal.ai)", seedance: "Seedance 2.0 fast (fal.ai)",
-  magi2: "MAGI-2 (Higgsfield)", h3: "MiniMax H3 (vast.ai)", fal_wan: "Wan 2.2 (fal.ai, eski)", higgsfield: "Higgsfield (eski)",
+  magi2: "MAGI-2 (Higgsfield)", h3: "MiniMax H3 (eski)", fal_wan: "Wan 2.2 (fal.ai, eski)", higgsfield: "Higgsfield (eski)",
 };
 /** fal.ai video koşulu (fal_plan.MODE_TR); seçicide h3_mode değerleri: fl2va = image-to-video, ref2va = reference-to-video. */
 export const FAL_MODE_TR: Record<string, string> = { i2v: "image-to-video", ref: "reference-to-video" };
@@ -113,12 +113,6 @@ export const TRANSITION_TR: Record<string, string> = {
 export const KEYFRAME_MODEL_TR: Record<string, string> = {
   qwen_edit: "Qwen-Image-Edit-2511, karakter referansından", qwen: "Qwen-Image, yalnızca metinden",
 };
-/** ComfyUI iş akışları (Ayarlar › MiniMax H3). */
-export const COMFY_KIND_TR: Record<string, string> = {
-  t2v: "Metinden video (t2v)", i2v: "İlk kareden video (i2v)", r2v: "Referanslarla video (r2v)", keyframe: "Storyboard ilk karesi (görsel)",
-  edit_keyframe: "Karakterli ilk kare (Qwen-Image-Edit)",
-};
-
 /** Yönetmenin çekim başına seçebildiği motorlar (ilki varsayılan). */
 /** Upscale (1080p) uç noktalarının kısa adları (engine/finishing.UPSCALE_ENDPOINTS). */
 export const UPSCALE_TR: Record<string, string> = {
@@ -126,7 +120,7 @@ export const UPSCALE_TR: Record<string, string> = {
   "fal-ai/seedvr/upscale/video": "SeedVR2", "fal-ai/flashvsr/upscale/video": "FlashVSR",
   "blackforestlabs/flux-video-upscale": "FLUX Video Upscale",
 };
-export const ENGINE_CHOICES = ["h3max", "seedance25", "magi2", "seedance", "h3"] as const;
+export const ENGINE_CHOICES = ["h3max", "seedance25", "magi2", "seedance"] as const;
 
 export const KIND_TR: Record<string, string> = {
   h3: "MiniMax H3", h3max: "MiniMax H3 Max", seedance25: "Seedance 2.5", flux3max: "FLUX 3 Max", magi2: "MAGI-2", fal_wan: "Wan", seedance: "Seedance", higgsfield: "Higgsfield", flux_lora: "Flux kareleri", flux_kontext: "Referanslı kareler",
@@ -144,7 +138,7 @@ export const CALL_STATUS_TR: Record<string, string> = {
   running: "Sürüyor", succeeded: "Başarılı", failed: "Başarısız", refunded: "İade edildi",
 };
 export const TIER_TR: Record<string, string> = { probe: "Test turu", full: "Tam tur" };
-/** Sağlayıcıya giden isteğin kayda geçen parametreleri (app/live: vast_h3, fal_video.NOTED_ARGUMENTS, elevenlabs, hermes_llm). */
+/** Sağlayıcıya giden isteğin kayda geçen parametreleri (app/live: fal_video.NOTED_ARGUMENTS, elevenlabs, hermes_llm). */
 export const STEP_TR: Record<string, string> = {
   unet_variant: "H3 DiT türü", gpu: "GPU", idle_workers: "Boşta worker", resolution: "Çözünürlük", num_frames: "Kare sayısı", frames_per_second: "Kare hızı", duration: "Süre (sn)",
   image_size: "Görsel boyutu", num_images: "Görsel sayısı", seed: "Tohum", strength: "Rehbere bağlılık", sync_mode: "Senkron modu",

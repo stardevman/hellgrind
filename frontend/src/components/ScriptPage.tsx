@@ -230,7 +230,7 @@ function ProjectBasics() {
         <label className="field">Video motoru (yeni çekimler)
           <select value={engine} disabled={busy} onChange={(e) => void save({ settings: { draft_engine: e.target.value || null } }, "Video motoru kaydedildi; yeni çekimlerde geçerli.")}>
             <option value="">{ENGINE_TR[meta?.video?.draft_engine ?? "h3max"] ?? meta?.video?.draft_engine} (varsayılan)</option>
-            {engineChoices(meta?.video, engine || null).map((e) => <option key={e.id} value={e.id} disabled={e.disabled && e.id !== engine}>{e.label}</option>)}
+            {engineChoices(meta?.video, engine || null).map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
           </select>
         </label>
       )}

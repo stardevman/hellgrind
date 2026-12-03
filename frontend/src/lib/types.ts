@@ -13,8 +13,6 @@ export interface Meta {
   dry_run: boolean;
   /** Hareket testi üretilir mi? Ücretsiz modda hayır: durağan onaylı varlık doğrudan kilitlenir. */
   motion_test?: boolean;
-  /** Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; video fal.ai'de) ya da vast (deneysel). */
-  h3_platform?: H3Platform;
   /** Storyboard ve zincir karelerinin çizildiği yer (fal: Qwen-Image / Qwen-Image-Edit). */
   keyframe_platform?: string;
   /** Video motorları (fal.ai): taslak ve final motoru, seçilebilir motorlar ve çözünürlükler (Ayarlar'daki varsayılanlar). */
@@ -31,10 +29,8 @@ export interface Meta {
   scene_render_mode?: "whole_scene" | "per_shot";
 }
 
-export type H3Platform = "vast" | "kapali";
-
-/** Video motoru: h3max (MiniMax H3 Max, taslak), seedance25 (Seedance 2.5, final), seedance (2.0 fast), h3 (vast.ai, deneysel). */
-export interface VideoEngine { id: string; label: string; disabled: boolean }
+/** Video motoru: h3max (MiniMax H3 Max, taslak), seedance25 (Seedance 2.5, final), seedance (2.0 fast). */
+export interface VideoEngine { id: string; label: string }
 
 export interface VideoMeta {
   draft_engine: string; final_engine: string; engines: VideoEngine[];
@@ -304,7 +300,7 @@ export interface Grade { exposure: number; contrast: number; saturation: number;
 
 export interface Scene {
   id: string; scene_code: string; status: string; engine: string | null; sequence_id: string | null;
-  /** Motorun Türkçe adı; engine_disabled: motor h3 ve kendi H3'ümüz kapalı (üretilemez). */
+  /** Motorun Türkçe adı; engine_disabled: kaldırılmış motor (h3; ücretli modda üretilemez). */
   engine_label?: string | null; engine_disabled?: boolean;
   /** Kazanan (rank 1) klibin motoru; çekimin motorundan farklıysa yükseltme bu çekimde tamamlanmamıştır. */
   winner_engine?: string | null;
@@ -568,14 +564,14 @@ export interface StripApproval extends Partial<DispatchAll> {
 /* ---------- ayarlar (ücretli servisler) ---------- */
 
 export interface ServiceField {
-  env: string; label: string; kind: "secret" | "model" | "url" | "text" | "choice" | "number";
+  env: string; label: string; kind: "secret" | "model" | "url" | "choice" | "number";
   set?: boolean; masked?: string | null;                                  // secret
   value?: string; default?: string; choices?: string[]; url?: string | null;   // model, url, choice
   minimum?: number | null;                                                // number: izin verilen en küçük değer
 }
 
 export interface Service {
-  id: "vast" | "fal" | "higgsfield" | "elevenlabs" | "anthropic"; name: string; key_env: string; purpose: string; console: string; used_by: string[];
+  id: "fal" | "higgsfield" | "elevenlabs" | "anthropic"; name: string; key_env: string; purpose: string; console: string; used_by: string[];
   fields: ServiceField[]; active: boolean; key_set: boolean;
   /** Gerçek harcama; sanal (ücretsiz mod) ve modu bilinmeyen ayrı. */
   spent_usd: number; virtual_usd: number; unknown_usd: number;
@@ -589,61 +585,9 @@ export interface SettingsState {
   services: Service[]; spent_usd: number; virtual_usd: number; unknown_usd: number; audit: AuditEntry[]; pricing_file: string;
   scorer: { ready: boolean; message: string };
   translator?: { ready: boolean; message: string };
-  comfy?: ComfyState;
 }
-
-export interface ReplacementOffer {
-  offer_id: number; gpu: string; dph: number; geolocation: string | null; ram_gb: number; disk_gb: number;
-  reliability: number | null; inet_mbps: number | null; reason: string; old_instance_id: string | null; at: number;
-  /** initial: "Yeni makine kirala" (hiçbir makine silinmez); replacement: açılamayan makinenin yerine. */
-  kind?: "initial" | "replacement";
-}
-export interface ReplacementJob {
-  state: string; offer?: ReplacementOffer; kind?: "initial" | "replacement"; old_instance_id?: string | null;
-  new_instance_id?: string | null; url?: string | null; log_url?: string | null; message?: string | null;
-  started_at?: number; updated_at?: number;
-  /** Aşamaya giriş zamanları (sn, epoch): kurulum süresini ölçmek için. */
-  steps?: Record<string, number>;
-  /** Eski makine silinmedi: ürettiği çıktıların bir kısmı yerel depoda yok. */
-  retained?: { instance_id: string; missing: number } | null;
-}
-/** Çıktı güvencesi: makine başına üretilen çıktıların yerel depodaki durumu. */
-export interface OutputMachine {
-  instance_id: string | null; current: boolean; stored: number; unsafe: number; failed: number; lost: number; stored_bytes: number;
-}
-export interface UnsafeOutput {
-  id: number; instance_id: string | null; kind: "video" | "keyframe"; task: string | null; job_id: string;
-  status: "submitted" | "completed"; error: string | null; submitted_at: string;
-}
-export interface RetrievalState {
-  state: string; instance_id: string; destroy_after: boolean; message: string | null; url?: string;
-  counts?: { stored: number; failed: number; running: number; missing: number; error: number; remaining: number } | null;
-}
-export interface TlsState {
-  mode: "verify" | "pin" | "off"; endpoint: string | null; pin: { sha256: string; pinned_at: string } | null;
-  fallback: { endpoint: string; reason: string; at: number } | null;
-  mismatch: { endpoint: string; expected: string; seen: string; at: number } | null;
-}
-export interface ReplacementState {
-  mode: string; proposal: ReplacementOffer | null; job: ReplacementJob | null; states: Record<string, string>;
-  conditions?: string; instance_id?: string | null;
-  outputs?: { machines: OutputMachine[]; unsafe: UnsafeOutput[] };
-  retrieval?: RetrievalState | null; retrieval_states?: Record<string, string>; tls?: TlsState;
-}
-/** Kiralanan makinenin kurulum günlüğü (setup.sh). */
-export interface SetupLog {
-  available: boolean; lines: string[]; message?: string; step?: string | null; done?: boolean; ok?: boolean | null;
-  total_s?: number | null; phases?: { name: string; seconds: number }[];
-}
-
-export interface ComfyWorkflow { kind: string; present: boolean; required: string[]; placeholders: string[]; error: string | null }
-export interface ComfyState { backend: string; platform?: H3Platform; dir: string; workflows: ComfyWorkflow[] }
-
-/** Kendi GPU sunucusunda çalışan motor (vast.ai'de MiniMax H3): saatlik ücret ve video saniyesi başına GPU saniyesi. */
-export interface SelfHosted { gpu_hourly_usd: number; render_seconds: Record<string, number>; keyframe_seconds?: number }
 
 export interface PricingTable {
-  self_hosted?: Record<string, SelfHosted>;
   video_per_second: Record<string, Record<string, number>>;
   /** Higgsfield video motorları (MAGI-2): çözünürlük başına video saniyesi ücreti. */
   higgsfield_video?: Record<string, { per_second: Record<string, number> }>;

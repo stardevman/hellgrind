@@ -47,7 +47,7 @@ FRAME_IN_REFS = ("seedance25", "magi2")
 H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "magi2")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
 ENGINE_TR = {"h3max": "MiniMax H3 Max (fal.ai)", "seedance25": "Seedance 2.5 (fal.ai)", "flux3max": "FLUX 3 Max (fal.ai)",
              "magi2": "MAGI-2 (Higgsfield)",
-             "seedance": "Seedance 2.0 fast (fal.ai)", "h3": "MiniMax H3 (vast.ai)", "fal_wan": "Wan 2.2 (fal.ai)",
+             "seedance": "Seedance 2.0 fast (fal.ai)", "h3": "MiniMax H3 (eski)", "fal_wan": "Wan 2.2 (fal.ai)",
              "higgsfield": "Higgsfield"}
 MODE_TR = {"i2v": "image-to-video", "ref": "reference-to-video"}
 STYLE_SENTENCE = "Render every environment in the same 3D animated style as the characters."

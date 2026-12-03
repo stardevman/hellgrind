@@ -36,7 +36,7 @@ Kontroller:
      stem'ler çekim süresindedir; baştan üretim isteği de kaydedilir
   G. Servis geçmişi: projenin her sanal çağrısı tek satır; tutarlar harcamayla tutar, her satırın modeli var
   T. Sekans tavanı dolunca yalnızca o sekans durur, diğer sekans üretmeye devam eder (Faz 11)
-  7. Küçük bütçeli (0,05 USD; MiniMax H3 bir klibi birkaç sentlik GPU süresiyle üretir) projede sahne `frozen`, proje
+  7. Küçük bütçeli (0,05 USD; ana projenin eski h3 motoru klip başına birkaç sent tutar) projede sahne `frozen`, proje
      `paused` olur; harcama bütçeyi aşmaz, yeni render isteği 423 döner
 Duman testi geliştirme veritabanına "duman-testi" başlıklı projeler ekler; hiçbir şey silmez.
 """
@@ -90,7 +90,7 @@ def wait_scene(sid: str, changed_from: str | None = None, timeout: float = 300) 
     raise TimeoutError(sid)
 
 
-# MiniMax H3 (kendi GPU sunucumuz) bir klibi birkaç sentlik GPU süresiyle üretir (sanal): tavanlar birkaç klipte dolar.
+# Eski h3 motoru klip başına birkaç sent tutar (sanal): tavanlar birkaç klipte dolar.
 TINY_BUDGET = 0.05
 SEQUENCE_CAP = 0.10
 
@@ -465,8 +465,8 @@ def check_fal(meta: dict) -> None:
     çalıştırma fal'e gitmeden şemaya uygun gövde verir; "Seedance 2.5 ile yükselt" aynı çekimi final motoruyla üretir,
     eski klip varyasyon olarak kalır."""
     print("V) fal.ai motorları: referans + senaryo, tüm sahne tek istekte; taslak H3 Max, Seedance 2.5 ile yükselt (sanal)")
-    check(meta["h3_platform"] == "kapali" and meta["video"]["draft_engine"] == "h3max"
-          and meta["video"]["final_engine"] == "seedance25", "kendi H3 kapalı; taslak h3max, final seedance25")
+    check(meta["video"]["draft_engine"] == "h3max" and meta["video"]["final_engine"] == "seedance25"
+          and "h3" not in [e["id"] for e in meta["video"]["engines"]], "taslak h3max, final seedance25; kendi H3 motorumuz yok")
     check(meta["video_input_mode"] == "reference" and meta["scene_render_mode"] == "whole_scene",
           "varsayılan: referans modu (kare üretimi yok), tüm sahne tek istekte")
     pid = new_project("duman-testi-fal", 100.0, lint_strictness="off", draft_engine=None, fal_clip_attempts=3)
@@ -573,10 +573,10 @@ def check_history(pid: str) -> None:
     check(bool(calls) and abs(total - spent(pid)) < 1e-3,
           f"{len(calls)} çağrının işlenen toplamı harcamayla aynı (${total:.4f} / ${spent(pid):.4f})")
     check(all(x["mode"] == "virtual" for x in calls), "hepsi sanal: ücretsiz modda hiçbir servis çağrılmadı")
-    check(all(x["model"] and x["service"] in ("vast", "fal") for x in calls), "her satırda ücretli modda çağrılacak model var")
+    check(all(x["model"] and x["service"] in ("h3", "fal") for x in calls), "her satırda ücretli modda çağrılacak model var")
     h3 = [x for x in calls if x["operation"] == "video"]
-    check(bool(h3) and all(x["service"] == "vast" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
-          f"video MiniMax H3'e (vast.ai) yazıldı ({len(h3)} çağrı)")
+    check(bool(h3) and all(x["service"] == "h3" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
+          f"ana projenin videoları eski H3 motoruna yazıldı ({len(h3)} sanal çağrı)")
     ov = overview(pid)
     modes = {sc["scene_code"]: (sc["h3_mode"], sc["keyframe_model"]) for sc in ov["scenes"]}
     check(all(sc["h3_mode"] == "fl2va" and sc["keyframe_url"] for sc in ov["scenes"])

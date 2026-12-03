@@ -277,7 +277,7 @@ make smoke   # uçtan uca duman testi: gerçek HTTP ve worker ile (~2 dk)
 - **`make web-test`** panelin tip denetimini ve birim testlerini (metinler, karşılaştırma mantığı, tasarım sözleşmesi) çalıştırır; makinede Node 22 gerekir.
 - **`make test`**, veritabanı ve nesne deposu gerektiren testleri de çalıştırır. Geliştirme verinize dokunmaz: `hellgrind_test` adlı ayrı bir veritabanı ve `hellgrind-test` adlı ayrı bir kova kullanır. Depo kökündeki `db/` klasörünü bağlar ki testler şemayı kurabilsin; `frontend/src`'yi de bağlar ki `test_panel_next.py` panelin çağırdığı her uç noktanın arka uçta o yöntemle var olduğunu ve her durum, duygu, varlık ve olay değerinin Türkçe karşılığı olduğunu denetleyebilsin.
 - **CI** (`.github/workflows/ci.yml`) Ubuntu üzerinde FFmpeg ve espeak-ng ile `DRY_RUN=1 pytest -q` çalıştırır; ayrı bir iş paneli derler (`npm ci`, tip denetimi, birim testleri, `next build`). CI'da veritabanı servisi ve kalite skorlayıcısının modelleri yoktur; altyapı ya da gerçek model gerektiren testler kendiliğinden *atlanır*. Tam doğrulama `make test` iledir (imajda modeller hazırdır).
-- **`make smoke`** şunları denetler: ücretli çağrılar engelli; ana projede kare onayı zorunludur: onaysız çekimlerde hiçbir varyasyon üretilmez, storyboard PDF'i dört çekimi sırayla içerir, taslak geçiş yalnızca test turu çalıştırır ve kaba kurguyu kendiliğinden birleştirir, iyileştirme geçişi yalnızca işaretli çekimi tam tura alır; film altın saat stil kılavuzuyla üretilir ve iki farklı çekimin prompt'u aynı önekle başlar; stil değişince önizleme dört çekimi ve sanal maliyeti listeler, onaydan önce hiçbir şey üretilmez, etkinleştirince çekimler yeni önekle yeniden üretilir; yeni projede örnek senaryonun dört çekimi de engellenir ve hiçbir şey harcanmaz; taslak varlık kilitlenemez; gerçek bir dönüş videosu yüklenince 8 kare örneklenir; varlıklar (ücretsiz modda hareket testi olmadan) kilitlenince çekimler üretilir, panelden bağlanan taslak bir nesneyi içeren çekim kilitlenene dek engelli kalır ve hiç harcama yapmaz; örnek senaryo 4 sahneye ayrılıp hepsi `done` olur, her sahnede rafine havuz 1–3 klip, bilerek bozulan siyah ve donmuş klipler elenmiştir; yalnızca müzik değişince yalnızca montaj çalışır ve harcama değişmez; küratör seçimi yalnızca ses ve montajı çalıştırır; değişiklik yoksa plan boştur; film 4 sahneyle birleşir ve sekans müziği kesmelerde sürer; düz kesmeden sonraki geçiş filme girer, art arda değişikliklerde yalnızca sonuncusu birleşir, filmden çıkarılan çekim filmden kalkar ve hepsi geri alınınca aynı film döner; dış çekim üretim harcaması olmadan biter ve rafine #1'in elle düzeltmesi yalnızca ses ve montajı çalıştırır; renk değişince yalnızca renk ve montaj çalışır, bilerek farklı renklendirilen çekim süreklilik uyarısı üretir ve önerilen düzeltme uygulanınca uyarı kalkar; sekans müziği değişince yalnızca film yeniden birleştirilir; panel eylemleri (seçim, iyileştirme işareti, kare onayı ve değişiklik isteği, varlık kilidi, revizyon, stil etkinleştirme, baştan üretim) kürasyon kaydına sahne, varyasyon ve skor bağlamıyla düşer; metrikler panelin gördüğü sayılarla tutarlıdır; EDL dört çekimi doğru in/out zaman kodlarıyla içerir; çekim paketi zip'i açılır ve her çekimin diyalog, müzik ve efekt stem'leri çekim süresindedir; projenin her sanal çağrısı servis geçmişinde bir satırdır, işlenen tutarların toplamı harcamaya eşittir ve CSV her çağrıyı içerir; bütün çekimler MiniMax H3'e yönlenir; sekans tavanı (0,10 USD) dolunca yalnızca o sekans durur, diğeri biter; 0,05 USD'lik projede sahne `frozen`, proje `paused` olur, harcama bütçeyi aşmaz ve yeni render isteği 423 döner (H3 bir klibi birkaç sentlik sanal GPU süresiyle ürettiği için bütçeler küçüktür). Başarıyla biterse **TÜM KONTROLLER GEÇTİ** yazar. Geliştirme veritabanına `duman-testi` başlıklı projeler ekler, hiçbir şeyi silmez. Ücretli mod açıksa hiçbir şey başlatmadan durur (çıkış kodu 2): önce panelden ücretsiz moda dönün.
+- **`make smoke`** şunları denetler: ücretli çağrılar engelli; ana projede kare onayı zorunludur: onaysız çekimlerde hiçbir varyasyon üretilmez, storyboard PDF'i dört çekimi sırayla içerir, taslak geçiş yalnızca test turu çalıştırır ve kaba kurguyu kendiliğinden birleştirir, iyileştirme geçişi yalnızca işaretli çekimi tam tura alır; film altın saat stil kılavuzuyla üretilir ve iki farklı çekimin prompt'u aynı önekle başlar; stil değişince önizleme dört çekimi ve sanal maliyeti listeler, onaydan önce hiçbir şey üretilmez, etkinleştirince çekimler yeni önekle yeniden üretilir; yeni projede örnek senaryonun dört çekimi de engellenir ve hiçbir şey harcanmaz; taslak varlık kilitlenemez; gerçek bir dönüş videosu yüklenince 8 kare örneklenir; varlıklar (ücretsiz modda hareket testi olmadan) kilitlenince çekimler üretilir, panelden bağlanan taslak bir nesneyi içeren çekim kilitlenene dek engelli kalır ve hiç harcama yapmaz; örnek senaryo 4 sahneye ayrılıp hepsi `done` olur, her sahnede rafine havuz 1–3 klip, bilerek bozulan siyah ve donmuş klipler elenmiştir; yalnızca müzik değişince yalnızca montaj çalışır ve harcama değişmez; küratör seçimi yalnızca ses ve montajı çalıştırır; değişiklik yoksa plan boştur; film 4 sahneyle birleşir ve sekans müziği kesmelerde sürer; düz kesmeden sonraki geçiş filme girer, art arda değişikliklerde yalnızca sonuncusu birleşir, filmden çıkarılan çekim filmden kalkar ve hepsi geri alınınca aynı film döner; dış çekim üretim harcaması olmadan biter ve rafine #1'in elle düzeltmesi yalnızca ses ve montajı çalıştırır; renk değişince yalnızca renk ve montaj çalışır, bilerek farklı renklendirilen çekim süreklilik uyarısı üretir ve önerilen düzeltme uygulanınca uyarı kalkar; sekans müziği değişince yalnızca film yeniden birleştirilir; panel eylemleri (seçim, iyileştirme işareti, kare onayı ve değişiklik isteği, varlık kilidi, revizyon, stil etkinleştirme, baştan üretim) kürasyon kaydına sahne, varyasyon ve skor bağlamıyla düşer; metrikler panelin gördüğü sayılarla tutarlıdır; EDL dört çekimi doğru in/out zaman kodlarıyla içerir; çekim paketi zip'i açılır ve her çekimin diyalog, müzik ve efekt stem'leri çekim süresindedir; projenin her sanal çağrısı servis geçmişinde bir satırdır, işlenen tutarların toplamı harcamaya eşittir ve CSV her çağrıyı içerir; bütün çekimler MiniMax H3'e yönlenir; sekans tavanı (0,10 USD) dolunca yalnızca o sekans durur, diğeri biter; 0,05 USD'lik projede sahne `frozen`, proje `paused` olur, harcama bütçeyi aşmaz ve yeni render isteği 423 döner (ana projenin eski h3 motoru klip başına birkaç sent tuttuğu için bütçeler küçüktür). Başarıyla biterse **TÜM KONTROLLER GEÇTİ** yazar. Geliştirme veritabanına `duman-testi` başlıklı projeler ekler, hiçbir şeyi silmez. Ücretli mod açıksa hiçbir şey başlatmadan durur (çıkış kodu 2): önce panelden ücretsiz moda dönün.
 
 ## Varlık kütüphanesi ve referans eksiksizliği
 
@@ -288,7 +288,7 @@ Referans verilmeyen bir taksiye model rastgele yolcular ekler. Bu yüzden:
 - Prompt'a her zaman "yalnızca listelenen karakterler" kısıtı eklenir; negatif prompt'a kalabalık ve fazladan kişiler yazılır.
 - **Karakter referans paketi:** 360° dönüş videosu, ifade sayfası, ses örneği ve `voice_id`. Dönüş videosundan eşit aralıkla 8 kare örneklenir; ilki yüz referansıdır. Vektörler ücretsiz modda karelerin HSV histogramlarından yerel olarak hesaplanır (gerçek yüz vektörleri ücretli aşamadadır). Ses kimliği karakterde kalır.
 - Görsel bir referans değişince varlığın **sürümü** artar ve varlık taslağa döner; sürüm görsel özete girdiği için o varlığı kullanan çekimler yeniden üretilir. Onay ve kilit durumu özete girmez: kilitlemek tek başına yeniden üretim tetiklemez. Aynı dosyayı yeniden yüklemek hiçbir şeyi değiştirmez. Kilitli varlık değiştirilemez; önce kilidi açılır.
-- **Hareket testi** her üretim gibi bütçe rezervasyonundan geçer (ücretsiz modda sanal, MiniMax H3'ün 480p GPU süresi fiyatıyla) ve gerçek anomali tespitinden geçer. Test varlığın sürümüne bağlıdır: referans ya da tarif değişince eski test onaylanamaz.
+- **Hareket testi** her üretim gibi bütçe rezervasyonundan geçer (ücretsiz modda sanal, taslak motorunun fiyatıyla) ve gerçek anomali tespitinden geçer. Test varlığın sürümüne bağlıdır: referans ya da tarif değişince eski test onaylanamaz.
 - API: `GET/POST /api/projects/{id}/assets`, `GET/PATCH /api/assets/{id}`, `POST /api/assets/{id}/references?kind=still|turnaround|expressions|voice_sample&filename=...` (dosya istek gövdesinde), `POST /api/assets/{id}/references/placeholder`, `POST /api/assets/{id}/approve-still`, `/motion-test`, `/approve-motion`, `/lock`, `/unlock`, `POST /api/scenes/{id}/assets` ve `DELETE /api/scenes/{id}/assets/{asset_id}`.
 
 ## Görsel stüdyosu (Görsel sayfası)
@@ -593,7 +593,7 @@ mesajla gider; "bu çekimde havada uçan bir şey var, düzelt" demek yeter.
 - `spent ≥ limit × soft_budget_ratio` olunca *yumuşak limit* bayrağı kalkar: yeni tam dalga başlatılmaz, sahneler eldeki adaylarla tamamlanır.
 - Hız bekçisi 30 saniyede bir son 10 dakikanın harcamasına bakar; `max_spend_per_10min` aşılırsa projeyi dondurur. Panel, yeni projeyi bu sınır bütçenin yarısı olacak şekilde açar: yerel motor saniyeler içinde üretir ve Seedance seçilmiş çekimler varsayılan 20 USD sınırını filmin ortasında doldurabilirdi.
 - Bayat rezervasyon toplayıcı 5 dakikada bir, 60 dakikadan eski ve eşi olmayan rezervasyonları iade eder.
-- Fiyatlar `backend/pricing.yaml` dosyasındadır: fal.ai fiyatları (Ekim 2026) ve MiniMax H3 için kiraladığınız makinenin saatlik ücreti ile video saniyesi başına GPU süresi (`self_hosted.h3`). Periyodik olarak güncelleyin.
+- Fiyatlar `backend/pricing.yaml` dosyasındadır: fal.ai, Higgsfield, ElevenLabs ve Claude fiyatları (Ekim 2026). Periyodik olarak güncelleyin.
 
 ### Ücretli ek işlemler için izin
 
@@ -608,7 +608,7 @@ denetim bütçe rezervasyonunun girişinde, `killswitch.spend`). İzin yokken ç
 - **Reddet:** çağrı yapılmaz. Reddedilen dudak senkronunda çekim senkronsuz biter; diğer türlerde çekim "İzin verilmedi"
   hatasıyla durur ve **Bu sahneyi baştan üret** izni yeniden sorar.
 
-Video üretimi (H3 Max, Seedance, previs aktarımı, hareket testi) ve makinenin boşta bedeli izin istemez; ücretsiz modda hiçbir
+Video üretimi (H3 Max, Seedance, previs aktarımı, hareket testi) izin istemez; ücretsiz modda hiçbir
 şey sorulmaz. İzin beklerken çekim **İzin bekliyor** durumunda kalır ve zincirin sonraki aşamaları çalışmaz; izin verilince
 çekim kaldığı yerden sürer. Kararlar kürasyon kaydına yazılır. API: `GET /api/consent`, `POST /api/consent/{id}/grant`
 (`scope: once|session`), `POST /api/consent/{id}/deny`, `POST /api/consent/allow` (bekleyen istek olmadan önceden izin),
@@ -626,8 +626,7 @@ isteği yineler.
 - **Ayrıntı:** sağlayıcıya gerçekten giden her istek (model ya da uç nokta, sağlayıcının istek kimliği, çözünürlük, kare sayısı,
   tohum, LoRA, belirteç ya da karakter sayısı, istem), tahmin ve işlenen tutar, süre, deneme numarası, bütçe rezervasyonu ve
   varsa hata (anahtar değerleri maskelenir). İstek kimliğiyle tutarı sağlayıcının panelinde doğrulayabilirsiniz; fal.ai yanıtı
-  fatura tutarı döndürmediği için işlenen tutar fiyat tablosundan hesaplanır. MiniMax H3 işlerinde görev (t2va, fl2va,
-  ref2va), adım sayısı ve sunucunun bildirdiği GPU süresi görünür; tutar bu süre × saatlik ücrettir.
+  fatura tutarı döndürmediği için işlenen tutar fiyat tablosundan hesaplanır.
 - **Özet:** gerçek ve sanal harcama, başarısız ve süren çağrılar; servis, model, işlem, proje ve gün dağılımı.
 - **CSV indir:** süzgece uyan bütün çağrılar (UTF-8, Excel uyumlu).
 
@@ -641,8 +640,7 @@ işaretlenir. API: `GET /api/history`, `GET /api/history/summary`, `GET /api/his
 
 Alt banttaki **Ayarlar** düğmesi (ya da mod rozeti) yönetici modunda bütün ücretli servisleri tek yerde gösterir ve düzenletir:
 
-- **Servisler:** MiniMax H3 · vast.ai (video; kendi GPU sunucunuz), fal.ai (isteğe bağlı: Seedance, Flux kareleri, previs
-  aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: MAGI-2 video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
+- **Servisler:** fal.ai (video: H3 Max ve Seedance; kareler, previs aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: MAGI-2 video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
   (varsayılana dönme ve model sayfası bağlantısıyla), motor seçimi (`TTS_ENGINE`, `HERMES_MODE`), kullanıldığı yerler, ilgili
   fiyatlar, bugüne kadarki harcama ve sağlayıcının hesap paneli bağlantısı.
 - **Çalışma modu:** ücretsiz moddan ücretli moda geçiş, kutuya **ücretli moda geç** yazılarak onaylanır ve herhangi bir projede
@@ -655,27 +653,20 @@ Değişiklikler `.env` dosyasına (fiyatlar `backend/pricing.yaml`'a) yazılır;
 `worker-gen` ve `beat` konteynerlerine bağlar. Servisler **yeniden başlatılmadan** yeni ayarı kullanır: kayıt Redis'teki bir sayacı artırır, API
 her istekte ve worker her görevden önce sayacı görüp `.env`'i yeniden okur. Panel yalnızca beyaz listedeki ücretli servis
 ayarlarını yazabilir; veritabanı ve depo ayarlarına dokunamaz. Bağlantı sınaması yalnızca ücretsiz, salt okunur doğrulama
-uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai ve Higgsfield kuyruk durumu, H3 sunucusunun `/health` ucu) ve
+uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai ve Higgsfield kuyruk durumu) ve
 üretim yapmaz.
 
-### MiniMax H3 ile ücretli deneme
+### Ücretli deneme
 
-ElevenLabs, Anthropic ve fal.ai olmadan, yalnızca kendi H3 sunucunuzla gerçek üretimi denemek için (sunucu kurulumu:
-*Video motoru: MiniMax H3* bölümü):
-
-1. **RunPod kaldırıldı** (2026-12-02): kodu, worker imajı ve ayarları silindi. `.env`'de `H3_PLATFORM=runpod` kalmışsa
-   ücretli moda geçiş reddedilir. Kendi H3 sunucunuzla deneme yalnızca vast.ai (deneysel) ile yapılır:
-   **Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`**; kareler fal.ai'de çizilir (fal.ai anahtarı gerekir).
-2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (vast.ai ve fal.ai anahtarı ya da kalite
-   skorlayıcısı hazır değilse düğme kapalıdır).
+1. **Ayarlar › fal.ai**'den anahtarı girin ve **Bağlantıyı sına**'ya basın; Türkçe senaryo için Anthropic anahtarı da gerekir.
+2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (fal.ai anahtarı ya da kalite skorlayıcısı hazır
+   değilse düğme kapalıdır).
 3. **Senaryo › Yeni proje**: bütçeyi düşürün (ör. 3 USD), kısa ve diyalogsuz tek bir paragraf yazın ve **Senaryoyu işle ve
    üret**'e basın. Daha da ucuz deneme ayarları (480p, en çok 2 test + 2 tam klip, varlık onayı yalnızca uyarır, ses yerel)
    API'deki `trial` ön ayarındadır (`GET /api/meta` → `presets.trial`, `POST /api/projects` → `settings`). Tahmini maliyet
    `POST /api/estimate` ile hesaplanır.
-   Çekim FL2VA'dır: ilk kare için ComfyUI `keyframe.json`, fal.ai anahtarı ya da denetçiden yüklenen bir kare gerekir;
-   hiçbiri yoksa çekim "ilk kare bekliyor" diye durur, kareyi yükleyip **Bu sahneyi baştan üret**'e basın.
-4. **Kurgu** sayfasında adayları izleyin. Her klip ilk kareden H3'te üretilir ve videonun kendisi puanlanır.
-5. Bitince **Ayarlar › Çalışma modu › Ücretsiz moda dön** ve kullanmıyorsanız makineyi vast.ai'de durdurun.
+4. **Kurgu** sayfasında adayları izleyin.
+5. Bitince **Ayarlar › Çalışma modu › Ücretsiz moda dön**.
 
 ### Karakter referansıyla üretim
 
@@ -685,10 +676,9 @@ kareleri ve storyboard karesi Flux LoRA yerine **Flux Kontext** (`fal-ai/flux-pr
 bu görselden çizilir: yüz, saç, göz ve kıyafet korunur, sahne, poz ve kadraj prompt'tan gelir. Video yine bu kareden
 (Seedance) üretilir. Görsel fal deposuna bir kez yüklenir (ücretsiz).
 
-MiniMax H3 çekimlerinde (varsayılan) Flux kullanılmaz: karakterin durağan görseli ilk kareye Qwen-Image-Edit-2511 ile
-girer (fal.ai'de; image 1 ana karakter), video bu kareden FL2VA ile üretilir. Çekim elle
-Ref2VA'ya alınırsa çekimdeki bütün karakterlerin durağan görselleri (en çok 9) istekte referans olarak gider ve istemde
-`<Picture 1> is Kerem` gibi eşlenir.
+Taslak ve final motorlarında (H3 Max, Seedance 2.5) Flux kullanılmaz: kare yolunda karakterin durağan görseli ilk kareye
+Qwen-Image-Edit-2511 ile girer (fal.ai'de; image 1 ana karakter), video bu kareden üretilir. Referans modunda (varsayılan)
+çekimdeki karakterlerin, nesnelerin ve mekânın referans görselleri doğrudan video isteğine gider.
 
 - Kontext tek görsel alır: çekimde birden çok referanslı karakter varsa ilki kullanılır. LoRA'sı olan karakterde LoRA
   kazanır.
@@ -733,15 +723,17 @@ dolunca Kill-Switch üretimi durdurur.
 
 ## Video motoru: fal.ai (taslak MiniMax H3 Max, final Seedance 2.5)
 
-RunPod kaldırıldı (2026-12-02): kendi barındırdığımız MiniMax H3 **kapalıdır** (`H3_PLATFORM=kapali`, varsayılan); yalnızca
-vast.ai'de deneysel olarak açılır (`H3_PLATFORM=vast`). Yönetmenin ücretli karşılaştırma testinde (aynı 5
+Kendi barındırdığımız MiniMax H3 kaldırıldı: RunPod 2026-12-02'de, vast.ai 2026-12-04'te (kod, ComfyUI iş akışları, makine
+yönetimi ve ayarlar). `.env`'de kalan `H3_*`, `VAST_*` ve `RUNPOD_*` satırları yok sayılır (`H3_KEYFRAME_REFERENCE` dışında),
+silinebilir. Yönetmenin ücretli karşılaştırma testinde (aynı 5
 referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak için **MiniMax H3 Max** seçildi; Kling O3 elendi.
 
 - **İş akışı:** yeni çekimler taslak motoruyla (`VIDEO_DRAFT_ENGINE=h3max`, proje ayarı `draft_engine` önce gelir) üretilir:
   çekim başına tek klip (kalite kapısından kalırsa en çok `fal_clip_attempts`, varsayılan 2). Beğenilen çekimde denetçideki
   **Seedance 2.5 ile yükselt** (ya da "İyileştir" işareti + iyileştirme geçişi) final motoruyla (`VIDEO_FINAL_ENGINE=seedance25`)
   yeniden üretir: aynı kare ve referanslar kullanılır (görsel özet motor ailesini görür, kare yeniden çizilmez), eski klip
-  varyasyon olarak kalır. Eski `h3` çekimleri hata vermez; denetçi "Bu motor kapalı; H3 Max'e geç" önerir (tek tık).
+  varyasyon olarak kalır. Eski `h3` çekimlerinin hazır klipleri filmde kalır; ücretli modda
+  yeniden üretilemezler, denetçi H3 Max'e geçmeyi önerir (tek tık).
 - **Mod (çekim başına):** onaylı başlangıç karesi (yüklenen kare ya da onaylanmış storyboard karesi) varsa image-to-video
   (bitiş karesi varsa `end_image_url`), yoksa reference-to-video: karakter, nesne ve mekân referans görselleri bu sırayla
   numaralanır, istem her birini tarifi ve numarasıyla yazar (Seedance `@Image1`, H3 Max `Image 1`; tarifteki `[Image1]` de
@@ -765,7 +757,7 @@ referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak iç
   almaz, bu yüzden kullanılmaz. Kapılar (kimlik, kopya, ölçek, renk, çerçeve, sıçrama) değişmedi. Lightning'in fal karşılığı
   yok: `lightning` = 10 adım + `acceleration: high` (fiyat adımdan bağımsız).
 - **Lisans:** fal.ai'deki MiniMax H3 Max "Commercial use" etiketlidir: çıktılarına lisans ya da bölge kısıtı uygulanmaz
-  (yalnızca kendi barındırdığımız MiniMax H3'ün kısıtları sürer).
+  (kendi barındırdığımız MiniMax H3 ile üretilmiş eski kliplerin kısıtları sürer, bkz. *Eski MiniMax H3 klipleri: lisans*).
 
 ### En düşük maliyet, taslak tamamlama ve upscale
 
@@ -942,35 +934,11 @@ kuyruğa iş girmez. Taslak ya da final motoru MAGI-2 iken anahtar yoksa ücretl
   sahne 0,80 $. Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
   "Higgsfield" satırı olarak görünür.
 
-## Video motoru: MiniMax H3 (kendi sunucumuz, vast.ai) — kapalı
+## Kare yolu: ilk kare, zincir ve süreklilik (`VIDEO_INPUT_MODE=keyframe`)
 
-`H3_PLATFORM=vast` iken test turu, tam tur, hareket testi, karakter dönüş videosu ve düzenlenmiş ilk kareden video
-**MiniMax H3** ile yönetmenin vast.ai'de kiraladığı makinede üretilir (Ayarlar › MiniMax H3 · vast.ai › Platform: `vast`).
-Bu arka uç **deneyseldir ve kapalıdır**; bilinen sorunları *vast.ai: bilinen sorunlar*'dadır. Önceki varsayılan platform
-RunPod Serverless 2026-12-02'de kaldırıldı (kod, worker imajı, ayarlar). H3 çekiminin motoru Kurgu › denetçi › **Motor**
-listesinden seçilir; seçim, senaryo yeniden işlense de korunur.
-
-> **Lisans: önce okuyun.** MiniMax H3 Community License, modelin ve **çıktılarının** (filmin) Avrupa Birliği, Birleşik
-> Krallık, Güney Kore ve ABD'de kullanılmasını, çalıştırılmasını, barındırılmasını, dağıtılmasını ve gösterilmesini ayrı
-> izin olmadan kapsamaz (§V.4). Çıktılar MiniMax H3 ve türevleri dışındaki hiçbir yapay zekâ modelini geliştirmek için
-> kullanılamaz (§V.3). Yıllık geliri 20 milyon USD'yi aşan ticari kullanım yazılı izin ister; ticari ürünün arayüzünde
-> "MiniMax H3" görünmelidir. Bu bir hukuki görüş değildir: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
-
-### Bölge: izinli liste
-
-Yasaklı liste yerine **izinli liste** kullanılır (`backend/app/core/regions.py`): yalnızca açıkça onaylanmış ülkeler kabul
-edilir, konumu bilinmeyen makine ya da teklif hiçbir zaman seçilmez.
-
-- **vast.ai:** varsayılan yalnızca Kanada; Ayarlar › **Kuzey veri merkezleri** açıkken (varsayılan kapalı) Norveç ve İzlanda.
-- **Her zaman yasaklı** (izinli listede olsa da): AB, Birleşik Krallık, Güney Kore, ABD ve denizaşırı toprakları. ABD:
-  Porto Riko, Guam, ABD Virjin Adaları, Amerikan Samoası, Kuzey Mariana Adaları, ABD Küçük Dış Adaları. AB en dış bölgeleri:
-  Kanarya Adaları, Fransız Guyanası, Réunion, Guadeloupe, Martinik, Mayotte, Saint-Martin, Azorlar, Madeira. Panel daha önce
-  iki kez Porto Riko önermişti: ülke kodu yasaklı listede olmadığı için geçiyordu.
-
-### Kompozisyon: seed değil koşul
-
-Aynı seed farklı çözünürlükte farklı kompozisyon verir; bu yüzden H3 çekimlerinde kompozisyon koşulla kontrol edilir.
-Denetçideki **H3 koşulu** her çekim için seçilir:
+Aynı seed farklı çözünürlükte farklı kompozisyon verir; bu yüzden kare yolunda kompozisyon seed'le değil koşulla kontrol
+edilir. Denetçideki koşul her çekim için seçilir (kısaltmalar H3 döneminden kalma: FL2VA image-to-video, Ref2VA
+reference-to-video):
 
 - **İlk kareden (FL2VA, varsayılan; karakterli çekimlerde de):** çekimin storyboard karesinin yazısız hâli (ya da
   yönetmenin yüklediği kare) her varyasyonun ilk karesidir; test turu (480p) ve tam tur (720p) aynı kareden başlar. Ücretli
@@ -1141,213 +1109,42 @@ Denetçideki **H3 koşulu** her çekim için seçilir:
     `storyboard/` dosyaları ETag ile her seferinde doğrulanır.
   - **Süre:** H3 kare sayısını 17n+5'e yukarı yuvarlar (4 sn → 4,46 sn); montajda hedef süreye kesilir. Devam eden çekim
     baştan kesilir, varış ucu korunur.
-- **Karakter referanslarıyla (Ref2VA, elle seçilir):** çekim bazında denetçiden seçilir; kare çizilmez. Çekimdeki karakterlerin
-  referans seti (durağan görsel, ifade sayfası ve dönüş videosundan önden, yandan, arkadan üç kare; karakterler arasında
-  paylaşılan en çok 9 görsel) ve varsa ilk kare gider; istemde `<Picture 1>, <Picture 2> show Kerem` gibi eşlenir. Ref2VA
-  ayrı bir model bölümüdür: SGLang'de ikinci bir sunucu (`--model-variant ref2va`), ComfyUI'de `r2v.json` iş akışı.
+- **Karakter referanslarıyla (Ref2VA, reference-to-video):** kare çizilmez; karakter, nesne ve mekân referans görselleri
+  istekte gider ve istemde numaralarıyla anılır.
 
-**Negatifler:** model CFG damıtılmıştır, negatif istem almaz. Stil kılavuzunun ve çekimin negatifleri istemin sonuna
+**Negatifler:** video motorları negatif istem almaz. Stil kılavuzunun ve çekimin negatifleri istemin sonuna
 **pozitif kısıt** olarak eklenir ("bulanık" yerine "sharp focus with crisp, clean contours", "kalabalık" yerine "only the
 listed characters are present"); istenmeyen şeyin adı isteme yazılmaz. Tanınmayan terimler servis geçmişinde "kısıta
 çevrilemeyen negatifler" olarak görünür: kılavuzda pozitif bir ifadeyle yeniden yazın (`backend/app/style/constraints.py`).
 
-### Sunucu: ComfyUI (varsayılan) ya da SGLang (deneysel)
-
-Ayarlar › MiniMax H3 › **Arka uç**:
-
-- **ComfyUI** (varsayılan; `/upload/image`, `/prompt`, `/history`, `/view`). Kendi ölçtüğünüz kurulum (int8_convrot, Turbo
-  8 adım) bu arka uçla kullanılır. İş akışlarını ComfyUI'de **Workflow › Export (API)** ile kaydedip değişen değerleri yer
-  tutucuyla değiştirin ve Ayarlar › MiniMax H3 › **ComfyUI iş akışları**ndan yükleyin (`t2v`, `i2v`, `r2v`, `keyframe`;
-  ayrıntı: `comfy-workflows/README.md`). Hazır `i2v`, `r2v` ve `keyframe` iş akışları ComfyUI 0.39.0'ın resmî şablonlarından üretildi (`comfy-workflows/`). GPU süresi
-  ComfyUI geçmişindeki başlangıç ve bitiş zamanından okunur.
-- **SGLang** (deneysel; resmî sunucu, `/v1/videos`). Tek RTX 5090'da benim tarafımdan ölçülmedi: SGLang tarifindeki
-  ölçümler BF16 + aktarım (5090, 480p, 20 adım: 112 sn) ve INT8 (4090, 768p, 20 adım: ~300 sn) içindir. Denemek için tek
-  5090'da planım: resmî BF16 bileşenler, çalışırken `--quantization convrot_int8`, turbo LoRA (9 adım) ve katman katman
-  aktarım:
-  ```bash
-  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-  sglang serve --model-path MiniMaxAI/MiniMax-H3 --model-variant fl2va --host 127.0.0.1 --port 18010 \
-    --quantization convrot_int8 --performance-mode memory \
-    --layerwise-offload-components dit,text_encoder,vae --layerwise-resident-layers video_vae=36 \
-    --lora-path larryvrh/MiniMax-H3-Turbo-Lora --lora-weight-name minimax_h3_turbo_v4_step600_ema.safetensors \
-    --lora-merge-mode auto --warmup-resolutions 1280x704 --warmup-num-frames 124
-  ```
-
-**Erişim (açık port yok):** ComfyUI makinede `127.0.0.1`'de dinler. Ya SSH tüneli
-(`ssh -N -L 8188:127.0.0.1:8188 -p <SSH portu> root@<makine IP>`; adres `http://host.docker.internal:8188`) ya da vast.ai
-Instance Portal'ın kimlik doğrulamalı vekili (`PORTAL_CONFIG` girdisi `localhost:8188:18188:/:ComfyUI`; adres
-`https://<IP>:<8188'in dış portu>`, **Portal belirteci** `WEB_PASSWORD` ya da `OPEN_BUTTON_TOKEN`). Portal kendinden imzalı
-sertifika kullanır: o adreste **Sunucu sertifikası** `pin` olmalıdır (bkz. *Sertifika sabitleme*).
-
-**Makine gereksinimi:**
-
-| | ComfyUI (int8, `setup.sh`) | SGLang (deneysel) |
-|---|---|---|
-| GPU | RTX 5090 32 GB | RTX 5090 32 GB (ya da 24 GB+ ve aktarım) |
-| Sistem belleği | **128 GB** (en az 96): ilk gerçek denemede yalnızca H3 kapsayıcıda ~94 GB kullandı (sayfa önbelleği dahil); Qwen-Image ~30 GB ekler | en az 128 GB |
-| Disk | **200 GB** (en az 150): H3 budanmış int8 FL2VA + Ref2VA DiT (2 × 21 GB), NVFP4 metin kodlayıcı (15,7 GB), VAE'ler (3,4 GB), turbo LoRA'lar (4 GB), Qwen-Image-2512 fp8 + metin kodlayıcı + VAE (~30 GB), ComfyUI ve PyTorch | en az 250 GB (resmî BF16 bileşenleri) |
-| İndirme | **1 Gbps**: modeller ~105 GB (1 Gbps'te ~15 dk; yavaş bağlantıda saatler) | aynı |
-
-Bu üç koşul Ayarlar › MiniMax H3'ten değiştirilir (`H3_MIN_RAM_GB`, `H3_MIN_DISK_GB`, `H3_MIN_INET_MBPS`; RAM 96'nın, disk
-150'nin altına inmez). Dosya boyutları Hugging Face'teki dosya listelerinden alındı (Ekim 2026); RAM ölçümü sizin ilk
-denemenizden.
-
-### Yedek makine ve `setup.sh`
-
-vast.ai'de durdurulan makinenin GPU'su başkasına kiralanabilir; o zaman makine yeniden açılmaz. **Otomatik başlatma** açıksa
-ve makine 5 dakikada açılmazsa (ya da vast.ai başlatmayı reddederse) Hell Grind yedek makine arar:
-
-1. **Teklif:** aynı GPU tipinde (**Yeni makinenin GPU'su** boşsa eski makineninki), **fiyat tavanı** (varsayılan 0,95 $/sa)
-   altında, en az **RAM** (128 GB), **disk** (200 GB) ve **indirme hızı** (1000 Mbps; modeller ~105 GB), güvenilirliği
-   %98+, doğrulanmış ve AB/BK/G. Kore/ABD dışındaki tekliflerden en ucuzu. Bölge süzgeci vast.ai'de ve burada iki kez
-   uygulanır; konumu bilinmeyen teklif hiç seçilmez.
-2. **Onay:** **Yedek makine** ayarı `ask` (varsayılan) ise öneri Ayarlar › MiniMax H3 › **Makine**'de **Onayla ve kirala**
-   ile onay bekler; `auto` ise tavan altındaki teklif sormadan kiralanır; `off` yedek makineyi kapatır. Çekim bu arada
-   Türkçe bir açıklamayla durur.
-3. **Kiralama ve kurulum:** teklif `vastai/base-image` ile kiralanır; `backend/vast/setup.sh` isteğe gömülür (gzip +
-   base64, vast.ai'nin 16 KB onstart sınırı içinde; ya da **setup.sh adresi**nden indirilir). Betik ComfyUI'yi (güncel),
-   PyTorch'u (CUDA 12.8), MiniMax H3 modellerini (Comfy-Org: `minimax_h3_fl2va_pruned_int8_convrot`,
-   `minimax_h3_ref2va_pruned_int8_convrot`, `qwen3vl_32b_minimax_h3_nvfp4_awq`, `minimax_h3_video_vae_fp16`,
-   `minimax_h3_audio_vae_fp32`, FL2V turbo 8 adım ve Ref2V turbo 4 adım LoRA'ları) ve görsel modelini kurar, ComfyUI'yi
-   `127.0.0.1:18188`'de bir supervisor servisi olarak başlatır. Portal `8188`'den kimlik doğrulayarak açar; parola mevcut
-   portal belirteciniz (yoksa üretilip Ayarlar'a yazılır).
-4. **Ayarlar:** yeni makine kimliği, adresi (`https://<IP>:<dış port>`), portal belirteci ve sertifika ayarı (`pin`) `.env`'e yazılır;
-   bütün servisler yeniden başlatılmadan yeni makineyi kullanır. Kurulum sürerken boşta durdurma devre dışıdır (indirme
-   süresi boşta bekleme olarak bütçeye yazılır).
-5. **Eski makine:** yeni makine yanıt verince eski makine **yalnızca ürettiği her çıktı yerel depoda doğrulanmışsa** (bkz.
-   *Çıktı güvencesi*) ve çalışmıyorsa **silinir**: diski ve üzerindeki her şey gider, disk ücreti durur. Eksik çıktı varsa
-   makine silinmez ve Ayarlar'da işaretlenir. Kurulum başarısız olursa yeni makine durdurulur, eskisi silinmez.
-
-**İlk makine (Yeni makine kirala):** Ayarlar › MiniMax H3 › **Makine** › **Yeni makine kirala** aynı akışı ilk makine için
-çalıştırır: teklif aranır (yukarıdaki koşullar), öneri onayınıza sunulur, onaylarsanız kiralanır ve `setup.sh` ile kurulur;
-kimlik, adres, belirteç ve `pin` Ayarlar'a yazılır. Hiçbir makine silinmez (Ayarlar'da bir makine varsa o da kalır). Ücretli
-mod gerekir; ücretli moda geçmek için artık yalnızca vast.ai API anahtarı yeterlidir (makine yokken üretim başlamaz).
-
-**Kurulumu izleme:** kiralama aşamaları ve süreleri (sırada → kiralanıyor → açılıyor → kuruluyor → hazır) Makine bölümünde
-görünür. `setup.sh` günlüğü (`/var/log/hellgrind/setup.log`) portalın kimlik doğrulamalı **8189** portundan okunur
-(`PORTAL_CONFIG` girdisi `localhost:8189:18189:/:Hellgrind kurulum`, makinede `python3 -m http.server` yalnızca
-`127.0.0.1:18189`'da) ve panelde **Kurulum günlüğü** altında 5 sn'de bir tazelenir: aşama süreleri, her indirmenin boyutu,
-süresi ve hızı, sonda **toplam kurulum süresi** ve portal sertifikasının SHA-256 parmak izi. Makinede doğrudan:
-`tail -f /var/log/hellgrind/setup.log` (vast.ai konsolundaki terminal ya da SSH).
-
-`setup.sh`'yi elle de kullanabilirsiniz: kendi makinenize kopyalayıp `bash setup.sh` (ortam: `HG_IMAGE_MODEL`,
-`HG_H3_TEXT_ENCODER`, `HG_COMFY_PORT`, `HG_LOG_PORT`, `HF_TOKEN`). İlk kez kendi gözetiminizde deneyin: bu akış sahte bir
-vast.ai'yle sınandı, gerçek bir kiralamada çalıştırılmadı.
-
-### Çıktı güvencesi
-
-Makinede üretilen hiçbir çıktı yalnızca makinede kalmaz:
-
-- Her H3 işi (video ve storyboard karesi) gönderilir gönderilmez kayda geçer (`h3_outputs`: makine, sunucu, iş kimliği).
-- İş bitince sunucunun yanıtı (çıktı dosyaları, GPU süresi) kayda yazılır ve çıktı **hemen** indirilir. İndirilen bayt sayısı
-  sunucunun bildirdiği `Content-Length` ile karşılaştırılır (yarım indirme yeniden denenir).
-- Ham çıktı ve iş meta verisi (sunucu yanıtı, kaynak bilgisi; JSON) yerel nesne deposuna içerik adresli yazılır
-  (`h3-outputs/ab/<sha256>.mp4|.png|.json`); depodaki kopyaların boyutu ve SHA-256'sı yeniden okunarak doğrulanır. Ancak o
-  zaman kayıt `stored` olur. Doğrulanamayan çıktı üretimi geçici hatayla durdurur; yeniden denemede aynı iş beklenir,
-  yeniden üretilmez.
-- Ham kopya, varyasyonun (meta verisi yazılmış, gerekirse kesilmiş) videosundan ayrıdır ve elenen varyasyonlarla silinmez:
-  yerel depo kabaca iki kat büyür.
-- Makine çalışırken boşta bekleme görevi, yarım kalmış indirmeleri (worker çöktü, indirme hatası) yeniden dener. ComfyUI
-  yeniden başlayıp geçmişini kaybettiyse çıktı, işe özgü dosya önekinden (`{{filename_prefix}}` = `hellgrind/<tür>_<iş özeti>`)
-  bulunur; bu yüzden iş akışlarınızın kaydetme düğümünde `{{filename_prefix}}` kullanın.
-- Ayarlar › MiniMax H3 › Makine › **Çıktı güvencesi**: makine başına yerel depodaki, yalnızca makinedeki ve üretilemeyen
-  çıktılar. Eksik çıktısı olan eski makine için **Eksikleri indir, sonra sil** (makine çalışmıyorsa başlatılır, saatlik ücret
-  işler; hepsi doğrulanınca silinir) ya da **Kayıp say ve sil** (açık onayla).
-
-### Sertifika sabitleme
-
-**Sunucu sertifikası** ayarı (`H3_TLS_MODE`): `verify` (olağan doğrulama; gerçek sertifikalı adres), `pin` (panelden kiralanan
-makinenin varsayılanı), `off` (doğrulama yok). `pin` kipinde ilk başarılı bağlantıda (kimlik doğrulamalı sağlık yanıtı 200)
-portal sertifikasının SHA-256 parmak izi adres başına kaydedilir; sonraki her bağlantıda el sıkışmadan hemen sonra, istek ve
-belirteç gönderilmeden önce karşılaştırılır. Farklı sertifika üretimi durdurur ve panelde uyarı çıkar: makineyi bilerek
-yenilediyseniz `setup.sh` günlüğündeki parmak iziyle karşılaştırıp **Sabitlemeyi sıfırla**'ya basın. Sertifika el sıkışmadan
-okunamazsa ya da kaydedilemezse bağlantı doğrulamasız sürer ve panelde uyarı görünür. vast.ai'nin makine yeniden
-başlatılınca sertifikayı yenileyip yenilemediği gerçek bir makinede doğrulanmadı; yenilerse ilk bağlantı uyuşmazlıkla durur.
-
 ### Toplu üretim: önce kareler, sonra videolar
 
 Birden çok sahne birlikte işlenirken (**Hepsini üret**, senaryo işleme, taslak geçiş, stil ve renk değişikliği) önce bütün
-storyboard kareleri (H3 makinesinde görsel modeliyle) kuyruğa girer; videolar (H3) ancak son kare bitince kuyruğa alınır. GPU'da
-model her çekimde değil bir kez değişir. Karesi başarısız olan sahnenin videosu düşer; dondurma (Kill-Switch) bekleyen videoları
+storyboard kareleri kuyruğa girer; videolar ancak son kare bitince kuyruğa alınır. Karesi başarısız olan sahnenin videosu düşer; dondurma (Kill-Switch) bekleyen videoları
 da iptal eder. Bu arada aynı sahne ikinci kez kuyruğa verilmez ("toplu üretimde" yanıtı). Tek sahnelik üretim eskisi gibidir.
 
-### vast.ai: bilinen sorunlar (ilk gerçek deneme, Ekim 2026)
+### Eski MiniMax H3 klipleri: lisans
 
-vast.ai arka ucu **deneyseldir ve varsayılan olarak kapalıdır** (Ayarlar › MiniMax H3 · vast.ai › Platform: `kapali`). İlk gerçek
-denemede görülen ve henüz düzeltilmeyen sorunlar; arka uç yeniden açılırsa önce bunlar ele alınmalı:
+Kendi barındırdığımız MiniMax H3 (RunPod, vast.ai) kaldırıldı, ama onunla üretilmiş klipler projelerde durur ve MiniMax H3
+Community License'a bağlıdır:
 
-- **Pazaryeri modeli otonom hatta uymuyor:** durdurulan makinenin GPU'su başkasına kiralandı, makine yeniden başlatılamadı;
-  her yeni makine ~35 dk kurulum (model indirme) istiyor.
-- **Makine kendiliğinden "exited" oldu:** kurulumdan ~10 dk sonra. Panelde durdurma olayı ya da boşta bekleme maliyet kaydı,
-  vast.ai denetim günlüğünde de durdurma kaydı yok. Boşta durdurma mı (olay yalnızca son etkin proje varken yazılıyor), yoksa
-  kapsayıcı mı kendi kapandı, belirsiz.
-- **Sertifika sabitleme `TypeError` ile başarısız oldu** (portal bağlantısında; ayrıntı ve düzeltme bekliyor).
-- **Portal Host/Origin 403:** Instance Portal (Caddy) vekili ComfyUI arayüzünü Host/Origin denetimi yüzünden bozuyor;
-  Cloudflare Quick Tunnel da güvenilir çalışmadı.
-- **Kurulum günlüğü:** kapsayıcının RAM sınırı cgroup'tan okunamıyor (vast.ai kapsayıcıya sınır koymayabilir); günlükte
-  sunucunun toplam RAM'i yazar, kiralanan pay teklifte görünür. Ortak panel kusurları (otomatik kaydırma, arka plandaki sekmede
-  geride kalan sayaç, bitmiş 4/4 aşamasının "şu an" görünmesi, boş "boş disk" değeri) düzeltildi.
+> Lisans, modelin **çıktılarının** (filmin) Avrupa Birliği, Birleşik Krallık, Güney Kore ve ABD'de kullanılmasını,
+> dağıtılmasını ve gösterilmesini ayrı izin olmadan kapsamaz (§V.4). Çıktılar MiniMax H3 ve türevleri dışındaki hiçbir yapay
+> zekâ modelini geliştirmek için kullanılamaz (§V.3). Yıllık geliri 20 milyon USD'yi aşan ticari kullanım yazılı izin ister;
+> ticari ürünün arayüzünde "MiniMax H3" görünmelidir. Bu bir hukuki görüş değildir:
+> https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
 
-### Storyboard görsel modeli ve lisanslar
-
-FL2VA'nın ilk karesi bir görsel modelinden gelir. Hell Grind kendi makinenizde yalnızca Apache 2.0 lisanslı modeller kurar
-(**Storyboard görsel modeli** ayarı; lisanslar Hugging Face model kartlarından doğrulandı, Ekim 2026):
-
-| Model | Lisans | ComfyUI dosyaları | Not |
-|---|---|---|---|
-| **Qwen-Image-2512** (önerilen, varsayılan) | Apache 2.0 | `qwen_image_2512_fp8_e4m3fn` (20,4 GB), `qwen_2.5_vl_7b_fp8_scaled` (9,4 GB), `qwen_image_vae` | İstem bağlılığı ve kompozisyonu güçlü; iş akışı `comfy-workflows/keyframe.json` (resmî şablon, 50 adım, cfg 4) |
-| **Qwen-Image-Edit-2511** (karakterli ilk kare) | Apache 2.0 | `qwen_image_edit_2511_fp8mixed` (20,5 GB), Lightning LoRA `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16` (0,85 GB), metin kodlayıcı ve VAE Qwen-Image ile ortak | Karakterin referansından kare; iş akışı `comfy-workflows/edit_keyframe.json` (resmî şablon `image_qwen_image_edit_2511`, workflow-templates v0.11.78) |
-| FLUX.1 [schnell] | Apache 2.0 | `flux1-schnell-fp8` (17,2 GB) | 4 adımda hızlı, kalite ve istem bağlılığı daha düşük; `keyframe.flux-schnell.json` |
-| FLUX.1 [dev] | FLUX.1 [dev] Non-Commercial License v1.1.1 | kurulmaz | Model ticari amaçla çalıştırılamaz (BFL'den ayrı lisans gerekir); çıktıları ticari kullanılabilir ama rakip model eğitiminde kullanılamaz |
-
-`comfy-workflows/keyframe.json` hazırdır (Qwen-Image-2512); FLUX.1 [schnell] için `examples/keyframe.flux-schnell.json`'u Ayarlar'dan `keyframe` olarak yükleyin.
+- Hattın model eğitimine giden tek yolu kürasyon kaydıdır (projeye özel kalite modeli için). `curation.jsonl` dışa
+  aktarılırken gerçek H3 kliplerine bağlı kararlar ve H3 klibi üretilmiş sahnelerin kararları çıkarılır
+  (`X-Hellgrind-H3-Records` başlığında sayısı; `?include_h3=true` denetim içindir ve onları `training_allowed: false`
+  işaretiyle verir). Çekim paketi H3 çıktısı içeriyorsa `MINIMAX_H3.txt` bildirimi eklenir (`app/core/licensing.py`).
+- Hatta LoRA ya da başka model eğitimi yapan kod yoktur.
+- `h3_outputs` tablosu ve nesne deposundaki `h3-outputs/` dosyaları o dönemin ham çıktılarıdır; korunur, yeni kayıt eklenmez.
 
 **fal.ai üzerinden Flux:** fal'ın FLUX.1 [dev] LoRA sayfası çıktıların ticari kullanıma açık olduğunu belirtir ("All
 generated images are cleared for commercial use"); Flux Kontext [pro] BFL'in ücretli API modelidir. fal yolunu kullanırken
 model ve çıktı lisansı fal'ın kullanım koşullarına bağlıdır; ticari dağıtımdan önce fal ve BFL koşullarını kendiniz
 doğrulayın. Bu bir hukuki görüş değildir.
-
-### Makine yönetimi ve bütçe
-
-Ayarlar › MiniMax H3'e **vast.ai API anahtarı** (ücretli kilidin anahtarı) ve **makine kimliği** girilir:
-
-- **Boşta durdurma:** kuyruk **Boşta durdurma** dakikası (varsayılan 10) boş kalırsa ve sunucunun kendi kuyruğu da boşsa
-  makine vast.ai API'siyle durdurulur. Ücretsiz moda dönerken çalışan makine de durdurulur.
-- **Boşta bekleme bedeli:** makine çalışırken kuyruk boşsa geçen süre saatlik ücretle son etkin projenin bütçesine yazılır
-  ("GPU makinesi boşta"); Kill-Switch ve hız bekçisi bunu görür, bütçe yetmezse makine hemen durdurulur.
-- **Otomatik başlatma** (isteğe bağlı): iş geldiğinde durmuş makine başlatılır ve sunucu hazır olana dek beklenir.
-- **Elle:** Ayarlar'da **Makineyi başlat / durdur** (yalnızca ücretli modda). Durdurulmuş makinenin diski vast.ai'de
-  ücretlenmeye devam eder; makinenin GPU'su başkasına kiralanmışsa yeniden başlatma başarısız olabilir.
-- **Bölge:** makinenin konumu izinli listede değilse üretim başlamaz (bkz. *Bölge: izinli liste*).
-- **Bağlantıyı sına:** vast.ai'den makinenin durumu, saatlik ücreti, konumu ve GPU'su (ücretsiz okuma) ve sunucunun sağlık
-  ucu. İş başlatmaz.
-
-**Fiyatlar** (`pricing.yaml` › `self_hosted.h3`, sizin ölçümünüz): saatlik 0,95 $ (0,79-0,95 aralığının üstü, tutucu),
-480p'de video saniyesi başına 8 GPU saniyesi (864x480: 40,8 sn, model yüklemesi dahil), 720p'de 16,5 (1280x704: 85 sn).
-720p kademesi bu yüzden 1280x704 tuvalde üretilir. Rezervasyon bu tahminle yapılır; işlenen tutar sunucunun bildirdiği GPU
-süresi × saatlik ücrettir.
-
-### Lisans koruması
-
-- Her H3 klibinin kaydına ve MP4 meta verisine (`comment`, `copyright`) kaynak bilgisi yazılır: model, **Model sürümü**
-  (Ayarlar'da), arka uç, görev, adım sayısı, sunucu ve vast.ai'nin bildirdiği konumu, lisans ve "başka modelleri eğitmek
-  için kullanılamaz" notu.
-- Hattın model eğitimine giden tek yolu kürasyon kaydıdır (projeye özel kalite modeli için). `curation.jsonl` dışa
-  aktarılırken gerçek H3 kliplerine bağlı kararlar ve H3 klibi üretilmiş sahnelerin kararları çıkarılır
-  (`X-Hellgrind-H3-Records` başlığında sayısı; `?include_h3=true` denetim içindir ve onları `training_allowed: false`
-  işaretiyle verir). Çekim paketi H3 çıktısı içeriyorsa `MINIMAX_H3.txt` bildirimi eklenir.
-- Hatta LoRA ya da başka model eğitimi yapan kod yoktur. H3 çıktılarını (ör. dönüş videosu karelerini) Flux LoRA gibi başka
-  bir modelin eğitiminde kullanmayın; H3'ün kendi LoRA'sı lisansa göre H3 türevidir ve serbesttir.
-
-### Bilinmesi gerekenler
-
-- **Hız:** brifing yoğunluğu (10 test + 50'ye kadar tam klip) tek makinede çekim başına saatler sürebilir; önizleme ya da
-  deneme yoğunluğuyla başlayın. Bir çekimin görsel aşaması 6 saati aşarsa görev kuyruğa yeniden düşebilir (Celery
-  `visibility_timeout`).
-- **Süre 4-15 sn, 24 fps:** daha kısa çekim 4 sn üretilir ve çekim süresine kesilir.
-- **H3'ün kendi sesi kullanılmaz:** montaj yalnızca görüntüyü alır.
-- **fal.ai isteğe bağlıdır:** anahtarı yoksa storyboard karesi H3 makinesinde (keyframe.json, Qwen-Image-2512) ya da yerel
-  çizilir, dudak senkronu atlanır; Seedance, mekân ve nesne referans görseli üretimi ve previs aktarımı fal.ai anahtarı ister.
 
 ## Ücretli mod kilitli
 
@@ -1362,8 +1159,6 @@ süresi × saatlik ücrettir.
 
 | Modül | Ne yapar |
 |---|---|
-| `live/vast_h3.py` | MiniMax H3, vast.ai makinesinde; arka uç SGLang (`/v1/videos`) ya da ComfyUI (`/prompt`, `/history`, `/view`). t2va, fl2va (ilk kareden), ref2va (karakter referans setiyle); negatifler pozitif kısıt olur; her klibe kaynak bilgisi yazılır. Tutar ölçülen GPU süresinden. Gönderilmiş iş yeniden denemede yeniden üretilmez. |
-| `live/vast_box.py`, `live/vast_api.py` | Makine yönetimi: iş kaydı, boşta bekleme bedeli, boşta durdurma, otomatik başlatma, bölge denetimi, yedek makine (teklif, onay, kiralama, `vast/setup.sh` ile kurulum, eski makineyi silme); vast.ai API'si. |
 | `live/fal_video.py` | İsteğe bağlı. Flux LoRA ile ilk kare (`fal-ai/flux-lora`), sonra Seedance (`bytedance/seedance-2.0/fast/image-to-video`; eski çekimlerde Wan 2.2 `fal-ai/wan/v2.2-a14b/image-to-video`); dudak senkronu `fal-ai/sync-lipsync/v2/pro`; previs aktarımı `fal-ai/wan/v2.2-a14b/video-to-video`. 429, 5xx ve zaman aşımı yeniden denenir. |
 | `live/elevenlabs.py` | `eleven_multilingual_v2`; duygu `stability` ve `style` değerlerine eşlenir. |
 | `live/hermes_llm.py` | LangGraph akışı: `Send` ile paralel çıkarma, doğrulama, en çok 2 tur onarım. Çıktı şeması kural tabanlı ayrıştırıcıyla aynı; replikler eksiltilemez ya da uydurulamaz. |
@@ -1372,19 +1167,19 @@ Uç nokta kimlikleri ve parametreler fal.ai ve ElevenLabs belgelerinden doğrula
 
 Ücretli modda akış:
 
-- **Video:** varsayılan olarak MiniMax H3 doğrudan video üretir (bkz. *Video motoru: MiniMax H3*).
+- **Video:** varsayılan olarak fal.ai'de MiniMax H3 Max (taslak) ve Seedance 2.5 (final) doğrudan video üretir (bkz. *Video motoru: fal.ai*).
 - **Önce görsel, sonra video (Seedance çekimleri):** her varyasyonun ilk karesi (Flux) ayrı üretilir, depoya konur ve videoyla aynı eşikle puanlanır (siyah ya da tek renk kare ve eşik altı skor elenir). Elenen karenin videosu hiç istenmez; panelde "ilk karede elendi, video üretilmedi" yazar. Video yalnızca geçen kareden üretilir; varyasyonun bedeli kare + videodur. Ücretsiz modda yerel motor doğrudan video çizer.
 - **Storyboard karesi** bestecinin prompt'uyla tek bir Flux karesidir; üzerine çekim bilgisi yazılır. fal.ai anahtarı yoksa yerel kare çizilir (ücretsiz).
 - **Previs rehberi** Wan 2.2 video-to-video ile stile aktarılır (`strength` 0,65: hareket ve kompozisyon rehberden, görünüm stil kılavuzundan). Ücretsiz modda rehber renklendirilip kullanılır ve aynı uç noktanın fiyatı sanal olarak düşer.
-- **Referans üretimi** (*Varlıklar* sayfasında *Referans üret*): karakter için MiniMax H3'ten yörünge hareketli 4 sn'lik dönüş videosu (durağan görseli varsa ondan başlar), mekân ve nesne için tek Flux karesi (fal.ai). Ücretsiz moddaki yerel taslak da artık bu fiyattan düşer.
-- **Hareket testi** varlığın onaylı referans görselinden başlar (H3'e ilk kare olarak verilir, Flux çağrılmaz): sınanan, onaylanan referansın kendisidir.
-- **Düzenlenmiş ilk kare** yüklenince varyasyonun motoruyla (H3'te fl2va) prompt, seed, çözünürlük ve süresiyle videoya çevrilir; bedeli yalnızca videodur. Aynı kare yeniden yüklenirse yeniden ödenmez.
+- **Referans üretimi** (*Varlıklar* sayfasında *Referans üret*): karakter için taslak motorundan yörünge hareketli 4 sn'lik dönüş videosu (durağan görseli varsa ondan başlar), mekân ve nesne için tek Flux karesi (fal.ai). Ücretsiz moddaki yerel taslak da artık bu fiyattan düşer.
+- **Hareket testi** varlığın onaylı referans görselinden başlar (taslak motoruna ilk kare olarak verilir, Flux çağrılmaz): sınanan, onaylanan referansın kendisidir.
+- **Düzenlenmiş ilk kare** yüklenince varyasyonun motoruyla prompt, seed, çözünürlük ve süresiyle videoya çevrilir; bedeli yalnızca videodur. Aynı kare yeniden yüklenirse yeniden ödenmez.
 - İstek içindeki ücretli çağrının hataları Türkçe yanıtlanır: kilit 409, bütçe 423, sağlayıcının geçici hatası (3 denemeden sonra) 503.
 
 Bilinmesi gerekenler:
 
 - fal yanıtı fatura tutarı döndürmez; harcama `pricing.yaml` tahminidir. `tts_per_1k_chars` ve `llm_per_million_tokens` kalemleri doğrulanmış değildir: ücretli moda geçmeden önce kendi planınıza göre güncelleyin.
-- Seedance en az 4 sn üretir ve tohum kabul etmez; 3 sn'lik bir çekim 4 sn faturalanır. MiniMax H3 de en az 4 sn üretir (kesilir), tohum alır. Wan (eski çekimler) 17–161 kare (16 fps) üretir.
+- Seedance en az 4 sn üretir ve tohum kabul etmez; 3 sn'lik bir çekim 4 sn faturalanır. Wan (eski çekimler) 17–161 kare (16 fps) üretir.
 - **Ücretli modda kalite kapısı gerçek skorlayıcıyı kullanır** (bkz. *Kalite skoru*). Sahte skor ücretli modda hiçbir koşulda kabul edilmez; gerçek skorlayıcı kullanılamıyorsa (paket ya da model dosyası yok) kademeli üretim para harcanmadan önce durur. Sırada: düşük skorda istemi revize eden düzeltme grafiği, Pinecone ile karakter vektörleri ve iki katmanlı önbellek, kürasyon kayıtlarından projeye özel kalite modeli.
 - Ücretli entegrasyonları denemek için ayrıca `pip install -r backend/requirements-live.txt` gerekir. Bunu açık onay olmadan yapmayın; `DRY_RUN=0` ile hiçbir şeyi açık onay olmadan çalıştırmayın.
 
@@ -1405,28 +1200,13 @@ Bilinmesi gerekenler:
 | `QUALITY_SCORER` | `auto` | `auto`: ücretsiz modda sahte, ücretli modda gerçek skor; `dry`: her zaman sahte (ücretli modda üretim başlamaz); `real`: her zaman gerçek (ücretsiz modda da denenebilir) |
 | `SCORE_FACE_WEIGHT` | `0.4` | Birleşik skorda yüz kimliğinin payı (karede yüz görünüyorsa) |
 | `TRANSLATION_MODEL` | `claude-opus-5-5` | Türkçe senaryoyu görüntü modelleri için İngilizceye çeviren Claude modeli |
-| `VAST_API_KEY`, `FAL_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir); MiniMax H3'ün kilidi vast.ai API anahtarıdır |
-| `H3_PLATFORM` | `kapali` | Kendi barındırdığımız MiniMax H3: `kapali` (video fal.ai'de) ya da `vast` (deneysel) |
-| `H3_ALLOW_NORDIC` | `false` | Kuzey ülkelerini (Norveç, İzlanda) vast.ai izinli listesine ekle |
-| `H3_UNET_VARIANT` | `fp8_scaled` | H3 DiT dosyası: `fp8_scaled` (cu128 worker imajı) ya da `int8_convrot` (cu130 torch'lu imaj gerekir); klip meta verisine yazılır |
+| `FAL_KEY`, `HIGGSFIELD_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir) |
 | `KEYFRAME_CHARACTER_PROVIDER` | `qwen_edit` | Karakterli çekimin ilk karesi: `qwen_edit` (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da `qwen` (Qwen-Image, yalnızca metinden; kimlik kayabilir) |
 | `QWEN_EDIT_ANGLES` | `off` | Multiple Angles LoRA (kesmede açı değişimi); fal.ai'de `QWEN_EDIT_ANGLES_LORA_URL` adresinden yüklenir |
 | `QWEN_EDIT_ANGLES_LORA` | `qwen-image-edit-2511-multiple-angles-lora.safetensors` | LoRA dosya adı (fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA, Apache-2.0) |
 | `QWEN_EDIT_ANGLES_STRENGTH` | `0.9` | LoRA gücü (önerilen 0,8-1,0) |
 | `QWEN_EDIT_ANGLES_MODE` | `full` | Açı karesinin kalitesi (`full` / `medium` / `lightning`; Lightning ile uyumu ilk gerçek koşuda karşılaştırılacak) |
 | `QWEN_EDIT_MODE` | `full` | Karakterli ilk kare kalitesi: `full` 40 adım cfg 4 (~195 sn), `medium` 20 adım cfg 4 (~100 sn), `lightning` 4 adım cfg 1 (~15 sn); proje ayarı `qwen_edit_mode` önce gelir |
-| `VAST_INSTANCE_ID` | boş | H3 makinesinin vast.ai kimliği (boşta durdurma, otomatik başlatma, konum) |
-| `H3_BACKEND` | `comfyui` | `comfyui` ya da `sglang` (deneysel) |
-| `H3_ENDPOINT_URL` / `H3_REF_ENDPOINT_URL` | boş | SGLang FL2VA ya da ComfyUI adresi; Ref2VA sunucusu (ComfyUI'de boşsa aynı sunucu) |
-| `H3_API_KEY` | boş | Portal belirteci (isteğe bağlı; SSH tünelinde gerekmez) |
-| `H3_MODEL` / `H3_MODEL_REVISION` / `H3_STEPS` | `MiniMaxAI/MiniMax-H3` / boş / `9` | Model kimliği, klip meta verisine yazılan sürüm, adım sayısı (sunucudaki kurulumla aynı) |
-| `H3_IDLE_STOP_MINUTES` / `H3_AUTO_START` | `10` / `false` | Boşta durdurma süresi (0: kapalı) ve iş gelince durmuş makineyi başlatma |
-| `H3_TLS_MODE` | `verify` | Sunucu sertifikası: `verify`, `pin` (ilk bağlantıda parmak izini sabitle; panelden kiralanan makine), `off` |
-| `H3_REPLACE_MODE` | `ask` | Yedek makine: `ask` (her zaman sor), `auto` (fiyat tavanı altındaysa sormadan), `off` |
-| `H3_MAX_DPH` / `H3_MIN_RAM_GB` / `H3_MIN_DISK_GB` / `H3_MIN_INET_MBPS` | `0.95` / `128` / `200` / `1000` | Yeni ve yedek makine koşulları (RAM en az 96, disk en az 150) |
-| `H3_GPU_NAME` / `H3_BOX_IMAGE` / `H3_SETUP_SCRIPT_URL` | boş / `vastai/base-image:@vastai-automatic-tag` / boş | Yedek makinenin GPU'su (boş: eskisininki), imajı ve setup.sh adresi (boş: isteğe gömülür) |
-| `H3_IMAGE_MODEL` / `H3_SETUP_TIMEOUT_S` | `qwen-image-2512` / `5400` | setup.sh'nin kurduğu storyboard görsel modeli; kurulumun en uzun süresi |
-| `H3_TIMEOUT_S` / `H3_START_TIMEOUT_S` / `H3_COMFY_WORKFLOW_DIR` | `3600` / `900` / `/config/comfy` | Tek işin en uzun süresi, otomatik başlatmada bekleme, ComfyUI iş akışı klasörü (`./comfy-workflows`) |
 | `FAL_FLUX_ENDPOINT`, `FAL_WAN_ENDPOINT`, `FAL_SEEDANCE_ENDPOINT`, `FAL_LIPSYNC_ENDPOINT`, `FAL_WAN_V2V_ENDPOINT` | fal.ai model kimlikleri | Ücretli üretimin uç noktaları; `.env.example`'daki değerler varsayılandır |
 | `ELEVENLABS_MODEL` / `HERMES_MODEL` | `eleven_multilingual_v2` / `claude-sonnet-5-5` | Seslendirme ve senaryo ayrıştırma modelleri |
 | `ELEVENLABS_LANGUAGE` | `tr` | ElevenLabs dil kodu (`tr` ya da `auto`). `eleven_v4` ve `eleven_v3` dili Türkçeye sabitler; `eleven_multilingual_v2` dil kodu almaz ve bazı kelimeleri (ör. "Nine") İngilizce okuyabilir. Model ya da dil değişince ElevenLabs replikleri ayrı bir anahtarla yeniden seslendirilir (Ses › Geçici sesleri üret); eski dosyalar silinmez |
@@ -1444,8 +1224,6 @@ Proje ayarları (proje oluştururken verilir; Ayarlar › Üretim ayarları'ndan
 ```
 docker-compose.yml  Makefile  .env.example
 db/init/001_core.sql           ilk şema (PostgreSQL ilk açılışta uygular)
-comfy-workflows/               MiniMax H3 ComfyUI iş akışları: i2v, r2v, keyframe (ComfyUI 0.39.0 resmî şablonlarından;
-                               exported/: dışa aktarılan hâller ve make_templates.py), panel yazar
 frontend/                      yapım stüdyosu paneli: Next.js (App Router) + TypeScript + SWR, statik dışa aktarım
   src/app/                     sayfa, kök düzen, globals.css (tasarım belirteçleri)
   src/components/              AppFrame (alt bant), PageBar (beş ana sekme ve üstlerinde açılan sayfa menüsü), ProjectManager, SettingsPage (ücretli servisler), HistoryPage (servis geçmişi), ScriptPage, StylePage, AssetsPage, BoardPage, EditPage
@@ -1472,13 +1250,11 @@ backend/
     api/         projects, scenes, methods, grade, sequences, storyboard, assets, style, budget, history, export, services, panel,
                  plan, deps, uploads
     worker/      celery_app, tasks, dispatch
-    live/        ücretli kilit (guard), vast_h3, vast_box ve vast_api (MiniMax H3, deneysel), fal_qwen (kareler),
-                 h3_outputs (çıktı güvencesi), tls_pin, fal_video, elevenlabs, hermes_llm, probe
-    core/regions izinli bölgeler (vast.ai ülkeleri)
+    live/        ücretli kilit (guard), fal_engines (H3 Max, Seedance 2.5), fal_qwen (kareler), fal_video,
+                 higgsfield_video (MAGI-2), elevenlabs, hermes_llm, translate_llm, probe
   requirements-live.txt        yalnızca ücretli entegrasyonlar için ek bağımlılıklar
   requirements-quality.txt     gerçek kalite skorlayıcısı (ücretsiz, yerel modeller; imajda kurulu)
   scripts/smoke.py  scripts/fetch_models.py   duman testi; model dosyalarını indirip doğrulama
-  vast/setup.sh                MiniMax H3 makinesi kurulumu (vast.ai, deneysel: ComfyUI, H3 int8 modelleri, görsel modeli)
   tests/
 ```
 

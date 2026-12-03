@@ -1,5 +1,4 @@
-/* Video motorları (fal.ai: H3 Max taslak, Seedance 2.5 final; Higgsfield: MAGI-2; kendi barındırdığımız H3 varsayılan olarak kapalı): seçenek
-   listeleri ve denetçideki değerler. Saf fonksiyonlar (tests/engines.test.ts). */
+/* Video motorları (fal.ai: H3 Max taslak, Seedance 2.5 final; Higgsfield: MAGI-2): seçenek listeleri ve denetçideki değerler. Saf fonksiyonlar (tests/engines.test.ts). */
 import { ENGINE_CHOICES, ENGINE_TR } from "./i18n";
 import type { Scene, VideoMeta } from "./types";
 
@@ -11,16 +10,16 @@ export const isFal = (engine: string | null | undefined) => (FAL_ENGINES as read
 const RESOLUTIONS: Record<string, string[]> = { h3max: ["480P", "768P", "1080P"], seedance25: ["480p", "720p", "1080p"], flux3max: ["720p", "1080p"], magi2: ["1080p"] };
 const DEFAULT_RESOLUTION: Record<string, string> = { h3max: "480P", seedance25: "720p", flux3max: "720p", magi2: "1080p" };
 
-export interface EngineChoice { id: string; label: string; disabled: boolean }
+export interface EngineChoice { id: string; label: string }
 
-/** Seçicideki motorlar: /meta'daki liste (yoksa yerel liste); kapalı motor "(kapalı)" ekiyle ve seçilemez. Çekimin
-    listede olmayan (eski) motoru sona eklenir ki seçici boş görünmesin. */
+/** Seçicideki motorlar: /meta'daki liste (yoksa yerel liste). Çekimin ya da projenin listede olmayan (eski) motoru sona
+    eklenir ki seçici boş görünmesin. */
 export function engineChoices(video: VideoMeta | undefined, current?: string | null): EngineChoice[] {
   const base = video?.engines?.length
-    ? video.engines.map((e) => ({ id: e.id, label: e.label || ENGINE_TR[e.id] || e.id, disabled: Boolean(e.disabled) }))
-    : ENGINE_CHOICES.map((id) => ({ id, label: ENGINE_TR[id] ?? id, disabled: false }));
-  const out = base.map((e) => ({ ...e, label: e.disabled ? `${e.label} (kapalı)` : e.label }));
-  if (current && !out.some((e) => e.id === current)) out.push({ id: current, label: ENGINE_TR[current] ?? current, disabled: false });
+    ? video.engines.map((e) => ({ id: e.id, label: e.label || ENGINE_TR[e.id] || e.id }))
+    : ENGINE_CHOICES.map((id) => ({ id, label: ENGINE_TR[id] ?? id }));
+  const out: EngineChoice[] = [...base];
+  if (current && !out.some((e) => e.id === current)) out.push({ id: current, label: ENGINE_TR[current] ?? current });
   return out;
 }
 

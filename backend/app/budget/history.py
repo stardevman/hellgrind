@@ -34,7 +34,7 @@ OPERATIONS = {                       # işlem -> panelde ve CSV'de görünen ad
 }
 PURPOSES = ("first_frame", "storyboard", "reference", "motion_test", "previs", "revision", "lipsync", "idle", "complete",
             "studio")
-VIDEO_ENGINES = ("fal_wan", "seedance", "higgsfield")      # fal.ai motorları; MiniMax H3 kendi sunucumuzda ("vast")
+VIDEO_ENGINES = ("fal_wan", "seedance", "higgsfield")      # fal.ai motorları
 MAX_ERROR = 600
 
 
@@ -50,8 +50,7 @@ class Described:
         return " + ".join(self.models) or None
 
 
-QWEN_IMAGE = "Qwen/Qwen-Image-2512"             # comfy-workflows/keyframe.json (metinden ilk kare)
-QWEN_EDIT = "Qwen/Qwen-Image-Edit-2511"         # comfy-workflows/edit_keyframe.json (karakter referansından ilk kare)
+H3_MODEL = "MiniMaxAI/MiniMax-H3"               # kaldırılan kendi H3 motorumuz (eski çekimler, ücretsiz modda yerel çizim)
 
 
 def describe(label: str) -> Described:
@@ -72,14 +71,13 @@ def describe(label: str) -> Described:
                  "flux3max": (settings.fal_flux3max_i2v_endpoint,),
                  "seedance25": (settings.fal_seedance25_i2v_endpoint, settings.fal_seedance25_ref_endpoint)}[head]
         return Described("fal", purpose or "video", video, resolution)
-    if head == "h3":                           # MiniMax H3: vast.ai (deneysel); kareler fal.ai'de
-        service = "vast"
+    if head == "h3":                           # eski MiniMax H3 çekimleri; kare etiketleri (h3:storyboard...) fal.ai'de
         if purpose == "storyboard" or (purpose == "reference" and "qwen" in rest):   # görsel modeli
             model = (settings.fal_qwen_edit_lora_endpoint if "angles" in rest else settings.fal_qwen_edit_endpoint) \
                 if ("qwen_edit" in rest or "angles" in rest or "compose" in rest or "cut_in" in rest) \
                 else settings.fal_qwen_image_endpoint
             return Described("fal", purpose, (model,), resolution)
-        return Described(service, purpose or "video", (settings.h3_model,), resolution)
+        return Described("h3", purpose or "video", (H3_MODEL,), resolution)
     if head == "fal_qwen":                     # görsel stüdyosu: metinden (Qwen-Image) ya da kaynaklardan (Qwen-Image-Edit)
         model = settings.fal_qwen_edit_endpoint if "qwen_edit" in rest else settings.fal_qwen_image_endpoint
         return Described("fal", purpose or "studio", (model,), resolution)

@@ -1,18 +1,10 @@
-"""Bütçe düzenleme, H3 sesinin kapatılması (audio=off) ve uç noktanın en çok worker ayarı. Ağ yok."""
-import copy
+"""Bütçe düzenleme ve klibin kendi sesinin filme girmemesi. Ağ yok."""
 import json
-import pathlib
 
-import pytest
 from sqlalchemy import text
 
 from app.budget import killswitch
 from app.db import session_scope
-from app.live import vast_h3
-
-FLOWS = pathlib.Path(__file__).resolve().parents[2] / "comfy-workflows"
-if not FLOWS.exists():
-    FLOWS = pathlib.Path("/comfy-workflows")
 
 
 # ---------- bütçe ----------
@@ -31,32 +23,7 @@ def test_the_budget_can_be_changed_and_the_change_is_recorded(api, api_project):
     assert any(a == "budget_change" and json.dumps(p).find("5") >= 0 for a, p in actions)
 
 
-# ---------- ses kapalı ----------
-
-def flow(kind: str) -> dict:
-    return json.loads((FLOWS / f"{kind}.json").read_text())
-
-
-@pytest.mark.parametrize("kind", ["i2v", "r2v", "t2v"])
-def test_audio_off_skips_the_audio_vae_and_decoder_but_keeps_the_sampler(kind):
-    f = flow(kind)
-    before = {k: v["class_type"] for k, v in f.items()}
-    out = vast_h3.strip_audio(copy.deepcopy(f))
-    classes = [v["class_type"] for v in out.values()]
-    assert "VAEDecodeAudio" not in classes
-    create = next(v for v in out.values() if v["class_type"] == "CreateVideo")["inputs"]
-    assert "audio" not in create and "images" in create                         # sessiz video
-    audio_vaes = [k for k, v in out.items() if v["class_type"] == "VAELoader" and "audio" in v["inputs"]["vae_name"]]
-    users = {(n["class_type"], key) for n in out.values() for key, v in n["inputs"].items()
-             if isinstance(v, list) and len(v) == 2 and v[0] in audio_vaes}
-    # Ses VAE'si yalnızca H3 düğümü onu ortak ses+video üretimi için istiyorsa kalır (r2v: audio_vae); çözücü yok.
-    assert all(cls.startswith("MiniMaxH3") for cls, _ in users) and (users or not audio_vaes)
-    samplers = [k for k, c in before.items() if c in ("SamplerCustomAdvanced", "KSamplerSelect", "BasicGuider")]
-    assert samplers and all(k in out for k in samplers)                          # ortak gürültü giderme aynı
-    links = [v[0] for n in out.values() for v in n["inputs"].values() if isinstance(v, list) and len(v) == 2
-             and isinstance(v[0], str)]
-    assert all(target in out for target in links)
-
+# ---------- klibin kendi sesi ----------
 
 def test_the_final_mux_never_uses_the_clip_audio(tmp_path):
     from app.post.mux import AudioInput, build_command
@@ -67,10 +34,4 @@ def test_the_final_mux_never_uses_the_clip_audio(tmp_path):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=1", str(tone)], check=True)
     cmd = build_command(str(video), [AudioInput(path=str(tone))], [], str(tmp_path / "o.mp4"))
     maps = [cmd[i + 1] for i, x in enumerate(cmd) if x == "-map"]
-    assert maps == ["0:v", "[aout]"]                                              # H3'ün kendi sesi (0:a) alınmaz
-
-
-def test_audio_off_is_a_project_setting(api, api_project):
-    pid = api_project(1.0)
-    assert api.patch(f"/api/projects/{pid}", json={"settings": {"audio": "off"}}).status_code == 200
-    assert api.patch(f"/api/projects/{pid}", json={"settings": {"audio": "mute"}}).status_code == 422
+    assert maps == ["0:v", "[aout]"]                                              # klibin kendi sesi (0:a) alınmaz

@@ -7,27 +7,24 @@ import type { VideoMeta } from "@/lib/types";
 const video: VideoMeta = {
   draft_engine: "h3max", final_engine: "seedance25",
   engines: [
-    { id: "h3max", label: "MiniMax H3 Max (fal.ai)", disabled: false },
-    { id: "seedance25", label: "Seedance 2.5 (fal.ai)", disabled: false },
-    { id: "seedance", label: "Seedance 2.0 fast (fal.ai)", disabled: false },
-    { id: "h3", label: "MiniMax H3 (vast.ai)", disabled: true },
+    { id: "h3max", label: "MiniMax H3 Max (fal.ai)" },
+    { id: "seedance25", label: "Seedance 2.5 (fal.ai)" },
+    { id: "seedance", label: "Seedance 2.0 fast (fal.ai)" },
   ],
   h3max_resolutions: ["480P", "768P", "1080P"], seedance25_resolutions: ["480p", "720p", "1080p"],
   h3max_resolution: "768P", seedance25_resolution: "720p", seedance25_audio: false,
 };
 
 describe("video motorları", () => {
-  it("H3 Max varsayılan; kendi H3'ümüz kapalı ve seçilemez", () => {
-    const c = engineChoices(video);
-    expect(c.map((e) => e.id)).toEqual(["h3max", "seedance25", "seedance", "h3"]);
-    expect(c[3]).toEqual({ id: "h3", label: "MiniMax H3 (vast.ai) (kapalı)", disabled: true });
-    expect(c.filter((e) => e.disabled)).toHaveLength(1);
+  it("H3 Max varsayılan; kaldırılan kendi H3'ümüz listede yok", () => {
+    expect(engineChoices(video).map((e) => e.id)).toEqual(["h3max", "seedance25", "seedance"]);
+    expect(ENGINE_CHOICES).not.toContain("h3");
   });
   it("meta yoksa yerel liste; çekimin eski motoru sona eklenir", () => {
     const c = engineChoices(undefined, "fal_wan");
     expect(c.map((e) => e.id)).toEqual([...ENGINE_CHOICES, "fal_wan"]);
     expect(c[0].label).toBe(ENGINE_TR.h3max);
-    expect(engineChoices(video, "h3").map((e) => e.id)).toHaveLength(4);
+    expect(engineChoices(video, "h3").at(-1)).toEqual({ id: "h3", label: "MiniMax H3 (eski)" });
   });
   it("kuru çalıştırma ve yükseltme yalnızca fal motorlarında", () => {
     expect(isFal("h3max") && isFal("seedance25")).toBe(true);

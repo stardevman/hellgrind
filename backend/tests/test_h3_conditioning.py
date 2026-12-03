@@ -1,35 +1,20 @@
-"""MiniMax H3 koşullandırma: kompozisyon seed'le değil koşulla kontrol edilir (storyboard karesi / yüklenen ilk kare ->
-FL2VA; karakter referans seti -> Ref2VA), negatifler pozitif kısıt olur, gerçek H3 çıktılarından türeyen kararlar eğitim
-verisine girmez. Sahte fal ve sahte H3 sunucusu ile; gerçek veritabanı, nesne deposu ve FFmpeg ile.
+"""Video koşulu: kompozisyon seed'le değil koşulla kontrol edilir (yüklenen ilk kare, karakter referans seti), negatifler
+pozitif kısıt olur, gerçek H3 çıktılarından (eski RunPod klipleri) türeyen kararlar eğitim verisine girmez. Karenin videoya
+gidişi: tests/test_fal_engines.py.
 """
 import json
 import uuid
 from types import SimpleNamespace
 
 import numpy as np
-import pytest
 from PIL import Image
 from sqlalchemy import select
 
-from app import storage
-from app.config import settings
 from app.core import licensing
 from app.db import session_scope
-from app.engine import storyboard
-from app.engine.iteration import reference_set, run_tiered_generation
-from app.live import fal_video, vast_h3
+from app.engine.iteration import reference_set
 from app.models import CurationEvent, Scene, Variation
 from app.style.constraints import constrained_prompt, positive_constraints
-from tests.test_live_production import commits, fake_scorer, ledger, studio, variations  # noqa: F401 (fikstür)
-
-SHORT = dict(probe_n=2, full_n=2, wave_size=2, refined_k=1, max_correction_rounds=0)
-
-
-def scene(sid) -> Scene:
-    with session_scope() as s:
-        sc = s.get(Scene, sid)
-        s.expunge(sc)
-        return sc
 
 
 # ---------- negatifler -> pozitif kısıtlar ----------
@@ -83,81 +68,6 @@ def test_the_nine_slots_are_shared_between_characters():
                                                                                         f"assets/{n}/expressions/e.png"])
     refs = reference_set([full("A"), full("B"), char("C", [])])
     assert len(refs) == 9 and [r["name"] for r in refs] == ["A"] * 5 + ["B"] * 4
-
-
-# ---------- FL2VA ilk kare akışı ----------
-
-def test_paid_fl2va_without_a_frame_source_stops_and_explains(sample_scene, h3, monkeypatch):
-    monkeypatch.setattr(settings, "fal_key", "")                          # ne fal.ai ne ComfyUI keyframe.json
-    pid, codes = sample_scene(**SHORT)
-    sid = codes["S001_SH01"]
-    fake_scorer(monkeypatch)
-    assert run_tiered_generation(pid, sid) == "board_review"
-    sc = scene(sid)
-    assert sc.status == "board_review" and "FL2VA ilk kare ister" in sc.last_error and sc.board_source == "local"
-    assert h3.submits == [] and variations(sid) == [] and [p for p, k, _ in ledger(pid) if k == "commit"] == []
-
-
-def test_the_scored_storyboard_frame_is_the_first_frame_of_every_variation(sample_scene, studio, h3, monkeypatch):
-    pid, codes = sample_scene(**SHORT)
-    sid = codes["S001_SH01"]
-    fake_scorer(monkeypatch)
-    assert run_tiered_generation(pid, sid) == "refined"
-    assert [app for app, _, _ in studio.calls] == [fal_video.FLUX]          # tek kare, kalite kapısını geçti
-    sc = scene(sid)
-    assert sc.board_source == "flux" and sc.board_score == pytest.approx(0.95)
-    assert storage.exists(storyboard.clean_key(sc.board_key))
-    frames = {json.dumps([c for c in j["conditions"] if c["role"] == "keyframe"]) for j in h3.submits}
-    assert len(h3.submits) == 4 and len(frames) == 1 and {j["task"] for j in h3.submits} == {"fl2va"}
-    assert {j["target"]["short_edge"] for j in h3.submits} == {480, 704}     # test turu ve tam tur aynı kareden
-    assert all(v.params["keyframe_key"] == storyboard.clean_key(sc.board_key) for v in variations(sid))
-
-
-def test_a_frame_that_fails_the_gate_is_drawn_once_then_blocks(sample_scene, studio, h3, monkeypatch):
-    pid, codes = sample_scene(**SHORT)
-    sid = codes["S001_SH01"]
-    fake_scorer(monkeypatch)
-    studio.black_frames = 99                                               # her kare siyah: kalite kapısı geçmez
-    assert run_tiered_generation(pid, sid) == "board_review"
-    sc = scene(sid)
-    assert len(studio.frames) == storyboard.BOARD_ATTEMPTS == 1          # bir çekim x bir çizim: en çok 1 ücretli kare
-    assert sc.board_status == "changes_requested" and sc.board_note.startswith("Kalite kapısı")
-    assert "kalite kapısını geçemedi" in sc.last_error and h3.submits == []
-
-
-def test_an_uploaded_first_frame_replaces_the_storyboard_frame(sample_scene, studio, h3, give_keyframe, monkeypatch):
-    pid, codes = sample_scene(**SHORT)
-    sid = codes["S001_SH01"]
-    key = give_keyframe(sid)
-    fake_scorer(monkeypatch)
-    assert run_tiered_generation(pid, sid) == "refined"
-    assert studio.calls == [] and all(v.params["keyframe_key"] == key for v in variations(sid))
-    assert {j["task"] for j in h3.submits} == {"fl2va"}
-
-
-def test_a_storyboard_from_an_uploaded_frame_costs_nothing(sample_scene, studio, h3, give_keyframe):
-    pid, codes = sample_scene()
-    sid = codes["S001_SH01"]
-    key = give_keyframe(sid)
-    board = storyboard.make_board(pid, sid, standalone=True)
-    sc = scene(sid)
-    assert sc.board_source == "upload" and storage.exists(board) and studio.calls == [] and ledger(pid) == []
-    assert storage.read_bytes(storyboard.clean_key(board)) == storage.read_bytes(key)
-
-
-def test_ref2va_runs_without_a_frame_and_seedance_ignores_the_h3_flow(sample_scene, studio, h3, monkeypatch):
-    pid, codes = sample_scene(**SHORT)
-    fake_scorer(monkeypatch)
-    with session_scope() as s:
-        s.get(Scene, codes["S001_SH01"]).h3_mode = "ref2va"
-        s.get(Scene, codes["S001_SH02"]).engine = "seedance"
-    monkeypatch.setattr(settings, "h3_ref_endpoint_url", "https://h3-ref.test")
-    monkeypatch.setattr("app.engine.iteration.reference_set", lambda chars: [{"name": "Kerem", "key": "x/still/k.png"}])
-    monkeypatch.setattr(vast_h3, "reference_uri", lambda key: "data:image/jpeg;base64,eA==")
-    assert run_tiered_generation(pid, codes["S001_SH01"]) == "refined"
-    assert {j["task"] for j in h3.submits} == {"ref2va"}
-    assert run_tiered_generation(pid, codes["S001_SH02"]) == "refined"     # fal yolu: kendi Flux karesi, H3 yok
-    assert len(h3.submits) == 4 and fal_video.SEEDANCE in [app for app, _, _ in studio.calls]
 
 
 # ---------- panel ve API ----------

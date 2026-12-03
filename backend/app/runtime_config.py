@@ -26,7 +26,6 @@ AUDIT_LIMIT = 100
 PAID_CONFIRMATION = "ücretli moda geç"
 MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{1,159}$")
 SERVER_URL = re.compile(r"^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~/-]*)?$")
-FREE_TEXT = re.compile(r"^[^\r\n\"'#\\]{0,160}$")
 NUMBER = re.compile(r"^\d{1,6}(\.\d{1,4})?$")
 SECRET_VALUE = re.compile(r"^[^\s\"'#\\]{8,400}$")
 
@@ -35,8 +34,8 @@ SECRET_VALUE = re.compile(r"^[^\s\"'#\\]{8,400}$")
 class Field:
     env: str                    # .env adı
     attr: str                   # settings alanı
-    kind: str                   # secret | model | url | text | number | choice | mode
-    service: str                # vast | fal | higgsfield | elevenlabs | anthropic | core
+    kind: str                   # secret | model | url | number | choice | mode
+    service: str                # fal | higgsfield | elevenlabs | anthropic | core
     label: str
     choices: tuple[str, ...] = ()
     url: str | None = None      # model sayfası (doğrulamak için)
@@ -45,44 +44,6 @@ class Field:
 
 FIELDS: tuple[Field, ...] = (
     Field("DRY_RUN", "dry_run", "mode", "core", "Ücretsiz mod"),
-    Field("H3_PLATFORM", "h3_platform", "choice", "vast",
-          "Platform: kapali (varsayılan; video fal.ai'de) ya da vast (deneysel)", ("kapali", "vast")),
-    Field("H3_ALLOW_NORDIC", "h3_allow_nordic", "choice", "vast",
-          "Kuzey veri merkezleri de izinli (vast.ai Norveç, İzlanda). Varsayılan: yalnızca Kanada",
-          ("false", "true")),
-    Field("H3_UNET_VARIANT", "h3_unet_variant", "choice", "vast",
-          "H3 DiT türü: fp8_scaled (cu128) ya da int8_convrot (cu130 torch gerekir)",
-          ("fp8_scaled", "int8_convrot")),
-    Field("H3_MODEL", "h3_model", "model", "vast", "Model", url="https://huggingface.co/{}"),
-    Field("H3_MODEL_REVISION", "h3_model_revision", "text", "vast", "Model sürümü (klip meta verisine yazılır)"),
-    Field("H3_STEPS", "h3_steps", "choice", "vast", "Adım sayısı (sunucudaki kurulumla aynı)", ("50", "20", "9", "8", "5")),
-    Field("VAST_API_KEY", "vast_api_key", "secret", "vast", "vast.ai API anahtarı"),
-    Field("VAST_INSTANCE_ID", "vast_instance_id", "text", "vast", "Makine kimliği (instance ID)"),
-    Field("H3_BACKEND", "h3_backend", "choice", "vast", "Arka uç (sglang: deneysel)", ("comfyui", "sglang")),
-    Field("H3_ENDPOINT_URL", "h3_endpoint_url", "url", "vast", "Sunucu adresi (SGLang FL2VA ya da ComfyUI)"),
-    Field("H3_REF_ENDPOINT_URL", "h3_ref_endpoint_url", "url", "vast", "Ref2VA sunucusu (SGLang; ComfyUI'de boş: aynı sunucu)"),
-    Field("H3_API_KEY", "h3_api_key", "secret", "vast", "Portal belirteci (isteğe bağlı; SSH tünelinde gerekmez)"),
-    Field("H3_IDLE_STOP_MINUTES", "h3_idle_stop_minutes", "choice", "vast", "Boşta durdurma (dakika; 0: kapalı)",
-          ("0", "5", "10", "15", "30", "60")),
-    Field("H3_AUTO_START", "h3_auto_start", "choice", "vast", "İş gelince durmuş makineyi başlat", ("false", "true")),
-    Field("H3_TLS_MODE", "h3_tls_mode", "choice", "vast",
-          "Sunucu sertifikası: verify (doğrula), pin (ilk bağlantıda parmak izini sabitle; yeni makine), off (doğrulama yok)",
-          ("verify", "pin", "off")),
-    Field("H3_REPLACE_MODE", "h3_replace_mode", "choice", "vast",
-          "Yedek makine (otomatik başlatma başarısız olursa): off, ask (her zaman sor), auto (tavan altındaysa)",
-          ("ask", "auto", "off")),
-    Field("H3_MAX_DPH", "h3_max_dph", "number", "vast", "Yeni makine fiyat tavanı ($/sa)"),
-    Field("H3_MIN_RAM_GB", "h3_min_ram_gb", "number", "vast",
-          "Yeni makine en az RAM (GB; önerilen 128, en az 96: yalnızca H3 ~94 GB kullandı)", minimum=96),
-    Field("H3_MIN_DISK_GB", "h3_min_disk_gb", "number", "vast", "Yeni makine disk (GB; en az 150: modeller ~105 GB)",
-          minimum=150),
-    Field("H3_MIN_INET_MBPS", "h3_min_inet_mbps", "number", "vast",
-          "Yeni makine en az indirme hızı (Mbps; 1000 = 1 Gbps)", minimum=100),
-    Field("H3_GPU_NAME", "h3_gpu_name", "text", "vast", "Yeni makinenin GPU'su (boş: eskisiyle aynı; ilk makinede RTX 5090)"),
-    Field("H3_IMAGE_MODEL", "h3_image_model", "choice", "vast", "Storyboard görsel modeli (setup.sh kurar; Apache 2.0)",
-          ("qwen-image-2512", "flux-schnell", "none")),
-    Field("H3_BOX_IMAGE", "h3_box_image", "text", "vast", "Yeni makinenin Docker imajı"),
-    Field("H3_SETUP_SCRIPT_URL", "h3_setup_script_url", "url", "vast", "setup.sh adresi (boş: isteğe gömülür)"),
     Field("FAL_KEY", "fal_key", "secret", "fal", "API anahtarı"),
     Field("FAL_FLUX_ENDPOINT", "fal_flux_endpoint", "model", "fal", "İlk kare ve storyboard (Flux LoRA)", url="https://fal.ai/models/{}"),
     Field("FAL_WAN_ENDPOINT", "fal_wan_endpoint", "model", "fal", "Video: Wan 2.2 (yalnızca eski çekimler)", url="https://fal.ai/models/{}"),
@@ -94,7 +55,7 @@ FIELDS: tuple[Field, ...] = (
           "bölünür) ya da per_shot (her çekim ayrı istek)", ("whole_scene", "per_shot")),
     Field("VIDEO_DRAFT_ENGINE", "video_draft_engine", "choice", "fal",
           "Taslak video motoru (yeni çekimler; proje ayarı önce gelir; magi2: Higgsfield, HIGGSFIELD_KEY ister)",
-          ("h3max", "seedance25", "magi2", "seedance", "h3")),
+          ("h3max", "seedance25", "magi2", "seedance")),
     Field("VIDEO_FINAL_ENGINE", "video_final_engine", "choice", "fal",
           "Final video motoru (\"yükselt\"; magi2: Higgsfield)", ("seedance25", "h3max", "magi2", "seedance")),
     Field("FAL_H3MAX_I2V_ENDPOINT", "fal_h3max_i2v_endpoint", "model", "fal", "H3 Max image-to-video",
@@ -139,7 +100,7 @@ FIELDS: tuple[Field, ...] = (
           "Karakterli çekimin ilk karesi: qwen_edit (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da qwen "
           "(Qwen-Image, yalnızca metinden; kimlik kayabilir)", ("qwen_edit", "qwen")),
     Field("QWEN_EDIT_ANGLES", "qwen_edit_angles", "choice", "fal",
-          "Multiple Angles LoRA (kesmede açı değişimi; ComfyUI'de dosya models/loras/ altında olmalı)", ("off", "on")),
+          "Multiple Angles LoRA (kesmede açı değişimi)", ("off", "on")),
     Field("QWEN_EDIT_ANGLES_LORA", "qwen_edit_angles_lora", "model", "fal", "Multiple Angles LoRA dosya adı",
           url="https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA"),
     Field("QWEN_EDIT_ANGLES_STRENGTH", "qwen_edit_angles_strength", "number", "fal",
@@ -215,17 +176,13 @@ def validate(env: str, value: str) -> str:
             raise ConfigError(f"{f.label}: geçerli bir model ya da uç nokta kimliği girin (ör. fal-ai/flux-lora)")
     elif f.kind == "number":
         if not NUMBER.match(value) or float(value) <= 0:
-            raise ConfigError(f"{f.label}: sıfırdan büyük bir sayı girin (ör. 0.95)")
+            raise ConfigError(f"{f.label}: sıfırdan büyük bir sayı girin (ör. 0.9)")
         if f.minimum is not None and float(value) < f.minimum:
             raise ConfigError(f"{f.label}: en az {f.minimum:g} olmalı")
-    elif f.kind == "text":
-        if not FREE_TEXT.match(value):
-            raise ConfigError(f"{f.label}: en çok 160 karakter; satır sonu, tırnak ya da # içeremez")
     elif f.kind == "url":                                    # boş: tanımlı değil
         value = value.rstrip("/")
         if value and not SERVER_URL.match(value):
-            raise ConfigError(f"{f.label}: http:// ya da https:// ile başlayan bir sunucu adresi girin "
-                              "(ör. https://ornek.trycloudflare.com ya da http://1.2.3.4:40123)")
+            raise ConfigError(f"{f.label}: http:// ya da https:// ile başlayan bir adres girin")
     elif f.kind == "choice" and value not in f.choices:
         raise ConfigError(f"{f.label}: {', '.join(f.choices)} değerlerinden biri olmalı")
     return value

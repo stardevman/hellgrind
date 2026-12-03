@@ -1,8 +1,7 @@
 """ÜCRETLİ video üretimi ve dudak senkronu (fal.ai). Bu modül hiçbir yerde çalıştırılmadı.
 
-Varsayılan video motoru MiniMax H3'tür (app/live/vast_h3.py, yönetmenin kendi GPU sunucusu). fal.ai isteğe bağlıdır:
-yönetmenin Seedance seçtiği çekimler, eski Wan çekimleri, Flux storyboard ve referans kareleri, previs aktarımı ve dudak
-senkronu.
+Taslak ve final motorları (H3 Max, Seedance 2.5) app/live/fal_engines.py'dedir. Bu modül: yönetmenin Seedance 2.0 fast
+seçtiği çekimler, eski Wan çekimleri, Flux storyboard ve referans kareleri, previs aktarımı ve dudak senkronu.
 
 Akış: Flux LoRA ile ilk kare, sonra bu kareden Seedance (ya da eski çekimlerde Wan 2.2) ile video. Önce görsel, sonra video: iterasyon
 ilk kareyi `first_frame()` ile ayrı üretip puanlar; video yalnızca eşiği geçen kareden (`image_url`) üretilir.

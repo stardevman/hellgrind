@@ -1,5 +1,5 @@
-"""ÜCRETLİ üretim yolları (Faz 18), sahte fal ve sahte MiniMax H3 sunucusuyla ama gerçek veritabanı, nesne deposu ve
-FFmpeg ile. Varsayılan motor H3'tür (kendi GPU sunucumuz); fal yolunu (önce görsel: Flux karesi, sonra video) sınayan
+"""ÜCRETLİ üretim yolları (Faz 18), sahte fal ile ama gerçek veritabanı, nesne deposu ve FFmpeg ile. Testlerin taslak motoru
+eski "h3"tür (kaldırıldı, yalnızca ücretsiz modda çizer); fal yolunu (önce görsel: Flux karesi, sonra video) sınayan
 testler çekimi Seedance'e alır (`use_fal`): yönetmenin Seedance seçtiği çekimler bu yoldan geçer.
 
 Sahte fal gerçek medya döndürür: Flux kareleri gerçek görseldir (istenen sayıda kare bilerek siyahtır), videolar
@@ -20,7 +20,7 @@ from app.budget import pricing
 from app.config import project_settings, settings
 from app.core.state import load_assets, load_characters
 from app.db import session_scope
-from app.engine import methods, motion_test, references
+from app.engine import methods
 from app.engine.iteration import compose_for_scene, run_tiered_generation
 from app.engine.procedural import render_clip
 from app.engine.storyboard import BOARD_H, BOARD_W, make_board
@@ -211,6 +211,7 @@ def test_a_video_that_keeps_failing_returns_its_reservations_but_keeps_the_paid_
 def test_without_a_real_scorer_paid_generation_stops_before_any_spend(sample_scene, studio, monkeypatch):
     from app.quality import scorer
     pid, codes = sample_scene()
+    use_fal(codes["S001_SH01"])
     go_paid(monkeypatch)
     monkeypatch.setattr(scorer, "unavailable", lambda: "model dosyası yok")
     with pytest.raises(NotImplementedError, match="kalite skoru"):
@@ -256,7 +257,7 @@ def test_the_paid_storyboard_frame_is_one_flux_image_of_the_composed_prompt(samp
 def test_without_a_fal_key_the_paid_storyboard_is_drawn_locally_for_free(sample_scene, studio, monkeypatch):
     pid, codes = sample_scene()
     go_paid(monkeypatch)
-    monkeypatch.setattr(settings, "fal_key", "")                 # yalnızca MiniMax H3: fal.ai isteğe bağlı
+    monkeypatch.setattr(settings, "fal_key", "")                 # ücretli kare kaynağı yok
     key = make_board(pid, codes["S001_SH01"], standalone=True)
     assert storage.exists(key) and studio.calls == [] and ledger(pid) == []
 
@@ -295,58 +296,16 @@ def asset_named(pid, name):
         return a
 
 
-def test_a_paid_character_turnaround_is_an_optional_h3_step(api, sample_scene, studio, h3, monkeypatch):
-    pid, _ = sample_scene()
-    kerem = asset_named(pid, "Kerem")
-    r = api.post(f"/api/assets/{kerem.id}/references/placeholder?kind=turnaround")
-    assert r.status_code == 201, r.text
-    assert studio.calls == []                                                          # fal.ai çağrılmadı
-    (job,) = h3.submits
-    assert job["task"] == "t2va" and "orbits 360 degrees" in job["prompt"]
-    assert (job["target"]["short_edge"], job["seconds"]) == (480, 4)
-    assert commits(pid, "h3:480p:reference") == [pricing.estimate_gpu("h3", h3.inference_time_s)]   # ölçülen GPU süresi
-    turnaround = asset_named(pid, "Kerem").references["turnaround"]
-    assert len(turnaround["frames"]) == references.SAMPLE_FRAMES and turnaround["key"].endswith(".mp4")
-
-
-def test_a_character_with_a_still_turns_around_from_that_still(api, sample_scene, h3, monkeypatch, tmp_path):
-    pid, _ = sample_scene()
-    kerem = asset_named(pid, "Kerem")
-    still = tmp_path / "still.png"
-    Image.new("RGB", (320, 180), (30, 140, 200)).save(still)
-    assert api.post(f"/api/assets/{kerem.id}/references?kind=still&filename=still.png", content=still.read_bytes()).status_code == 201
-    assert api.post(f"/api/assets/{kerem.id}/references/placeholder?kind=turnaround").status_code == 201
-    (job,) = h3.submits
-    assert job["task"] == "fl2va" and job["conditions"][0]["role"] == "keyframe"
-    assert job["conditions"][0]["uri"].startswith("data:image/jpeg;base64,")
-
-
 def test_a_blocked_paid_reference_answers_409_and_spends_nothing(api, sample_scene, studio, monkeypatch):
     pid, _ = sample_scene()
-    go_paid(monkeypatch)                                          # H3 anahtarı yok: karakter dönüşü üretilemez
+    go_paid(monkeypatch)                                          # taslak motoru kaldırılmış h3: karakter dönüşü üretilemez
     r = api.post(f"/api/assets/{asset_named(pid, 'Kerem').id}/references/placeholder?kind=turnaround")
-    assert r.status_code == 409 and "VAST_API_KEY" in r.text and studio.calls == [] and ledger(pid) == []
+    assert r.status_code == 409 and "H3 Max" in r.text and studio.calls == [] and ledger(pid) == []
     monkeypatch.setattr(settings, "fal_key", "")                  # fal.ai anahtarı yok: Qwen-Image çizilemez
     r = api.post(f"/api/assets/{asset_named(pid, 'Çöken Köprü').id}/references/placeholder")
     assert r.status_code == 409 and "Qwen-Image" in r.text and studio.calls == [] and ledger(pid) == []
     r = api.post(f"/api/assets/{asset_named(pid, 'Çöken Köprü').id}/references/placeholder?kind=turnaround")
     assert r.status_code == 422                                   # mekânın dönüş videosu olmaz
-
-
-def test_a_paid_motion_test_starts_from_the_approved_reference(api, sample_scene, studio, h3, monkeypatch):
-    pid, _ = sample_scene()
-    place = asset_named(pid, "Çöken Köprü")
-    monkeypatch.setattr(settings, "dry_run", True)
-    assert api.post(f"/api/assets/{place.id}/references/placeholder").status_code == 201        # ücretsiz taslak
-    monkeypatch.setattr(settings, "dry_run", False)
-    with session_scope() as s:
-        a = s.get(Asset, place.id)
-        vid = str(motion_test.create(s, a, project_settings(s.get(Project, pid).settings)).id)
-    assert motion_test.run(pid, vid) == "passed"
-    assert studio.calls == []                                                                    # Flux çağrılmadı
-    (job,) = h3.submits                                                                          # onaylı görselden başlar
-    assert job["task"] == "fl2va" and job["conditions"][0]["uri"].startswith("data:image/jpeg;base64,")
-    assert commits(pid, "h3:480p:motion_test") == [pricing.estimate_gpu("h3", h3.inference_time_s)]
 
 
 # ---------- elle düzeltme: düzenlenmiş ilk kare ----------
@@ -397,21 +356,17 @@ def test_a_paid_first_frame_revision_without_a_key_answers_409(api, sample_scene
         assert s.scalar(select(Revision).where(Revision.variation_id == winner.id)) is None
 
 
-def test_a_paid_first_frame_revision_of_an_h3_clip_is_an_fl2va_job(api, sample_scene, h3, monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, "fal_key", "")                  # yalnızca MiniMax H3: kare zinciri ve kare onayı yok
+def test_a_paid_first_frame_revision_of_an_old_h3_clip_is_refused_with_an_explanation(api, sample_scene, studio, monkeypatch,
+                                                                                      tmp_path):
     pid, codes = sample_scene()
     sid = codes["S001_SH01"]
-    monkeypatch.setattr(settings, "dry_run", True)
-    assert run_tiered_generation(pid, sid) == "refined"                    # ücretsiz modda, H3 motoruyla
-    monkeypatch.setattr(settings, "dry_run", False)
+    assert run_tiered_generation(pid, sid) == "refined"                    # ücretsiz modda, eski h3 motoruyla
     winner = next(v for v in variations(sid) if v.refined_rank == 1)
     assert winner.engine == "h3"
-    monkeypatch.setattr("app.api.plan.build_chain", lambda *a, **k: SimpleNamespace(apply_async=lambda: None))
+    spent = len(ledger(pid))
+    go_paid(monkeypatch)
     still = tmp_path / "f.png"
     Image.new("RGB", (160, 90), (240, 20, 20)).save(still)
     r = api.post(f"/api/variations/{winner.id}/revisions?kind=first_frame&filename=f.png", content=still.read_bytes(),
                  headers={"content-type": "image/png"})
-    assert r.status_code == 201, r.text
-    (job,) = h3.submits
-    assert job["task"] == "fl2va" and job["prompt"].startswith(winner.params["prompt"]) and job["seed"] == winner.seed
-    assert commits(pid, f"h3:{winner.params['resolution']}:revision") == [pricing.estimate_gpu("h3", h3.inference_time_s)]
+    assert r.status_code == 409 and "kaldırıldı" in r.json()["detail"] and studio.calls == [] and len(ledger(pid)) == spent

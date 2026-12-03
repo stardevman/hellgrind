@@ -234,7 +234,7 @@ function ShotBin({ onPick }: { onPick: () => void }) {
                         <StatusDot status={sc.status} />
                         <span className="mono faint">{usd(sc.spent_usd)}</span>
                         {sc.cut_tier === "draft" && <span className="tag warn">Taslak</span>}
-                        {sc.engine_disabled && <span className="tag bad" title="MiniMax H3 (vast.ai) kapalı: denetçiden H3 Max'e geçin">Motor kapalı</span>}
+                        {sc.engine_disabled && <span className="tag bad" title="Kendi MiniMax H3 motorumuz kaldırıldı: denetçiden H3 Max'e geçin">Motor kaldırıldı</span>}
                         {sc.upgrade_requested && <span className="tag info">İyileştirilecek</span>}
                         {sc.in_cut === false && <span className="tag" title="Montaj ve dışa aktarma bu çekimi atlar">Filmde yok</span>}
                         {sc.generation && <span className="tag warn" title={`${sc.generation.message} Farklı üretimden: ${sc.generation.mismatched.join(", ")}.`}>karma üretim</span>}
