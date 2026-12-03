@@ -75,6 +75,9 @@ def test_one_turkish_sentence_is_enough_and_the_script_language_decides_short_on
     assert translate.needs_translation("The city sleeps in the fog. Köprü sarsılır.", "en")
     assert not translate.needs_translation("Kerem looks at the city.", "tr")
     assert not translate.needs_translation("— 24 —", "tr")
+    # İngilizce yazılmış paragraf, Türkçe başlıklı senaryoda da çevrilmez (ör. "DIŞ. KİTAP - GÜN" altında İngilizce tarif)
+    assert not translate.needs_translation("Ponpon sits alone in the middle of the page. Camera completely still.", "tr")
+    assert translate.needs_translation("Ponpon sits alone in the middle of the page. Kamera hiç kıpırdamaz, ışık söner.", "tr")
 
 
 # ---------- besteci ----------

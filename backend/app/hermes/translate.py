@@ -78,7 +78,10 @@ def looks_english(text: str) -> bool:
 
 def needs_translation(text: str, lang: str | None) -> bool:
     """Bir cümlesi bile Türkçeyse metnin tamamı çevrilir. Türkçe senaryoda İngilizce görünmeyen her cümle Türkçedir ("Taksi
-    gelir." gibi kısa cümlede Türkçe harf olmayabilir); dili bilinmeyen metinde yalnızca Türkçe görünenler."""
+    gelir." gibi kısa cümlede Türkçe harf olmayabilir); dili bilinmeyen ya da bütünü İngilizce olan metinde ("... Camera
+    completely still.") yalnızca Türkçe görünenler."""
+    if lang == "tr" and looks_english(text):
+        lang = None
     return any(re.search(r"[^\W\d_]", p) and (not looks_english(p) if lang == "tr" else looks_turkish(p))
                for p in SENTENCE.split(text.strip()))
 
