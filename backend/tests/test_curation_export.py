@@ -139,14 +139,42 @@ def test_the_otio_timeline_with_a_transition_is_as_long_as_the_film():
 
 # ---------- uçtan uca ----------
 
-@pytest.fixture
-def film(api, api_project, fast, eager):
-    pid = api_project(1000.0, **SMALL)
+def _film(api, pid: str) -> tuple[str, dict]:
     assert api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT}).status_code == 200
     assert api.post(f"/api/projects/{pid}/assemble").status_code == 200
     with session_scope() as s:
-        ids = {sc.scene_code: str(sc.id) for sc in s.scalars(select(Scene).where(Scene.project_id == pid))}
-    return pid, ids
+        return pid, {sc.scene_code: str(sc.id) for sc in s.scalars(select(Scene).where(Scene.project_id == pid))}
+
+
+@pytest.fixture
+def film(api, api_project, fast, eager):
+    return _film(api, api_project(1000.0, **SMALL))
+
+
+@pytest.fixture(scope="module")
+def finished_film(pg, s3, tmp_path_factory):
+    """Bir kez üretilen film: yalnızca onu OKUYAN testler paylaşır (değiştiren test kendi filmini `film` ile üretir)."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.celery_app import celery
+    from tests.conftest import BOLUM_A, apply_fast
+    api = TestClient(app)
+    keys = ("task_always_eager", "task_eager_propagates")
+    before = {k: celery.conf.get(k) for k in keys}
+    with pytest.MonkeyPatch.context() as mp:
+        apply_fast(mp, tmp_path_factory.mktemp("film"))
+        celery.conf.update({k: True for k in keys})
+        try:
+            r = api.post("/api/projects", json={"title": "pytest-finished-film", "budget_limit_usd": 1000.0,
+                                                "settings": {**BOLUM_A, **SMALL}})
+            made = _film(api, r.json()["id"])
+        finally:
+            celery.conf.update(before)
+    yield made
+    with session_scope() as s:
+        s.execute(text("DELETE FROM service_calls WHERE project_id = :p"), {"p": made[0]})
+        s.execute(text("DELETE FROM projects WHERE id = :p"), {"p": made[0]})
 
 
 def curation(api, pid) -> list[dict]:
@@ -183,16 +211,16 @@ def test_panel_actions_become_curation_events_with_training_context(api, film):
         "killswitch_resume", "killswitch_freeze"]
 
 
-def test_a_refused_request_records_nothing(api, film):
-    pid, ids = film
+def test_a_refused_request_records_nothing(api, finished_film):
+    pid, ids = finished_film
     before = len(curation(api, pid))
     assert api.post(f"/api/scenes/{ids['S001_SH01']}/board", json={"status": "maybe"}).status_code == 422
     assert api.post(f"/api/projects/{pid}/lut?filename=x.cube", content=b"LUT_3D_SIZE 2\n").status_code == 422
     assert len(curation(api, pid)) == before
 
 
-def test_metrics_are_consistent(api, film):
-    pid, _ = film
+def test_metrics_are_consistent(api, finished_film):
+    pid, _ = finished_film
     m = api.get(f"/api/projects/{pid}/metrics").json()
     with session_scope() as s:
         n = s.execute(text("SELECT count(*) FROM variations v JOIN scenes sc ON sc.id = v.scene_id "
@@ -218,8 +246,8 @@ def test_export_needs_an_assembled_film(api, api_project):
     assert api.get(f"/api/projects/{pid}/export?format=zip").status_code == 422
 
 
-def test_the_exported_edl_matches_the_film(api, film):
-    pid, _ = film
+def test_the_exported_edl_matches_the_film(api, finished_film):
+    pid, _ = finished_film
     cut = api.get(f"/api/projects/{pid}/overview").json()["timeline"]["cut"]
     events = edl_events(api.get(f"/api/projects/{pid}/export?format=edl").text)
     assert [e[1] for e in events] == [export.reel(c["scene_code"]) for c in cut["clips"]]
@@ -230,8 +258,8 @@ def test_the_exported_edl_matches_the_film(api, film):
     assert [c["name"] for c in doc["tracks"]["children"][0]["children"]] == [c["scene_code"] for c in cut["clips"]]
 
 
-def test_the_package_opens_and_its_stems_last_as_long_as_their_shots(api, film, tmp_path):
-    pid, _ = film
+def test_the_package_opens_and_its_stems_last_as_long_as_their_shots(api, finished_film, tmp_path):
+    pid, _ = finished_film
     cut = api.get(f"/api/projects/{pid}/overview").json()["timeline"]["cut"]
     r = api.get(f"/api/projects/{pid}/export?format=package")
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip"

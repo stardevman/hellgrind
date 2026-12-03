@@ -15,13 +15,14 @@ from tests.scene_utils import load_scenes, plans
 CODES = ["S001_SH01", "S001_SH02", "S002_SH01", "S002_SH02"]
 # MiniMax H3 (kendi GPU sunucumuz) bir test klibini birkaç sentlik GPU süresiyle üretir: bütçe birkaç klipte biter.
 TINY_BUDGET = 0.05
+FILM = dict(probe_n=2, full_n=2, wave_size=2, refined_k=2, max_correction_rounds=2, max_spend_per_10min=10_000)     # iki sıralı havuz yeter
 SMALL = dict(probe_n=3, full_n=6, wave_size=3, refined_k=2, max_correction_rounds=2, max_spend_per_10min=10_000)
 
 
 @pytest.fixture
 def film(api, api_project, fast, eager):
     """Örnek senaryodan, hattın tamamı çalıştırılmış proje (kimlik, {kod: sahne kimliği})."""
-    pid = api_project(1000.0, **SMALL)
+    pid = api_project(1000.0, **FILM)
     r = api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT})
     assert r.status_code == 200, r.text
     with session_scope() as s:

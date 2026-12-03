@@ -56,7 +56,7 @@ def test_close_up_style_is_measured_against_the_approved_frame_and_sees_the_pale
     assert off["delta_e"] > scorer.STYLE_DE[1] and off["score"] == 0.0
 
 
-def test_a_close_up_clip_is_scored_against_its_own_first_frame(mk_project, monkeypatch):
+def test_a_close_up_clip_is_scored_against_its_own_first_frame(mk_project, monkeypatch, s3):
     from tests.test_cut_methods import _kivilcim
     pid, codes = _kivilcim(mk_project)
     with session_scope() as s:
@@ -116,7 +116,7 @@ def test_the_conditioning_follows_the_frame_content_not_its_key():
     assert conditioning(None, S, None, None, None) is None
 
 
-def test_a_redrawn_frame_makes_new_clips_and_resets_the_correction_rounds(mk_project, monkeypatch):
+def test_a_redrawn_frame_makes_new_clips_and_resets_the_correction_rounds(mk_project, fast, monkeypatch):
     from tests.test_cut_methods import _kivilcim
     pid, codes = _kivilcim(mk_project)
     sid = codes["S001_SH01"]
@@ -161,7 +161,7 @@ def _rows(sid):
 # ---------- (5) yönetmen seçimi ----------
 
 @pytest.fixture
-def produced(api, mk_project):
+def produced(api, mk_project, fast):
     """Ücretsiz modda üretilmiş SH01 (kare + klipler) ve bugünkü koşulda kapıdan kalmış bir aday."""
     from tests.test_cut_methods import _kivilcim
     pid, codes = _kivilcim(mk_project)

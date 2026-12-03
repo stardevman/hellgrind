@@ -19,7 +19,7 @@ from app.quality.anomaly import probe_duration
 from tests.media_utils import frame, make_av, make_tone, make_video, volume_db
 from tests.scene_utils import scene_row
 
-SMALL = dict(probe_n=2, full_n=2, wave_size=2, refined_k=2, max_correction_rounds=1, max_spend_per_10min=10_000)
+SMALL = dict(probe_n=1, full_n=1, wave_size=1, refined_k=1, max_correction_rounds=1, max_spend_per_10min=10_000)      # tek aday yeter: havuz burada sınanmaz
 
 
 # ---------- kurallar (veritabanı gerekmez) ----------

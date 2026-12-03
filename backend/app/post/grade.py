@@ -10,7 +10,9 @@ Kare tutma (on twos, proje ayarı): 2D animasyonun "12 çizim/sn" görünümü. 
 Kare hızı kilidi (proje ayarı fps_lock, post/framerate.py): çekim önce kilitli hıza çevrilir, kare tutma o hız üzerinde
 yapılır; böylece filmde 16, 24 ve 30 fps kaynaklar karışmaz ve iki karelik ritim montajda bozulmaz.
 """
+import os
 import subprocess
+import tempfile
 
 import numpy as np
 
@@ -131,6 +133,26 @@ def mid_frame(video: str, at: float, raw: dict | None = None, lut_path: str | No
     out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{at:.3f}", "-i", video, "-frames:v", "1", "-vf", vf,
                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(out, np.uint8).reshape(height, width, 3)
+
+
+BATCH = 16                                    # bir FFmpeg sürecinde denenen en çok ayar
+
+
+def mid_frames(video: str, at: float, raws: list[dict], lut_path: str | None = None) -> list[np.ndarray]:
+    """Aynı karenin birden çok renk ayarıyla hâli; klip ayar başına değil grup başına bir kez çözülür (renk önerisi kesme
+    başına ~60 ayar dener). Her ayar kendi çıktısında `mid_frame` ile aynı zincirden geçer, kareler birebir aynıdır:
+    split + vstack ile tek çıktı, biçim dönüşümünü değiştirip renkleri kaydırıyordu."""
+    out: list[np.ndarray] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for i in range(0, len(raws), BATCH):
+            cmd, paths = ["ffmpeg", "-y", "-v", "error", "-ss", f"{at:.3f}", "-i", video], []
+            for k, raw in enumerate(raws[i:i + BATCH]):
+                paths.append(os.path.join(tmp, f"{i + k}.rgb"))
+                cmd += ["-map", "0:v:0", "-frames:v", "1", "-vf", f"{filter_chain(raw, lut_path)},scale={FRAME_W}:{FRAME_H}",
+                        "-f", "rawvideo", "-pix_fmt", "rgb24", paths[-1]]
+            subprocess.run(cmd, check=True, capture_output=True)
+            out += [np.fromfile(p, np.uint8).reshape(FRAME_H, FRAME_W, 3) for p in paths]
+    return out
 
 
 def jpeg_frame(video: str, at: float, out: str, raw: dict | None = None, lut_path: str | None = None) -> str:

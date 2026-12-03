@@ -23,7 +23,7 @@ from app.quality import consistency
 from tests.media_utils import frame, probe
 from tests.scene_utils import plans, scene_row
 
-SMALL = dict(probe_n=2, full_n=2, wave_size=2, refined_k=2, max_correction_rounds=1, max_spend_per_10min=10_000)
+SMALL = dict(probe_n=1, full_n=1, wave_size=1, refined_k=1, max_correction_rounds=1, max_spend_per_10min=10_000)      # tek aday yeter: havuz burada sınanmaz
 IDENTITY_CUBE = "LUT_3D_SIZE 2\n" + "\n".join(f"{r} {g} {b}" for b in (0, 1) for g in (0, 1) for r in (0, 1)) + "\n"
 WARM_CUBE = "LUT_3D_SIZE 2\n" + "\n".join(f"{min(1, r * 1.0 + 0.15)} {g} {b * 0.7}" for b in (0, 1) for g in (0, 1)
                                           for r in (0, 1)) + "\n"
@@ -107,6 +107,18 @@ def test_grading_warms_the_picture_and_keeps_the_timing(clips, tmp_path):
     warmth = lambda img: img[..., 0].mean() - img[..., 2].mean()                               # noqa: E731
     assert warmth(frame(out, 1.0).astype(float)) - warmth(frame(src, 1.0).astype(float)) > 8
     assert abs(probe(out)["duration"] - probe(src)["duration"]) < 0.15
+
+
+def test_measuring_many_settings_at_once_gives_the_very_same_frames(clips, tmp_path):
+    """Renk önerisi adayları tek FFmpeg sürecinde dener; kareler tek tek çıkarılanlarla birebir aynı olmalı."""
+    lut = tmp_path / "warm.cube"
+    lut.write_text(WARM_CUBE)
+    raws = [{}, {"exposure": 0.5}, {"contrast": 1.16, "saturation": 0.8}, {"exposure": -1.0, "contrast": 0.92, "temperature": 8000}]
+    for path in (None, str(lut)):
+        for raw, got in zip(raws, grade.mid_frames(clips["a"], 0.5, raws, path), strict=True):
+            assert (got == grade.mid_frame(clips["a"], 0.5, raw, path)).all(), raw
+    many = [{"exposure": i / 10} for i in range(grade.BATCH + 1)]                       # ikinci FFmpeg sürecine taşar
+    assert (grade.mid_frames(clips["a"], 0.5, many)[-1] == grade.mid_frame(clips["a"], 0.5, many[-1])).all()
 
 
 def test_two_shots_of_one_palette_flow_but_a_deliberate_grade_jumps_and_the_suggestion_fixes_it(clips):

@@ -262,7 +262,8 @@ Karakter adındaki uzantılar (`KEREM (D.S.)`) atılır. Duygu, Türkçe kök s�
 İki katman vardır:
 
 ```bash
-make test    # tam paket: Docker içinde, PostgreSQL, Redis ve MinIO ile (~4 dk)
+make test-quick   # geliştirirken: yalnızca değişen dosyalarla ilgili testler (BASE=HEAD~1: son commit de dahil; VIDEO=0: klip üretenler atlanır)
+make test         # tam paket, canlıya almadan önce: Docker içinde, PostgreSQL, Redis ve MinIO ile
 make smoke   # uçtan uca duman testi: gerçek HTTP ve worker ile (~2 dk)
 ```
 

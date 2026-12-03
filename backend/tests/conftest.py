@@ -7,6 +7,9 @@ import uuid
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+# torch'un ayırıcısı (mimalloc) boşalan belleği hemen geri versin: gerçek kalite modeli yüklenirken 3,8 GB yerine 2,3 GB, dosyası
+# bitince ~0,4 GB (_release_real_models). torch yüklenmeden önce ayarlanmalı.
+os.environ.setdefault("MIMALLOC_PURGE_DELAY", "0")
 
 from sqlalchemy.engine import make_url  # noqa: E402
 
@@ -64,6 +67,17 @@ if not pathlib.Path(settings.pricing_file).exists():
 # Aynı nedenle eski testler çoklu aday akışıyla (test turu + tam tur dalgaları, fal yeniden denemesi) çalışır; tek aday
 # (proje varsayılanı, candidate_mode="single") ve yönetmen onaylı yeni adaylar tests/test_candidates.py'de sınanır.
 BOLUM_A = {"lint_strictness": "off", "candidate_mode": "multi"}
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "video: gerçek klip üretir (apply_fast); make test-quick VIDEO=0 atlar")
+
+
+def pytest_collection_modifyitems(items):
+    """Klip üreten testler, kullandıkları fikstürden tanınır: elle işaretlemek gerekmez."""
+    for item in items:
+        if {"fast", "finished_film"} & set(getattr(item, "fixturenames", ())):
+            item.add_marker(pytest.mark.video)
+
 
 INIT_SQL_CANDIDATES = (
     pathlib.Path(__file__).resolve().parents[2] / "db" / "init" / "001_core.sql",
@@ -175,8 +189,7 @@ def mk_scene(pg):
     return make
 
 
-@pytest.fixture
-def fast(monkeypatch, tmp_path, s3):
+def apply_fast(monkeypatch, tmp_path) -> None:
     """Gerçek render hattı, ama küçük kareler: her klip ~0.1 sn. Varsayılan: kusur yok, CLIP 0.95 (hepsi geçer)."""
     from app.engine import providers
 
@@ -185,6 +198,12 @@ def fast(monkeypatch, tmp_path, s3):
                             dry_run_fail_rate=0.0, dry_run_score_mean=0.95, dry_run_score_sd=0.0,
                             gen_concurrency=2, purge_mode="quarantine").items():
         monkeypatch.setattr(settings, name, value)
+
+
+@pytest.fixture
+def fast(monkeypatch, tmp_path, s3):
+    """Küçük karelerle gerçek render (apply_fast). Klip üreten her test bunu kullanmalı: yoksa 480p/720p, 24 fps çizer."""
+    apply_fast(monkeypatch, tmp_path)
 
 
 @pytest.fixture
@@ -389,6 +408,18 @@ def refined(sample_scene):
     sid = codes["S002_SH01"]
     assert run_tiered_generation(pid, sid) == "refined"
     return pid, sid
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _release_real_models():
+    """Gerçek kalite modelini yükleyen dosya bitince model bellekten çıkar (~2,3 GB): yoksa paketin sonuna dek kalır ve
+    Docker'ın belleği ikinci bir koşuya ya da worker'lara yetmez (koşu SIGKILL ile yarıda kesilir)."""
+    yield
+    scorer = sys.modules.get("app.quality.scorer")
+    if scorer is not None and scorer._models is not None:
+        import gc
+        scorer._models = None
+        gc.collect()
 
 
 @pytest.fixture(autouse=True)

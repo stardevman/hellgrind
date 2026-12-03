@@ -37,7 +37,7 @@ from app.core.hashing import grade_settings, stable_hash
 from app.db import session_scope
 from app.models import Project, Scene
 from app.post import color
-from app.post.grade import clamp, mid_frame
+from app.post.grade import clamp, mid_frame, mid_frames
 from app.quality.anomaly import probe_duration
 
 log = logging.getLogger("hellgrind.consistency")
@@ -138,13 +138,17 @@ def suggest(target: dict, source: str, at: float, current: dict, lut: str | None
     GRADE aşamasıyla aynı filtreyle uygulanıp ölçülür. bounds: otomatik eşleştirmenin sınırları. (ayar, o ayarla skor)."""
     cache: dict[str, float] = {}
 
-    def cost(g: dict) -> float:
-        key = repr(sorted(g.items()))
-        if key not in cache:
-            d = color.difference(target["lab"], frame_stats(mid_frame(source, at, g, lut))["lab"])
+    def key_of(g: dict) -> str:
+        return repr(sorted(g.items()))
+
+    def cheapest(candidates: list[dict]) -> dict:
+        """En düşük bedelli aday (eşitlikte ilki); ölçülmemişler tek FFmpeg sürecinde birlikte ölçülür."""
+        new = list({key_of(g): g for g in candidates if key_of(g) not in cache}.values())
+        for g, frame in zip(new, mid_frames(source, at, new, lut)):
+            d = color.difference(target["lab"], frame_stats(frame)["lab"])
             # parlaklık önce (atlamanın ana sebebi ve renk ayarının en iyi düzelttiği), sonra ΔE ve sapma
-            cache[key] = abs(d["L"]) + d["E"] + 0.3 * abs(d["sdL"])
-        return cache[key]
+            cache[key_of(g)] = abs(d["L"]) + d["E"] + 0.3 * abs(d["sdL"])
+        return min(candidates, key=lambda g: cache[key_of(g)])
 
     best = _bounded(current, bounds)
     for _ in range(2):                                   # iki tur: sıcaklık değişince pozlamanın en iyisi de kayar
@@ -152,8 +156,8 @@ def suggest(target: dict, source: str, at: float, current: dict, lut: str | None
                               ("contrast", CONTRASTS + (best["contrast"],)),
                               ("temperature", TEMPERATURES + (best["temperature"],)),
                               ("saturation", SATURATIONS + (best["saturation"],))):
-            best = min((_bounded({**best, field: v}, bounds) for v in values), key=cost)
-    best = min((_bounded({**best, "exposure": best["exposure"] + d}, bounds) for d in FINE_EXPOSURE_STEPS), key=cost)
+            best = cheapest([_bounded({**best, field: v}, bounds) for v in values])
+    best = cheapest([_bounded({**best, "exposure": best["exposure"] + d}, bounds) for d in FINE_EXPOSURE_STEPS])
     graded = frame_stats(mid_frame(source, at, best, lut))
     return best, compare(target, graded)["score"]
 

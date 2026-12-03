@@ -245,8 +245,8 @@ def test_the_economy_preset_and_the_estimate_per_shot_and_total(api):
     assert meta["presets"]["economy"] == {"probe_n": 3, "probe_resolution": "480p", "full_n": 3, "full_resolution": "720p",
                                           "wave_size": 3, "refined_k": 1, "max_correction_rounds": 1}
     assert meta["defaults"]["probe_n"] == 10 and meta["defaults"]["full_n"] == 50   # varsayılanlar değişmedi
-    script = meta["trial_script"]
-    r = api.post("/api/estimate", json={"text": script, "preset": "economy"}).json()
+    script, multi = meta["trial_script"], {"candidate_mode": "multi"}       # aday sayıları çoklu modda geçerli (varsayılan tek aday)
+    r = api.post("/api/estimate", json={"text": script, "preset": "economy", "settings": multi}).json()
     shot = r["shots"][0]
     probe = pricing.estimate_video("h3", "480p", 4, mode="fl2va")
     full = pricing.estimate_video("h3", "720p", 4, mode="fl2va")
@@ -258,7 +258,7 @@ def test_the_economy_preset_and_the_estimate_per_shot_and_total(api):
     assert shot["max_usd"] == pytest.approx(3 * frame + 3 * end + 6 * probe + 3 * full, abs=1e-4)
     assert r["model_loads"] == 2 and r["cold_start_usd"] == 0          # Qwen-Image-Edit + FL2VA; soğuk başlatma bedeli yok
     assert r["expected_usd"] == pytest.approx(sum(s["expected_usd"] for s in r["shots"]), abs=1e-3)
-    brief = api.post("/api/estimate", json={"text": script, "preset": "brief"}).json()
+    brief = api.post("/api/estimate", json={"text": script, "preset": "brief", "settings": multi}).json()
     assert brief["shots"][0]["clips"] == 60 and brief["expected_usd"] > r["expected_usd"]
     assert api.post("/api/estimate", json={"text": script, "preset": "nope"}).status_code == 422
     assert api.post("/api/estimate", json={}).status_code == 422

@@ -357,11 +357,12 @@ def test_a_manually_added_scene_joins_the_last_sequence(api, sample):
 # ---------- uçtan uca ----------
 
 SMALL = dict(probe_n=2, full_n=2, wave_size=2, refined_k=1, max_correction_rounds=1, max_spend_per_10min=10_000)
+ONE = {**SMALL, "probe_n": 1, "full_n": 1, "wave_size": 1}       # film testleri: tek aday yeter
 
 
 @pytest.fixture
 def film(api, api_project, fast, eager):
-    pid = api_project(1000.0, **SMALL)
+    pid = api_project(1000.0, **ONE)
     assert api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT}).status_code == 200
     assert api.post(f"/api/projects/{pid}/assemble").status_code == 200
     return pid
