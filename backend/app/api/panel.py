@@ -38,7 +38,7 @@ from app.engine.storyboard import chain_enabled, clean_key, parent_token
 from app.hermes import lint
 from app.style import bible
 from app.models import Asset, AudioTrack, Character, Revision, Scene, SceneAsset, SceneCharacter, Variation
-from app.post import delivery, voice
+from app.post import delivery, film_state, voice
 from app.post.edit import shot_edit
 from app.schemas import EstimateIn, ScriptIn
 
@@ -414,7 +414,8 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                     "asset_counts": dict(s.execute(series.episode_assets_q(project_id)
                                                    .with_only_columns(Asset.status, func.count()).group_by(Asset.status)).all())},
         "scenes": scenes_out, "sequences": sequences_out(s, project_id), "events": events, "timeline": timeline,
-        "draft_timeline": draft_timeline, "animatic": animatic, "client": review.summary(s, project_id),
+        "draft_timeline": draft_timeline, "film_state": {k: film_state.view(project_id, k) for k in film_state.KINDS},
+        "animatic": animatic, "client": review.summary(s, project_id),
         "delivery": delivery.overview(s, p),
     }
 
@@ -495,8 +496,10 @@ def media(request: Request, key: str = Query(min_length=1, max_length=512), redi
 
 @router.post("/projects/{project_id}/assemble")
 @curated("assemble")
-def assemble(project_id: ProjectId, kind: Literal["final", "draft"] = "final", s: Session = Depends(get_session)):
+def assemble(project_id: ProjectId, kind: Literal["final", "draft"] = "final", rematch: bool = True,
+             s: Session = Depends(get_session)):
     """Tamamlanan sahneleri tek filmde birleştirir; kind=draft kaba kurguyu (taslak geçişin klipleri) birleştirir.
+    rematch=false: yalnızca birleştirir, otomatik renk eşleme turu açmaz (kurgu değişikliğini filme yeniden işlemek).
     Para harcamaz: donmuş projede de çalışır."""
     project_or_404(s, project_id)
     rows = s.execute(select(Scene.status, Scene.final_video_key, Scene.draft_video_key)
@@ -505,9 +508,6 @@ def assemble(project_id: ProjectId, kind: Literal["final", "draft"] = "final", s
                 if (st == "done" and final) or (kind == "draft" and draft))
     if not count:
         raise HTTPException(409, "Henüz tamamlanmış sahne yok")
-    from app.worker.tasks import assemble_timeline
-    if kind == "draft":
-        assemble_timeline.delay(project_id, "draft")
-    else:
-        assemble_timeline.delay(project_id)
+    from app.worker.tasks import queue_film
+    queue_film(project_id, *([kind] if kind == "draft" or not rematch else []), *([] if rematch else [False]))
     return {"queued": True, "scenes": count, **({"kind": kind} if kind == "draft" else {})}

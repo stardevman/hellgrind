@@ -149,7 +149,7 @@ def mk_project(pg):
 
     for pid in created:
         ks.r().delete(*(k.format(pid) for k in (ks.FROZEN, ks.SOFT, ks.TASKS, ks.EVENTS, ks.RESUMED_AT,
-                                                "hg:color_round:{}")))
+                                                "hg:color_round:{}", "hg:film:{}:final", "hg:film:{}:draft")))
         with session_scope() as s:
             s.execute(text("DELETE FROM service_calls WHERE project_id = :p"), {"p": pid})
             s.execute(text("DELETE FROM projects WHERE id = :p"), {"p": pid})
@@ -288,7 +288,7 @@ def api_project(api, pg):
 
     for pid in created:
         ks.r().delete(*(k.format(pid) for k in (ks.FROZEN, ks.SOFT, ks.TASKS, ks.EVENTS, ks.RESUMED_AT,
-                                                "hg:color_round:{}")))
+                                                "hg:color_round:{}", "hg:film:{}:final", "hg:film:{}:draft")))
         with session_scope() as s:
             s.execute(text("DELETE FROM service_calls WHERE project_id = :p"), {"p": pid})
             s.execute(text("DELETE FROM projects WHERE id = :p"), {"p": pid})

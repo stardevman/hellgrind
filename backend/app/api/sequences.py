@@ -77,8 +77,8 @@ def sequence_or_404(s: Session, sequence_id: str, lock: bool = False) -> Sequenc
 
 
 def reassemble(project_id: str) -> list[str]:
-    """Kanal değişince (değişiklik kesinleştikten sonra çağrılır) filmi yeniden birleştirir, tamamlanmış sahne varsa.
-    Para harcamaz: dondurulmuş projede de çalışır."""
+    """Kurgu değişince (kanal, üst iz, çekim ayarı, sıra; değişiklik kesinleştikten sonra çağrılır) filmi yeniden
+    birleştirir, tamamlanmış sahne varsa. Para harcamaz: dondurulmuş projede de çalışır."""
     with session_scope() as s:
         done = s.scalar(select(func.count()).select_from(Scene).where(
             Scene.project_id == project_id, Scene.status == "done", Scene.final_video_key.is_not(None),
@@ -87,10 +87,10 @@ def reassemble(project_id: str) -> list[str]:
     if not done:
         return []
     from app.worker.tasks import auto_assemble             # tasks -> celery_app döngüsünü önlemek için geç import
-    if not auto_assemble(project_id, "final", "müzik"):   # bitmemiş çekim varken eksik montaj üretilmez
+    if not auto_assemble(project_id, "final", "kurgu değişti"):   # bitmemiş çekim varken eksik montaj üretilmez
         return []
-    if has_draft:                                           # kaba kurgu da aynı müziği çalsın
-        auto_assemble(project_id, "draft", "müzik")
+    if has_draft:                                                   # kaba kurgu da aynı kurguyla
+        auto_assemble(project_id, "draft", "kurgu değişti")
     return ["ASSEMBLE"]
 
 

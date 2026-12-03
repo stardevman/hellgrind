@@ -13,6 +13,8 @@ import json
 import os
 import subprocess
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import select
 
@@ -21,12 +23,16 @@ from app.config import project_settings, settings
 from app.core.hashing import stable_hash
 from app.db import session_scope
 from app.models import Project, Scene, Sequence, TimelineTrack
-from app.post.edit import atempo, edit_spec, lanes_off, shot_edit, shot_window, track_lane
+from app.post import film_state
+from app.post.clipcache import ClipCache
+from app.post.edit import atempo, edit_spec, film_offset, lanes_off, shot_edit, shot_window, track_lane
 from app.post.edit import transition_of as cut_transition
+from app.post.join import WORKERS, crossfade_join, ff
 from app.post.mux import AudioInput, mux
 from app.quality.anomaly import probe_duration
 
 MIN_TRACK_S = 0.05
+JOIN_VERSION = 2                    # 2: her kesmede ve art arda geçiş (app/post/join.py); kesme listesinde kaynak aralığı
 
 WIDTH, HEIGHT, FPS = 1280, 720, 24
 SAMPLE_RATE = 48000
@@ -63,8 +69,7 @@ def normalize(src: str, dst: str, size: tuple[int, int] | None = None, fps: str 
         (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
          f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p")
     trimmed = t_in > 0 or keep < source
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
-    cmd += (["-ss", f"{t_in:.4f}", "-t", f"{keep:.4f}"] if trimmed else []) + ["-i", src]
+    cmd = (["-ss", f"{t_in:.4f}", "-t", f"{keep:.4f}"] if trimmed else []) + ["-i", src]
     if has_audio(src) and not e["muted"]:
         audio = ",".join(([atempo(e["speed"])] if speed else []) + ([f"volume={e['gain_db']:.2f}dB"] if e["gain_db"] else [])
                          + ["apad"])
@@ -73,7 +78,7 @@ def normalize(src: str, dst: str, size: tuple[int, int] | None = None, fps: str 
         cmd += ["-f", "lavfi", "-i", f"anullsrc=r={SAMPLE_RATE}:cl=stereo", "-vf", video, "-map", "0:v", "-map", "1:a"]
     cmd += ["-t", f"{(length if (trimmed or speed) else source):.4f}", "-c:v", "libx264", "-preset", "veryfast",
             "-crf", "20", "-c:a", "aac", "-ar", str(SAMPLE_RATE), "-ac", "2", "-b:a", "192k", dst]
-    subprocess.run(cmd, check=True)
+    ff(*cmd)
     return dst
 
 
@@ -83,40 +88,10 @@ def concat(paths: list[str], out: str) -> str:
         for p in paths:
             f.write("file '" + p.replace("'", "'\\''") + "'\n")
     try:
-        subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0",
-                        "-i", listing, "-c", "copy", "-movflags", "+faststart", out], check=True)
+        ff("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", "-movflags", "+faststart", out)
     finally:
         os.remove(listing)
     return out
-
-
-def crossfade_join(paths: list[str], durations: list[float], fx: list[tuple[str, float] | None], out: str) -> list[float]:
-    """Klipleri birleştirir; fx[i] (i. klibin girişi) verilmişse (xfade geçişi, süre) ile geçiş (görüntüde xfade, seste
-    acrossfade), değilse düz kesme. Yeniden kodlar. Her klibin filmdeki başlangıcı döner (geçiş, klibi öncekinin son
-    karelerinin üstüne bindirir; film geçiş süresi kadar kısalır)."""
-    inputs, parts, starts = [], [], []
-    for p in paths:
-        inputs += ["-i", p]
-    v, a, t = "[0:v]", "[0:a]", durations[0]
-    starts.append(0.0)
-    for i in range(1, len(paths)):
-        nv, na = f"[v{i}]", f"[a{i}]"
-        if fx[i]:
-            name, d = fx[i]
-            parts.append(f"{v}[{i}:v]xfade=transition={name}:duration={d:.4f}:offset={max(0.0, t - d):.4f}{nv}")
-            parts.append(f"{a}[{i}:a]acrossfade=d={d:.4f}{na}")
-            starts.append(max(0.0, t - d))
-            t += durations[i] - d
-        else:
-            parts.append(f"{v}{a}[{i}:v][{i}:a]concat=n=2:v=1:a=1{nv}{na}")
-            starts.append(t)
-            t += durations[i]
-        v, a = nv, na
-    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *inputs, "-filter_complex", ";".join(parts),
-                    "-map", v, "-map", a, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-ar", str(SAMPLE_RATE), "-ac", "2", "-b:a", "192k", "-movflags", "+faststart", out],
-                   check=True)
-    return starts
 
 
 def track_spec(t: TimelineTrack, sequence_code: str | None) -> list:
@@ -183,6 +158,31 @@ def track_file(t: dict, work: str) -> str:
     return storage.download(t["file_key"], path)
 
 
+def placed_input(p: dict, work: str) -> AudioInput:
+    """Yerleşmiş film/sekans kanalı, miks girdisi olarak (filmde ve teslim stem'lerinde aynı)."""
+    return AudioInput(track_file(p, work), p["at"], p["gain_db"], p["length"], p["fade_in_s"], p["fade_out_s"],
+                      float(p["params"].get("in_s") or 0))
+
+
+def shot_input(path: str, clip: dict, offset_s: float, gain_db: float, work: str,
+               length_s: float | None = None) -> AudioInput | None:
+    """Çekimin bir ses kanalı, kesme listesindeki çekimin başına göre ve filmde duyulduğu hâliyle: kırpma, hız, ses düzeyi,
+    sessizlik. Filme girmeyen kanal None. Kurgu ayarı olmayan çekimde kanal olduğu gibidir."""
+    if clip.get("muted"):
+        return None
+    gain_db += float(clip.get("gain_db") or 0)
+    if "source_in_s" not in clip:
+        return AudioInput(path, offset_s, gain_db, length_s)
+    if clip["speed"] != 1:
+        retimed = os.path.join(work, f"{os.path.splitext(os.path.basename(path))[0]}_x{clip['speed']:g}.wav")
+        ff("-i", path, "-af", atempo(clip["speed"]), retimed)
+        path = retimed
+    at = film_offset(clip, offset_s)
+    skip, at = max(0.0, -at), max(0.0, at)
+    length = min(probe_duration(path) - skip, clip["out_s"] - clip["in_s"] - at)
+    return AudioInput(path, at, gain_db, length, skip_s=skip) if length >= MIN_TRACK_S else None
+
+
 def _clip_of(sc: Scene, kind: str) -> str | None:
     """Filme girecek klip. final: tamamlanmış (done) sahnenin montajı; yeniden üretilen ya da başarısız bir sahnenin
     eski videosu girmez. draft (kaba kurgu): taslak geçişin klibi; taslağı olmayan tamamlanmış sahnenin montajı.
@@ -196,8 +196,10 @@ def _clip_of(sc: Scene, kind: str) -> str | None:
 
 def assemble(project_id: str, kind: str = "final") -> dict:
     """Sahneleri seq_order sırasıyla filme çevirir ve film düzeyindeki kanalları ekler. kind="draft": kaba kurgu
-    (projenin draft_timeline_key alanına yazılır). Filme girecek sahne yoksa {"error": ...} döner."""
+    (projenin draft_timeline_key alanına yazılır). Filme girecek sahne yoksa {"error": ...} döner. Bu montaj sürerken daha
+    yeni bir kurgunun filmi yazıldıysa proje ona bağlı kalır ({"superseded": True})."""
     from app.core.chain import transition_of
+    started = time.time()                             # kurgunun okunduğu an: montajların hangisi daha yeni
     with session_scope() as s:
         ordered = list(s.scalars(select(Scene).where(Scene.project_id == project_id)
                                  .order_by(Scene.seq_order, Scene.scene_code)))
@@ -241,39 +243,57 @@ def assemble(project_id: str, kind: str = "final") -> dict:
     specs = {code: spec for code, e in edits.items() if (spec := edit_spec(e))}
     if specs:                                        # kurgu ayarı yoksa anahtar eskisiyle aynı kalır
         basis.append({"edits": specs})
+    if fade or specs:                                # geçişli kesme ya da kesme listesi değişince film yenilenir
+        basis.append({"join": JOIN_VERSION})
     digest = stable_hash(basis)
     key, cutlist_key = f"timeline/{project_id}/{digest}.mp4", f"timeline/{project_id}/{digest}.json"
     if not (storage.exists(key) and storage.exists(cutlist_key)):          # yarım kalmış yüklemeyi de tamamlar
         os.makedirs(settings.work_dir, exist_ok=True)
+        cache = ClipCache()                        # değişmeyen klip, geçiş ve gövde yeniden kodlanmaz
         with tempfile.TemporaryDirectory(dir=settings.work_dir) as work:
-            normalized, durations = [], []
             sources = [storage.download(video_key, os.path.join(work, f"src{i}.mp4"))
                        for i, (code, video_key, description, emotion, seq) in enumerate(items)]
             from app.engine.finishing import film_size
-            # şartname varsa onun çözünürlüğü; yoksa bütün klipler upscale edildiyse 1080p, değilse 720p
-            size = fmt["size"] if fmt else film_size(sources)
-            for i, src in enumerate(sources):
-                normalized.append(normalize(src, os.path.join(work, f"n{i:04d}.mp4"), size, rate_text, edits[items[i][0]]))
-                durations.append(probe_duration(normalized[-1]))
+
+            def common(i: int) -> str:
+                edit = {k: v for k, v in edit_spec(edits[items[i][0]]).items() if k != "transition"}
+                return cache.get(["normalize", storage.etag(items[i][1]), list(size), str(rate_text), edit],
+                                 lambda dst: normalize(sources[i], dst, size, rate_text, edit))
+
+            try:
+                # şartname varsa onun çözünürlüğü; yoksa bütün klipler upscale edildiyse 1080p, değilse 720p
+                size = fmt["size"] if fmt else film_size(sources)
+                with ThreadPoolExecutor(WORKERS) as pool:
+                    normalized = list(pool.map(common, range(len(items))))
+                    durations = list(pool.map(probe_duration, normalized))
+            except subprocess.CalledProcessError as e:       # bozuk klip: panel hangi çekim olduğunu yazsın
+                e.scene_code = next((items[i][0] for i, p in enumerate(sources) if p in e.cmd), None)
+                raise
             # geçişler: yönetmenin seçtiği giriş geçişi; yoksa continuous dikişte kısa çapraz geçiş (proje ayarı)
             chosen = [None] + [cut_transition(shot_edit(edits[items[i][0]]), durations[i - 1], durations[i])
                                for i in range(1, len(items))]
             fx = [chosen[i] or (("fade", fade / rate_value) if fade and seams[i] else None) for i in range(len(items))]
+            film, blended = os.path.join(work, "cut.mp4"), [0.0] * len(items)
             if any(fx):
-                starts = crossfade_join(normalized, durations, fx, os.path.join(work, "cut.mp4"))
-                film = os.path.join(work, "cut.mp4")
+                joined = crossfade_join(normalized, fx, film, rate_text, cache)
+                starts, durations, blended = ([getattr(p, f) for p in joined] for f in ("start", "duration", "overlap"))
             else:
                 starts = [sum(durations[:i]) for i in range(len(durations))]
-                film = concat(normalized, os.path.join(work, "cut.mp4"))  # yalnızca sahnelerin kendi sesleri
+                concat(normalized, film)                                 # yalnızca sahnelerin kendi sesleri
             clips, spans = [], {}
             for i, ((code, video_key, description, emotion, seq), start, duration, seam) in enumerate(
                     zip(items, starts, durations, seams)):
-                user = shot_edit(edits[code])["transition"] if chosen[i] else None
+                e = shot_edit(edits[code])
+                user = e["transition"] if chosen[i] else None
+                cropped = e["speed"] != 1.0 or e["trim_in"] or e["trim_out"]      # dışa aktarma kaynağın doğru yerini göstersin
+                t_in = shot_window(e, video_duration(sources[i]))[0] if cropped else 0.0
                 clips.append({"scene_code": code, "sequence": seq, "in_s": round(start, 3),
                               "out_s": round(start + duration, 3), "description": description, "emotion": emotion,
                               "source": video_key, "tier": tiers[code],
+                              **({"source_in_s": round(t_in, 3), "speed": e["speed"]} if cropped else {}),
+                              **{k: e[k] for k in ("gain_db", "muted") if e[k]},
                               **({"crossfade": fade} if fade and seam and not user else {}),
-                              **({"transition": {"type": user["type"], "duration": chosen[i][1]}} if user else {})})
+                              **({"transition": {"type": user["type"], "duration": round(blended[i], 3)}} if user else {})})
                 if seq:
                     spans.setdefault(seq, [start, start + duration])[1] = start + duration
             t = starts[-1] + durations[-1]
@@ -282,9 +302,7 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                 film = composite(film, on_top, work, rate_text)
             placed = place_tracks(tracks, {k: tuple(v) for k, v in spans.items()}, t)
             if placed:                                                  # sekans müziği: diyalog altında kısılır
-                inputs = [(p["kind"], AudioInput(track_file(p, work), p["at"], p["gain_db"], p["length"],
-                                                 p["fade_in_s"], p["fade_out_s"], float(p["params"].get("in_s") or 0)))
-                          for p in placed]
+                inputs = [(p["kind"], placed_input(p, work)) for p in placed]
                 # anlatım (yüklenen dış seslendirme) çekimlerin kendi sesiyle birlikte diyalog tarafındadır: müziği bastırır
                 voice = [AudioInput(film)] + [a for k, a in inputs if k == "dialogue"]
                 beds = [a for k, a in inputs if k != "dialogue"]
@@ -310,11 +328,16 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                           f, ensure_ascii=False, indent=2)
             storage.put_file(film, key)
             storage.put_file(cutlist, cutlist_key, "application/json")      # kesme listesi, film yüklendikten sonra
+        cache.prune()
 
+    result = {"key": key, "cutlist_key": cutlist_key, "scenes": len(items)}
     with session_scope() as s:
-        project = s.get(Project, project_id)
+        project = s.get(Project, project_id, with_for_update=True)
+        # bu arada proje silindi ya da daha yeni kurgunun filmi yazıldı
+        if project is None or not film_state.claim(project_id, kind, started):
+            return {**result, "superseded": True}
         if kind == "draft":
             project.draft_timeline_key = key
         else:
             project.timeline_key = key
-    return {"key": key, "cutlist_key": cutlist_key, "scenes": len(items)}
+    return result

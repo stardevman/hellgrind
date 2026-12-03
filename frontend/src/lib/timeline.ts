@@ -56,19 +56,25 @@ export const TRACK_KIND_TR: Record<string, string> = { dialogue: "Anlatım", mus
 
 const moodLabel = (mood: string | null) => (mood ? EMOTION_TR[mood] || mood : "");
 
-/** Çekimler sırayla, süreleri kadar yan yana dizilir; sekans bantları ve ses izleri bu konumlara göre yerleşir. */
-/** Çekimin filmdeki uzunluğu: kırpma ve hızdan sonra (montajla aynı kural; en az 0,2 sn). */
-export function shotLength(scene: Scene): number {
+/** Çekimin klibinden filme giren aralık (kırpma) ve hızı (montajla aynı kural; en az 0,2 sn kalır). full: klibin gerçek
+    süresi biliniyorsa o, yoksa çekimin süresi. */
+export function shotWindow(scene: Pick<Scene, "duration_s" | "edit">, full = Math.max(0.1, Number(scene.duration_s) || 0)): { from: number; to: number; speed: number } {
   const e = scene.edit;
-  const full = Math.max(0.1, Number(scene.duration_s) || 0);
-  if (!e) return full;
-  const keep = Math.max(0.2, full - Math.min(e.trim_in || 0, Math.max(0, full - 0.2)) - (e.trim_out || 0));
-  return keep / (e.speed || 1);
+  if (!e) return { from: 0, to: full, speed: 1 };
+  const from = Math.min(e.trim_in || 0, Math.max(0, full - 0.2));
+  return { from, to: from + Math.max(0.2, full - from - (e.trim_out || 0)), speed: e.speed || 1 };
+}
+
+/** Çekimin filmdeki uzunluğu: kırpma ve hızdan sonra. */
+export function shotLength(scene: Scene): number {
+  const w = shotWindow(scene);
+  return (w.to - w.from) / w.speed;
 }
 
 /** Geçişin etkin süresi: iki çekimin kısasının %45'ini aşmaz (montajla aynı kural). */
 export const transitionSeconds = (d: number, prev: number, cur: number) => Math.min(d, 0.45 * Math.min(prev, cur));
 
+/** Çekimler sırayla, süreleri kadar yan yana dizilir; sekans bantları ve ses izleri bu konumlara göre yerleşir. */
 export function layout(scenes: Scene[], sequences: Sequence[]): Layout {
   let t = 0;
   let prevLen = 0;
@@ -133,6 +139,13 @@ export function filmToTimeline(t: number, cut: CutClip[], shots: ShotClip[]): nu
   const s = c && shots.find((x) => x.scene.scene_code === c.scene_code);
   if (!c || !s) return null;
   return Math.min(s.end, s.start + Math.max(0, t - c.in_s));
+}
+
+/** Film yenilenince (kurgu değişti) izlenen kare yerinde kalsın: eski filmin t anındaki çekimin aynı yeri yeni filmde. */
+export function sameFrame(t: number, before: CutClip[], after: CutClip[]): number {
+  const c = before.find((x) => t >= x.in_s && t < x.out_s) ?? before.at(-1);
+  const n = c && after.find((x) => x.scene_code === c.scene_code);
+  return c && n ? Math.min(n.out_s - 0.001, n.in_s + Math.max(0, t - c.in_s)) : t;
 }
 
 /** Zaman çizelgesindeki x saniyesi, filmde hangi ana karşılık gelir; o çekim filmde yoksa null. */

@@ -65,6 +65,12 @@ def shot_window(edit: dict, source_s: float) -> tuple[float, float, float]:
     return t_in, keep, keep / edit["speed"]
 
 
+def film_offset(clip: dict, at_s: float) -> float:
+    """Çekimin kendi klibindeki bir an (ör. repliğin başı), çekimin filmdeki başlangıcından kaç saniye sonra: kırpma düşülür,
+    hız uygulanır. clip: kesme listesindeki çekim (kurgu ayarı yoksa an değişmez)."""
+    return (at_s - float(clip.get("source_in_s") or 0)) / float(clip.get("speed") or 1)
+
+
 def transition_of(edit: dict, prev_s: float, cur_s: float) -> tuple[str, float] | None:
     """Giriş geçişi: (xfade adı, süre); süre iki çekimin kısasının %45'ini aşamaz (geçiş klibi yutmasın)."""
     tr = edit.get("transition")

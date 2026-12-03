@@ -12,6 +12,7 @@ from app.db import get_session
 from app.engine.providers import route_engine
 from app.hermes.ingest import AssetBook, ensure_character
 from app.models import Character, Project, Scene, SceneCharacter, Sequence
+from app.post import film_state
 from app.schemas import CharacterIn, ProjectIn, ProjectPatch, SceneIn
 
 router = APIRouter(tags=["projects"])
@@ -111,6 +112,7 @@ def delete_project(project_id: ProjectId, s: Session = Depends(get_session)):
     r = killswitch.r()
     r.delete(*(k.format(pid) for k in (killswitch.FROZEN, killswitch.SOFT, killswitch.TASKS, killswitch.EVENTS,
                                        killswitch.RESUMED_AT)))
+    film_state.forget(pid)
     return {"deleted": pid, "title": title}
 
 

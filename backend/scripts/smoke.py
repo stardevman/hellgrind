@@ -95,6 +95,21 @@ TINY_BUDGET = 0.05
 SEQUENCE_CAP = 0.10
 
 
+def wait_film(pid: str, timeout: float = 240) -> dict:
+    """Film kurguyla aynı olana dek bekler: kurgu değişince film kendiliğinden birleşir (elle birleştirme de böyle izlenir)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        ov = overview(pid)
+        st = ov["film_state"]["final"]
+        if not st["updating"] and not st["waiting"] and ov["timeline"] and ov["timeline"]["cut"]:
+            if st["error"]:
+                break
+            return ov["timeline"]
+        time.sleep(1)
+    print("   film:", overview(pid)["film_state"]["final"])
+    return overview(pid)["timeline"]
+
+
 def spent(pid: str) -> float:
     return c.get(f"/projects/{pid}/budget").json()["spent"]
 
@@ -279,6 +294,25 @@ def main() -> int:
     after = {sc["scene_code"]: c.get(f"/scenes/{sc['id']}").json()["final_video_key"] for sc in overview(pid)["scenes"]}
     check(plans_now == [[]] * 4 and after == finals and spent(pid) == before_spent,
           "hiçbir sahne yeniden üretilmedi, sahne videoları ve harcama aynı")
+
+    print("Z) Kurgu: düz kesmeden sonra geçiş, art arda değişiklik, filmden çıkarma")
+    plain = wait_film(pid)
+    shots = {sc["scene_code"]: sc["id"] for sc in overview(pid)["scenes"]}
+    for kind in ("fade", "wipeleft", "fadeblack"):                       # art arda üç karar: filme yalnızca sonuncusu girer
+        r = c.patch(f"/scenes/{shots[CODES[2]]}/edit", json={"transition": {"type": kind, "duration": 0.5}}).json()
+    check(r["stages"] == ["ASSEMBLE"], f"plan yalnızca film birleştirme: {r['stages']}")
+    film = wait_film(pid)
+    clip = next(x for x in film["cut"]["clips"] if x["scene_code"] == CODES[2])
+    check(clip.get("transition") == {"type": "fadeblack", "duration": 0.5}
+          and abs(plain["cut"]["duration_s"] - film["cut"]["duration_s"] - 0.5) < 0.1,
+          f"üçüncü kesmedeki geçiş filmde ({plain['cut']['duration_s']} → {film['cut']['duration_s']} sn)")
+    r = c.post(f"/scenes/{shots[CODES[1]]}/cut", json={"included": False}).json()
+    film = wait_film(pid)
+    check(r["stages"] == ["ASSEMBLE"] and [x["scene_code"] for x in film["cut"]["clips"]] == [CODES[0], CODES[2], CODES[3]],
+          "filmden çıkarılan çekim filmden kendiliğinden kalktı")
+    c.post(f"/scenes/{shots[CODES[1]]}/cut", json={"included": True}).raise_for_status()
+    c.patch(f"/scenes/{shots[CODES[2]]}/edit", json={"transition": None}).raise_for_status()
+    check(wait_film(pid)["url"] == plain["url"] and spent(pid) == before_spent, "geri alınca aynı film döndü, harcama değişmedi")
 
     print("S) Stil değişikliği: önce önizleme, onay olmadan üretim yok")
     v2 = c.post(f"/projects/{pid}/style", json={**c.get(f"/projects/{pid}/style").json()["example"],
@@ -593,14 +627,7 @@ def check_curation_and_exports(pid: str) -> None:
                and promote and promote["variation_id"] and promote["payload"]["variation"]["score"] is not None),
           "kararlar sahne, varyasyon, not ve skor bağlamıyla kaydedildi")
 
-    before_film = overview(pid)["timeline"]["url"]
-    c.post(f"/projects/{pid}/assemble").raise_for_status()           # revizyon ve renk sonrası güncel film
-    film = None
-    for _ in range(120):
-        film = overview(pid)["timeline"]
-        if film["url"] != before_film and film["cut"]:
-            break
-        time.sleep(1)
+    film = wait_film(pid)                                              # revizyon ve renk sonrası film kendiliğinden güncel
     cut = film["cut"]
     ov = overview(pid)
     m = c.get(f"/projects/{pid}/metrics").json()

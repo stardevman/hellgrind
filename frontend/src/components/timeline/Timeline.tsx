@@ -33,6 +33,7 @@ import { removeShot, useShotMenu } from "../ShotMenu";
 import { NoteBox, useDismiss } from "../ui";
 import { copyClip, created, cutShot, deleteClip, patchClip, patchShot, reorder } from "./commands";
 import { TL_NOTE, useEditing, type Marker } from "./editing";
+import { FilmAlert, FilmBadge } from "./FilmStatus";
 import { TransitionMenu, transitionLabel } from "./TransitionMenu";
 import { Waveform } from "./Waveform";
 
@@ -44,9 +45,11 @@ interface Drag {
 interface ShotDrag { mode: Mode; sc: Scene; start: number; end: number; x0: number; moved: boolean; dx: number; at: number | null }
 
 const MARKER_COLORS = ["orange", "red", "yellow", "green", "blue", "purple"] as const;
+/** Yazı yazılıyor mu (kısayollar çalışmaz). Kaydırıcı, onay kutusu ve renk seçici yazı alanı değildir: bırakınca Cmd+Z çalışsın. */
 const typing = (e: KeyboardEvent) => {
   const el = e.target as HTMLElement | null;
-  return typeof el?.closest === "function" && Boolean(el.closest("input, select, textarea, [contenteditable]"));
+  const box = typeof el?.closest === "function" ? el.closest("input, select, textarea, [contenteditable]") : null;
+  return Boolean(box) && !(box instanceof HTMLInputElement && ["range", "checkbox", "color"].includes(box.type));
 };
 
 /** "+ Yeni kanal ekle": yeni görüntü (V2 …) ya da ses kanalı (A4 …); menü sayfanın en üst katmanında açılır. */
@@ -104,10 +107,12 @@ function MarkerMenu({ marker, at, onSave, onRemove, onClose }: {
     </div>, document.body);
 }
 
-export function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
-  lay: Layout; pos: number | null; onRuler: (sec: number) => void; onClip: (sc: Scene) => void; filmLabel: string;
+export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
+  lay: Layout; pos: number | null; onRuler: (sec: number) => void; onClip: (sc: Scene) => void;
+  /** Filmi bu andan oynatır. */
+  onWatch: (sec: number) => void;
 }) {
-  const { ov, scene, projectId, busy, frozen, act, note, setAssembling, setVar } = usePanel();
+  const { ov, scene, projectId, busy, frozen, act, note, setVar } = usePanel();
   const ed = useEditing();
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -502,7 +507,6 @@ export function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   };
   const pickTransition = (sc: Scene, type: TransitionType | null, duration: number) => {
     const cur = sc.edit?.transition ?? null;
-    setTransAt(null);
     void ed.run(type ? `${sc.scene_code}: ${transitionLabel(type)}` : `${sc.scene_code}: geçiş kaldırıldı`,
       () => patchShot("geçiş", sc.id, { transition: cur }, { transition: type ? { type, duration } : null }));
   };
@@ -578,7 +582,6 @@ export function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
   const done = ov.scenes.filter((s) => s.status === "done" && s.in_cut !== false).length;
   const assemble = () => act(async () => {
     await api.post(`/projects/${projectId}/assemble`);
-    setAssembling({ before: ov.timeline?.url ?? null, at: Date.now() });
     note(TL_NOTE, "Film birleştirmeye alındı.", "ok");
   }, TL_NOTE);
   const rulerAt = (el: HTMLElement, clientX: number) => {
@@ -704,7 +707,8 @@ export function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
     <section className={`pnl tl${ed.tool === "razor" ? " razor" : ""}`} aria-label="Zaman çizelgesi" data-tour="timeline">
       <header className="pnl-h tl-head">
         <h2>Zaman çizelgesi</h2>
-        <span className="meta" title="Çekimler, sekanslar ve kanallar">{ov.sequences.length} sekans · {ov.scenes.length} çekim · {filmLabel}</span>
+        <span className="meta" title="Çekimler, sekanslar ve film">{ov.sequences.length} sekans · {ov.scenes.length} çekim</span>
+        <FilmBadge />
         <div className="tl-tools tl-edit" role="toolbar" aria-label="Kurgu araçları">
           <div className="seg" role="group" aria-label="Araç">
             <button type="button" aria-pressed={ed.tool === "select"} title="Seçim (V): sürükle = taşı, kenar = kırp, Alt+sürükle = kopyala" onClick={() => ed.setTool("select")}><Icon.pointer /></button>
@@ -727,6 +731,7 @@ export function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
           <button className="btn" type="button" disabled={!done || busy} onClick={assemble}>Tamamlanan {done} sahneyi birleştir</button>
         </div>
       </header>
+      <FilmAlert noteKey={TL_NOTE} />
       <NoteBox id={TL_NOTE} className="tl-note" />
       <div className="tl-grid">
         <div className="tl-heads">
@@ -834,12 +839,13 @@ export function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
         </div>
       </div>
       {transAt && (() => {
-        const s = lay.shots[transAt.i], prev = lay.shots[transAt.i - 1];
+        const s = lay.shots[transAt.i], before = lay.shots.slice(0, transAt.i);
+        const prev = before.findLast((y) => y.scene.in_cut !== false) ?? before.at(-1);      // filmde ondan önce gelen çekim
         if (!s || !prev) return null;
         const max = Math.max(0.1, Math.min(3, 0.45 * Math.min(shotLength(prev.scene), shotLength(s.scene))));
-        return <TransitionMenu at={{ left: transAt.left, top: transAt.top }} title={`${prev.scene.scene_code} → ${s.scene.scene_code}`}
-          current={s.scene.edit?.transition ?? null} max={max} onClose={() => setTransAt(null)}
-          onPick={(type, d) => pickTransition(s.scene, type, d)} onRemove={() => pickTransition(s.scene, null, 0)} />;
+        return <TransitionMenu key={s.scene.id} at={{ left: transAt.left, top: transAt.top }} prev={prev.scene} cur={s.scene} max={max}
+          onClose={() => setTransAt(null)} onPick={(type, d) => pickTransition(s.scene, type, d)}
+          onWatch={() => { setTransAt(null); onWatch(Math.max(0, s.start - 1)); }} />;
       })()}
       {markerAt && ed.markers[markerAt.i] && (
         <MarkerMenu marker={ed.markers[markerAt.i]} at={{ left: markerAt.left, top: markerAt.top }} onClose={() => setMarkerAt(null)}

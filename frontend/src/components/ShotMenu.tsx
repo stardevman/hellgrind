@@ -11,11 +11,11 @@ import { useDismiss } from "./ui";
 type Act = ReturnType<typeof usePanel>["act"];
 type Note = ReturnType<typeof usePanel>["note"];
 
-/** Çekimi filmden çıkarır ya da geri alır (video ve kayıtlar durur; filmi yeniden birleştirince görünür). */
+/** Çekimi filmden çıkarır ya da geri alır (video ve kayıtlar durur; film kendiliğinden yeniden birleşir). */
 export const toggleCut = (sc: Scene, act: Act, note: Note, noteKey = "inspector") => act(async () => {
-  const r = await api.post<{ in_cut: boolean }>(`/scenes/${sc.id}/cut`, { included: sc.in_cut === false });
-  note(noteKey, r.in_cut ? `${sc.scene_code} filme geri alındı. Filmi yeniden birleştirince görünür.`
-    : `${sc.scene_code} filmden çıkarıldı; videosu silinmedi. Filmi yeniden birleştirince export'ta yer almaz.`, "ok");
+  const r = await api.post<{ in_cut: boolean; stages: string[] }>(`/scenes/${sc.id}/cut`, { included: sc.in_cut === false });
+  const film = r.stages.includes("ASSEMBLE") ? " Film yeniden birleştiriliyor." : "";
+  note(noteKey, (r.in_cut ? `${sc.scene_code} filme geri alındı.` : `${sc.scene_code} filmden çıkarıldı; videosu silinmedi.`) + film, "ok");
 }, noteKey);
 
 /** Kurgu ekranından eklenen (senaryoda olmayan) çekim mi: tamamen silinebilir. Senaryodaki çekim filmden çıkarılır
@@ -50,7 +50,7 @@ export function useShotMenu(): [(e: ReactMouseEvent, sc: Scene) => void, React.R
 }
 
 function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number; close: () => void }) {
-  const { ov, projectId, selectScene, setPage, act, note, busy, frozen, setAssembling } = usePanel();
+  const { ov, projectId, selectScene, setPage, act, note, busy, frozen } = usePanel();
   const sc = ov?.scenes.find((s) => s.id === stale.id) ?? stale;
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -93,7 +93,6 @@ function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number;
     { label: "Filmi yeniden birleştir", sep: true, disabled: busy || !ov?.scenes.some((s) => s.status === "done" && s.in_cut !== false),
       run: () => void act(async () => {
         await api.post(`/projects/${projectId}/assemble`);
-        setAssembling({ before: ov?.timeline?.url ?? null, at: Date.now() });
         note("inspector", "Film birleştirmeye alındı.", "ok");
       }, "inspector") },
     { label: "Bu sahneyi baştan üret…", danger: true, disabled: busy || frozen,

@@ -4,6 +4,8 @@ Görev gövdeleri iş modüllerini (engine, post) görev içinde yükler: worker
 bu modül, onlardan bağımsız test edilebilir.
 """
 import logging
+import re
+import subprocess
 import traceback
 
 from app.budget import consent, killswitch
@@ -212,8 +214,8 @@ def mux_scene(self, project_id: str, scene_id: str):
     if step is None:                                       # renk eşleme turunun çekimi değil
         maybe_assemble_draft(project_id, scene_id)
         from app.engine.finishing import upscale_done      # bütün film upscale'i: son çekimden sonra film birleşir
-        if not upscale_done(project_id, scene_id):
-            maybe_rematch(project_id)
+        if not upscale_done(project_id, scene_id) and not maybe_rematch(project_id):
+            follow_film(project_id)
     elif step:                                             # turun son çekimi: tur biter, film bir kez birleşir
         end_round(project_id)
     maybe_refresh_continuity(project_id, scene_id)
@@ -294,11 +296,39 @@ def auto_assemble(project_id: str, kind: str = "final", reason: str = "") -> boo
     """Bütün çekimler hazırsa filmi birleştirir (bu birleşme renk eşlemeyi yeniden başlatmaz); değilse olay yazar."""
     waiting = not_ready(project_id)
     if waiting:
+        from app.post import film_state
+        film_state.held(project_id, kind)
         killswitch.event(project_id, "auto_assemble_skipped", cut=kind, reason=reason, waiting=waiting[:12],
                          count=len(waiting))
         return False
-    assemble_timeline.delay(project_id, kind, False)
+    queue_film(project_id, kind, False)
     return True
+
+
+def queue_film(project_id: str, *args) -> None:
+    """Filmi birleştirme kuyruğuna alır; args: (kind, rematch), assemble_timeline'daki gibi. İstek zamanı önce yazılır:
+    panel "film güncelleniyor" der, kuyrukta biriken isteklerden yalnızca gerekeni çalışır."""
+    from app.post import film_state
+    film_state.requested(project_id, args[0] if args else "final")
+    assemble_timeline.delay(project_id, *args)
+
+
+def follow_film(project_id: str) -> None:
+    """Bir çekimin montajı yenilendi (başka aday, renk, ses, yeni çekim): filmi olan projede film de yenilenir; bitmemiş çekim
+    varsa sonuncusu bitince. İlk film elle birleştirilir; yalnızca filme girmeyi bekleyen bir kurgu değişikliği varsa o da
+    burada birleşir. Ücretsizdir."""
+    from app.models import Project
+    from app.post import film_state
+    with session_scope() as s:
+        p = s.get(Project, project_id)
+        films = {"final": p.timeline_key, "draft": p.draft_timeline_key} if p is not None else {}
+    kinds = [kind for kind, key in films.items() if key or film_state.view(project_id, kind)["waiting"]]
+    waiting = bool(kinds and not_ready(project_id))
+    for kind in kinds:
+        if waiting:
+            film_state.held(project_id, kind)
+        else:
+            queue_film(project_id, kind, False)
 
 
 def end_round(project_id: str) -> None:
@@ -319,11 +349,11 @@ def maybe_refresh_continuity(project_id: str, scene_id: str) -> None:
 
 @celery.task(name="hg.continuity")
 def continuity(project_id: str, scene_id: str | None = None, auto: bool = True, assemble: bool = False):
-    """Süreklilik kontrolü (renk sıçramaları). scene_id verilirse yalnızca o çekimin komşu geçişleri yenilenir.
-    auto: tam denetimde otomatik eşleme turu (ücretli modda); tur sürerken yeni tur açılmaz. assemble: eşleme hiçbir
-    çekimi değiştirmese de film birleştirilir (klipleri değişmiş, ör. upscale)."""
+    """Süreklilik kontrolü (renk sıçramaları); yalnızca değişen kesmeler ölçülür. scene_id: montajı yenilenen çekim
+    (otomatik eşleme turu açılmaz). auto: tam denetimde otomatik eşleme turu (ücretli modda); tur sürerken yeni tur
+    açılmaz. assemble: eşleme hiçbir çekimi değiştirmese de film birleştirilir (klipleri değişmiş, ör. upscale)."""
     from app.quality.consistency import auto_match_report, check_project
-    report = check_project(project_id, only_scene=scene_id)
+    report = check_project(project_id)
     killswitch.event(project_id, "continuity", jumps=sum(p["jump"] for p in report["pairs"]), pairs=len(report["pairs"]))
     matched = []
     from app.config import settings
@@ -425,18 +455,38 @@ def maybe_assemble_draft(project_id: str, scene_id: str) -> None:
         auto_assemble(project_id, "draft", "kaba kurgu")
 
 
-@celery.task(name="hg.assemble_timeline")
-def assemble_timeline(project_id: str, kind: str = "final", rematch: bool = True):
-    """rematch=False: otomatik birleşme (renk eşleme turu sonrası); süreklilik ölçülür ama yeni eşleme turu açılmaz."""
+def film_error(e: Exception) -> str:
+    """Filmin neden birleşmediği, panele kısa: ffmpeg'in ilk hata satırı (komutun tamamı worker günlüğünde)."""
+    if not isinstance(e, subprocess.CalledProcessError):
+        return f"{type(e).__name__}: {e}"[:300]
+    text = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
+    log.error("ffmpeg (kod %s): %s", e.returncode, text.strip())
+    lines = [re.sub(r"^(\[[^\]]*\]\s*)+", "", x).strip() for x in text.splitlines()]
+    reason = next((f"FFmpeg: {x[:200]}" for x in lines if x), f"FFmpeg hata verdi (kod {e.returncode})")
+    code = getattr(e, "scene_code", None)
+    return f"{code} klibi işlenemedi ({reason})" if code else reason
+
+
+@celery.task(name="hg.assemble_timeline", bind=True)
+def assemble_timeline(self, project_id: str, kind: str = "final", rematch: bool = True):
+    """rematch=False: otomatik birleşme (renk eşleme turu sonrası, kurgu değişikliği); süreklilik ölçülür ama yeni eşleme
+    turu açılmaz. Kuyrukta biriken otomatik birleşmelerden, kurgunun son hâlini okuyan yeter: kalanı çalışmadan biter."""
+    from app.post import film_state
     from app.post.timeline import assemble
+    started = film_state.begin(project_id, kind, self.request.id, force=rematch)
+    if started is None:
+        return {"covered": True}
     try:
         result = assemble(project_id, kind)
     except Exception as e:
-        killswitch.event(project_id, "timeline_failed", error=f"{type(e).__name__}: {e}", cut=kind)
+        error = film_error(e)
+        film_state.finished(project_id, kind, started, error)
+        killswitch.event(project_id, "timeline_failed", error=error, cut=kind)
         raise
+    film_state.finished(project_id, kind, started, result.get("error", ""))
     if "error" in result:                                  # tamamlanmış sahne yok: başarı olayı yazılmaz
         killswitch.event(project_id, "timeline_failed", error=result["error"], cut=kind)
-    else:
+    elif not result.get("superseded"):                     # daha yeni kurgunun filmi yazıldıysa olay da onundur
         killswitch.event(project_id, "timeline", cut=kind, **{k: v for k, v in result.items() if k != "cutlist_key"})
         if kind == "final":                                # film birleşince süreklilik denetlenir
             continuity.delay(project_id, None, rematch)

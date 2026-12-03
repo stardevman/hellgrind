@@ -403,12 +403,13 @@ def flag_upgrade(scene_id: SceneId, body: UpgradeIn, s: Session = Depends(get_se
 @curated(lambda kw, r: "cut_include" if kw["body"].included else "cut_exclude")
 def set_in_cut(scene_id: SceneId, body: CutIn, s: Session = Depends(get_session)):
     """Çekimi filmden çıkarır ya da geri alır. Video ve kayıtlar silinmez; montaj, kaba kurgu ve dışa aktarma
-    (EDL, OTIO, paket) yalnızca dahil çekimleri kullanır. Para harcamaz; filmi yeniden birleştirmek panelden yapılır."""
+    (EDL, OTIO, paket) yalnızca dahil çekimleri kullanır. Para harcamaz; film kendiliğinden yeniden birleşir."""
     sc = scene_or_404(s, scene_id)
     sc.in_cut = body.included
     s.commit()
     killswitch.event(str(sc.project_id), "cut_include" if body.included else "cut_exclude", scene=sc.scene_code)
-    return {"scene_id": scene_id, "in_cut": sc.in_cut}
+    from app.api.sequences import reassemble
+    return {"scene_id": scene_id, "in_cut": sc.in_cut, "stages": reassemble(str(sc.project_id))}
 
 
 @router.post("/projects/{project_id}/draft-pass")

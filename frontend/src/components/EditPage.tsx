@@ -2,7 +2,9 @@
 /* Kurgu sayfası (kurgu yazılımı düzeni): solda çekim havuzu ve olaylar, ortada zaman kodlu izleyici ve çekimin
    adayları, sağda denetçi, altta görüntü/diyalog/müzik izleriyle zaman çizelgesi. İzleyici ve oynatma kafası
    birbirine bağlıdır: filmde oynarken kafa çekimler üzerinde ilerler, cetvele tıklamak filmi oraya sarar. */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import {
+  memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject,
+} from "react";
 import { api } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
@@ -11,9 +13,9 @@ import { resolutionBadge } from "@/lib/finishing";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
 import { clock, dispatchText, eventText, tileSpec, usd, usdTr } from "@/lib/text";
-import { FPS, filmToTimeline, layout, timecode, timelineToFilm } from "@/lib/timeline";
+import { FPS, filmToTimeline, layout, sameFrame, shotWindow, timecode, timelineToFilm, type ShotClip } from "@/lib/timeline";
 import { toggleCut, useShotMenu } from "./ShotMenu";
-import type { DispatchAll, PromoteResult, RenderPlan, Scene, Variation } from "@/lib/types";
+import type { CutClip, DispatchAll, PromoteResult, RenderPlan, Scene, Variation } from "@/lib/types";
 import { SafeAreas, SafeToggle } from "./Broadcast";
 import { Icon } from "./icons";
 import { UpscaleConfirm } from "./Finishing";
@@ -22,6 +24,7 @@ import { TL_NOTE } from "./MediaAdd";
 import { StatusDot, shortcutTarget } from "./ui";
 import { ClipPanel } from "./timeline/ClipPanel";
 import { EditProvider, useEditing } from "./timeline/editing";
+import { useFilmLine } from "./timeline/FilmStatus";
 import { Timeline } from "./timeline/Timeline";
 import { ViewerGuide } from "./timeline/ViewerGuide";
 
@@ -33,6 +36,7 @@ const INSP_KEY = "hg-inspector";     // denetçi açık mı (tarayıcıda hatır
 function usePlayer() {
   const ref = useRef<HTMLVideoElement | null>(null);
   const pending = useRef<number | null>(null);
+  const resume = useRef(false);                           // yeni video yüklenince oynamaya başlasın
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -48,6 +52,8 @@ function usePlayer() {
   const pause = useCallback(() => { ref.current?.pause(); }, []);
   const toggle = useCallback(() => { const v = ref.current; if (v) { if (v.paused) play(); else pause(); } }, [play, pause]);
   const step = useCallback((dt: number) => { const v = ref.current; if (v) { v.pause(); seek(v.currentTime + dt); } }, [seek]);
+  /** Video değişince (yeni film, başka kaynak) t anından sürer; `on`: oynayarak. */
+  const carry = useCallback((t: number, on: boolean) => { pending.current = t; resume.current = on; }, []);
 
   useEffect(() => {                                       // oynarken zaman kodu kare hızında güncellenir
     if (!playing) return;
@@ -63,6 +69,9 @@ function usePlayer() {
       setDuration(v.duration || 0);
       if (pending.current != null) { v.currentTime = Math.min(pending.current, (v.duration || 0) - 0.001); pending.current = null; }
       setTime(v.currentTime);
+      if (resume.current) void v.play().catch(() => setPlaying(false));
+      else setPlaying(!v.paused);                         // önceki video oynarken değiştiyse düğme "duraklat"ta kalmasın
+      resume.current = false;
     },
     onPlay: () => setPlaying(true),
     onPause: () => setPlaying(false),
@@ -70,7 +79,7 @@ function usePlayer() {
     onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!playing) setTime(e.currentTarget.currentTime); },
     onSeeked: (e: React.SyntheticEvent<HTMLVideoElement>) => setTime(e.currentTarget.currentTime),
   };
-  return { ref, bind, seek, play, pause, toggle, step, time, duration, playing, loop, setLoop, events, pending };
+  return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, events, pending };
 }
 type Player = ReturnType<typeof usePlayer>;
 
@@ -416,13 +425,20 @@ function Takes({ onPick }: { onPick: () => void }) {
 
 /* ---------- sayfa ---------- */
 
+/** Çekim klibinin t anı zaman çizelgesinde nereye düşer (kırpma ve hız düşülür). */
+function shotPos(s: ShotClip, t: number): number {
+  const w = shotWindow(s.scene);
+  return Math.min(s.end, Math.max(s.start, s.start + (t - w.from) / w.speed));
+}
+
 export function EditPage() {
   return <EditProvider><EditWorkspace /></EditProvider>;
 }
 
 function EditWorkspace() {
-  const { ov, scene, selectScene, varId, filmKind, assembling, setAssembling, act, note } = usePanel();
+  const { ov, scene, selectScene, varId, filmKind, act, note } = usePanel();
   const ed = useEditing();
+  const filmLine = useFilmLine();
   const [mode, setMode] = useState<Mode>("shot");
   const [inspOpen, setInspOpen] = useState(() => readFlag(INSP_KEY));
   const toggleInsp = (on: boolean) => { writeFlag(INSP_KEY, on); setInspOpen(on); };
@@ -434,8 +450,14 @@ function EditWorkspace() {
   const media = scene ? pickMedia(scene, varId) : null;
   const shot = scene ? lay.shots.find((s) => s.scene.id === scene.id) : undefined;
 
-  const waiting = Boolean(assembling && !(ov?.timeline && ov.timeline.url !== assembling.before) && Date.now() - assembling.at < 90000);
-  useEffect(() => { if (assembling && !waiting) setAssembling(null); }, [assembling, waiting, setAssembling]);
+  // Her kurgu değişikliğinde film arka planda yenilenir ve video değişir: izlenen kare yerinde kalır, oynuyorsa sürer.
+  const filmUrl = filmMode ? film!.url : null;
+  const shownFilm = useRef<{ url: string | null; time: number; cut: CutClip[]; playing: boolean }>({ url: null, time: 0, cut: [], playing: false });
+  useLayoutEffect(() => {
+    const was = shownFilm.current;
+    if (filmUrl && was.url && was.url !== filmUrl) player.carry(sameFrame(was.time, was.cut, cut), was.playing);
+  }, [filmUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { shownFilm.current = { url: filmUrl, time: player.time, cut, playing: player.playing }; });
 
   // Film oynarken oynatma kafasının üstündeki çekim denetçide seçili kalır.
   const filmPos = filmMode ? filmToTimeline(player.time, cut, lay.shots) : null;
@@ -444,7 +466,7 @@ function EditWorkspace() {
     if (filmShot && filmShot.scene.id !== scene?.id) selectScene(filmShot.scene.id);
   }, [filmShot?.scene.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pos = filmMode ? filmPos : shot ? Math.min(shot.end, shot.start + player.time) : null;
+  const pos = filmMode ? filmPos : shot ? shotPos(shot, player.time) : null;
 
   const goTo = useCallback((sec: number) => {
     const f = film ? timelineToFilm(sec, cut, lay.shots) : null;
@@ -456,9 +478,18 @@ function EditWorkspace() {
     const s = lay.shots.find((y) => sec >= y.start && sec < y.end) ?? lay.shots[lay.shots.length - 1];
     if (!s) return;
     setMode("shot");
-    if (s.scene.id !== scene?.id) { player.pending.current = sec - s.start; selectScene(s.scene.id); }
-    else player.seek(sec - s.start);
+    const w = shotWindow(s.scene), t = w.from + (sec - s.start) * w.speed;
+    if (s.scene.id !== scene?.id) { player.pending.current = t; selectScene(s.scene.id); }
+    else player.seek(t);
   }, [film, cut, lay.shots, mode, player, scene?.id, selectScene]);
+
+  /** Filmi zaman çizelgesinin bu anından oynatır (ör. yeni geçişi izlemek için). */
+  const watch = useCallback((sec: number) => {
+    const f = film ? timelineToFilm(sec, cut, lay.shots) : null;
+    if (f == null) return;
+    if (mode !== "film") { player.carry(f, true); setMode("film"); }
+    else { player.seek(f); player.play(); }
+  }, [film, cut, lay.shots, mode, player]);
 
   const onClip = useCallback((sc: Scene) => {
     const s = lay.shots.find((y) => y.scene.id === sc.id);
@@ -510,12 +541,13 @@ function EditWorkspace() {
   const src = filmMode ? film!.url : media?.src ?? null;
   const label = filmMode ? (filmKind === "draft" ? "Kaba kurgu" : "Film") + (filmShot ? ` · ${filmShot.scene.scene_code}` : "")
     : scene ? `${scene.scene_code} · ${media?.label ?? "video yok"}` : "";
-  const filmLabel = waiting ? "film birleştiriliyor…" : ov.timeline ? `film ${timecode(ov.timeline.cut?.clips?.at(-1)?.out_s ?? 0)}` : "film yok";
+  const right = !filmMode ? (scene ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : "")
+    : filmLine?.tone === "work" ? "güncelleniyor: son değişiklik birazdan burada" : filmLine ? "eski kurgu: son değişiklik yok" : "";
   return (
     <div className={`page edit${inspOpen || ed.sel.length === 1 ? "" : " insp-closed"}`}>
       <ShotBin onPick={() => setMode("shot")} />
       <Viewer mode={filmMode ? "film" : "shot"} setMode={setMode} player={player} src={src} poster={filmMode ? null : media?.poster ?? null}
-        label={label} right={scene && !filmMode ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : ""}
+        label={label} right={right}
         guide={(screen) => <ViewerGuide screen={screen} pos={pos} lay={lay} />} />
       {ed.sel.length === 1 ? <ClipPanel key={`${ed.sel[0].kind}:${ed.sel[0].id}`} refItem={ed.sel[0]} lay={lay} pos={pos} />
         : inspOpen ? <Inspector className="insp" onClose={() => toggleInsp(false)} />
@@ -524,7 +556,7 @@ function EditWorkspace() {
             <Icon.chevron />Denetçi{scene?.status === "blocked" || scene?.status === "plan_review" ? <span className="tag warn">!</span> : null}
           </button>
         </aside>}
-      <Timeline lay={lay} pos={pos} onRuler={goTo} onClip={onClip} filmLabel={filmLabel} />
+      <Timeline lay={lay} pos={pos} onRuler={goTo} onClip={onClip} onWatch={watch} />
     </div>
   );
 }

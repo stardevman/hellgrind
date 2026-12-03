@@ -125,6 +125,7 @@ def test_a_transition_and_a_trim_shape_the_film_without_rendering(api, project, 
     cut = cutlist(pid)
     clip = next(c for c in cut["clips"] if c["scene_code"] == "S001_SH02")
     assert clip["transition"] == {"type": "fadeblack", "duration": 0.5}
+    assert (clip["source_in_s"], clip["speed"]) == (0.5, 1.0) and "source_in_s" not in cut["clips"][0]       # dışa aktarma için
     assert cut["duration_s"] == pytest.approx(base - 1.0, abs=0.15)          # 0,5 kırpma + 0,5 geçiş bindirmesi
     shot = next(x for x in api.get(f"/api/projects/{pid}/overview").json()["scenes"] if x["id"] == sid)
     assert shot["edit"]["trim_in"] == 0.5

@@ -76,8 +76,6 @@ interface PanelState {
   clearFlash: () => void;
   filmKind: FilmKind;
   setFilmKind: (k: FilmKind) => void;
-  assembling: { before: string | null; at: number } | null;
-  setAssembling: (a: { before: string | null; at: number } | null) => void;
 
   /** Yönetici modu: Ayarlar (ücretli servisler, mod, fiyat tablosu), servis geçmişi, motor, plan, yükseltme ve elle düzeltme
       yalnızca açıkken görünür. Şifre tanımlıysa (ADMIN_PASSWORD) sunucu girişi ister; seçim tarayıcıda hatırlanır. */
@@ -123,7 +121,6 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [flashAsset, setFlash] = useState<string | null>(null);
   const [filmKind, setFilmKind] = useState<FilmKind>("final");
-  const [assembling, setAssembling] = useState<PanelState["assembling"]>(null);
   const [remembered, setRemembered] = useState<string | null>(null);
   const [wantAdmin, setWantAdmin] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -239,7 +236,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     setCreating, selectProject, page, setPage, assetId: search.get("a"), selectAsset, scene, sequence, selectScene, varId, setVar,
     compareRaw: search.get("cmp"), openCompare, setCompare, history, setHistory,
     busy, frozen: Boolean(ov?.project.frozen), act, notes, note, refresh,
-    flashAsset, gotoAsset, clearFlash, filmKind, setFilmKind, assembling, setAssembling,
+    flashAsset, gotoAsset, clearFlash, filmKind, setFilmKind,
     admin, adminState, setAdmin, login, loginOpen, setLoginOpen, tour, setTour, safeAreas, setSafeAreas,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

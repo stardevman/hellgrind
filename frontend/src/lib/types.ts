@@ -402,6 +402,8 @@ export interface CutClip {
   scene_code: string; in_s: number; out_s: number; description?: string; emotion?: string; scene_id?: string;
   /** Animatik: hareketli sahneleme, onaylı storyboard karesi ya da çekim kartı; sürenin kaynağı (ses ya da çekim süresi). */
   still?: "motion" | "board" | "card"; timing?: "voice" | "shot"; sequence?: string;
+  /** Bu çekimin filmdeki giriş geçişi (kareye yuvarlanmış süresiyle). */
+  transition?: { type: string; duration: number };
 }
 /** Hareketli animatik: çekimin sahneleme planı (GET/PUT /scenes/{id}/staging). */
 export interface StagingView {
@@ -424,11 +426,16 @@ export interface Film {
     motion?: number; errors?: Record<string, string> } | null;
 }
 
+/** Filmin kurguyla durumu: güncelleniyor (since: istek zamanı, epoch sn), son montajın hatası ya da son değişiklik bitmemiş
+    çekim olduğu için bekliyor (waiting). Hiçbiri yoksa film kurguyla aynı. */
+export interface FilmState { updating: boolean; since: number | null; error: string | null; waiting: boolean }
+
 export interface PanelEvent { kind: string; ts: number; scene_id?: string; [key: string]: unknown }
 
 export interface Overview {
   project: Project; scenes: Scene[]; sequences: Sequence[]; events: PanelEvent[];
   timeline: Film | null; draft_timeline: Film | null;
+  film_state?: Record<"final" | "draft", FilmState>;
   /** Animatik: onaylı kareler (yoksa çekim kartı) sesle, sesin süresine göre. */
   animatic?: Film | null;
   /** Müşteri onay döngüsü özeti: kapılar (Yapılacaklar çipleri) ve müşteri notları (Kurgu işaretçileri). */

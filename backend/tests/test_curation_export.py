@@ -106,6 +106,37 @@ def test_the_otio_timeline_has_contiguous_video_and_audio_tracks():
     assert timeline.duration().to_seconds() == pytest.approx(13.0)
 
 
+# Kurgu ekranında düzenlenmiş kesme: ikinci çekim yarım saniyelik siyahtan geçişle girer, baştan 1 sn kırpılmış ve 2 kat hızlı
+EDITED = {"duration_s": 7.5, "clips": [
+    {"scene_code": "S001_SH01", "in_s": 0.0, "out_s": 3.0},
+    {"scene_code": "S001_SH02", "in_s": 2.5, "out_s": 5.5, "source_in_s": 1.0, "speed": 2.0,
+     "transition": {"type": "fadeblack", "duration": 0.5}},
+    {"scene_code": "S002_SH01", "in_s": 5.5, "out_s": 7.5}]}
+
+
+def test_the_edl_writes_a_transition_as_a_dissolve_and_keeps_trims_and_speed():
+    lines = export.edl(EDITED, "Film").splitlines()
+    assert "001  S001SH01 AA/V  C        00:00:00:00 00:00:02:12 00:00:00:00 00:00:02:12" in lines      # geçişin başında biter
+    i = lines.index("002  S001SH01 AA/V  C        00:00:02:12 00:00:02:12 00:00:02:12 00:00:02:12")      # çıkan klip
+    assert lines[i + 1] == "002  S001SH02 AA/V  D    012 00:00:01:00 00:00:07:00 00:00:02:12 00:00:05:12"
+    assert lines[i + 2:i + 5] == ["* EFFECT NAME: FADEBLACK", "* FROM CLIP NAME: 001_S001_SH01/final.mp4",
+                                  "* TO CLIP NAME: 002_S001_SH02/final.mp4"]
+    assert "M2   S001SH02 048.0                00:00:01:00" in lines
+    assert "003  S002SH01 AA/V  C        00:00:00:00 00:00:02:00 00:00:05:12 00:00:07:12" in lines
+
+
+def test_the_otio_timeline_with_a_transition_is_as_long_as_the_film():
+    video, audio = export.otio(EDITED, "Film")["tracks"]["children"]
+    kinds = [c["OTIO_SCHEMA"] for c in video["children"]]
+    assert kinds == ["Clip.1", "Transition.1", "Clip.1", "Clip.1"] == [c["OTIO_SCHEMA"] for c in audio["children"]]
+    a, t, b, c = video["children"]
+    span = lambda x: (x["source_range"]["start_time"]["value"], x["source_range"]["duration"]["value"])      # noqa: E731
+    assert (span(a), span(b), span(c)) == ((0.0, 66.0), (36.0, 66.0), (0.0, 48.0))       # geçişin ortasında buluşurlar
+    assert sum(span(x)[1] for x in (a, b, c)) == export.frames(7.5)
+    assert (t["in_offset"]["value"], t["out_offset"]["value"], t["name"]) == (6.0, 6.0, "fadeblack")
+    assert b["effects"][0]["time_scalar"] == 2.0 and a["effects"] == []
+
+
 # ---------- uçtan uca ----------
 
 @pytest.fixture

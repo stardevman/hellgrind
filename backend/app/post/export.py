@@ -1,7 +1,8 @@
 """Profesyonel dışa aktarma (Faz 17): son dokunuşlar DaVinci / Premiere gibi araçlarda yapılabilsin.
 
 - CMX3600 EDL ve OpenTimelineIO JSON: birleştirilmiş filmin kesme listesinden, 24 fps, kare doğruluğunda. Klip adları
-  paketteki çekim klasörlerine işaret eder (yeniden bağlama için).
+  paketteki çekim klasörlerine işaret eder (yeniden bağlama için). Kurgu ekranının geçişleri (EDL'de D olayı, OTIO'da
+  Transition; türü açıklamada), kırpması ve hızı da taşınır: kurgu, filmle aynı uzunlukta açılır.
 - Paket (zip): çekim başına klasör: final video, rafine adaylar (etkin elle düzeltmesiyle), ayrı stem'ler (diyalog,
   müzik, efekt+ambiyans; her biri çekimin süresinde, karıştırılmamış ve ses seviyesi dengelenmemiş) ve çekim bilgisi;
   üst düzeyde EDL, OTIO, kesme listesi ve kürasyon kaydı. Sekans ve film müziği, filmdeki yerleşimine göre çekimlere
@@ -19,8 +20,9 @@ from app.core.series import episode_characters_q
 from app.core.hashing import grade_settings
 from app.db import session_scope
 from app.models import AudioTrack, Character, Project, Revision, Scene, Sequence, Variation
+from app.post.edit import lanes_off
 from app.post.mux import AudioInput, mix_audio
-from app.post.timeline import FPS, active_tracks, place_tracks, track_file
+from app.post.timeline import FPS, active_tracks, place_tracks, shot_input, track_file
 
 STEMS = {"dialogue": ("dialogue",), "music": ("music",), "sfx": ("sfx", "ambience")}
 
@@ -47,16 +49,44 @@ def folder(index: int, code: str) -> str:
     return f"{index:03d}_{code}"
 
 
+def placement(cut: dict, fps: int) -> list[dict]:
+    """Kliplerin kare cinsinden yeri: kayıt (a, b), öncekiyle bindirme (lap: geçişin uzunluğu), kaynağın başlangıcı, hız ve
+    geçişin türü."""
+    out = []
+    for clip in cut["clips"]:
+        a, b = frames(clip["in_s"], fps), frames(clip["out_s"], fps)
+        out.append({"a": a, "b": b, "lap": max(0, out[-1]["b"] - a) if out else 0, "src": frames(clip.get("source_in_s") or 0, fps),
+                    "speed": float(clip.get("speed") or 1), "kind": (clip.get("transition") or {}).get("type", "fade")})
+    return out
+
+
 # ---------- EDL ----------
 
 def edl(cut: dict, title: str, fps: int = FPS) -> str:
-    """CMX3600 EDL. Kayıt zamanları kesme listesinin in/out değerleridir; kaynak her zaman klibin başından başlar."""
+    """CMX3600 EDL. Kayıt zamanları kesme listesinin in/out değerleridir; kaynak klibin başından (kırpıldıysa giriş
+    noktasından) başlar. Geçiş, D olayıdır: önceki klip geçişin başında biter, geçiş sonraki klibin olayına yazılır."""
     lines = [f"TITLE: {title[:70]}", "FCM: NON-DROP FRAME", ""]
-    for n, clip in enumerate(cut["clips"], start=1):
-        rec_in, rec_out = frames(clip["in_s"], fps), frames(clip["out_s"], fps)
-        lines.append(f"{n:03d}  {reel(clip['scene_code']):<8} AA/V  C        "
-                     f"{timecode(0, fps)} {timecode(rec_out - rec_in, fps)} {timecode(rec_in, fps)} {timecode(rec_out, fps)}")
-        lines.append(f"* FROM CLIP NAME: {folder(n, clip['scene_code'])}/final.mp4")
+    clips, places = cut["clips"], placement(cut, fps)
+
+    def event(n: int, code: str, effect: str, p: dict, a: int, b: int) -> str:
+        src = p["src"] + round((a - p["a"]) * p["speed"])
+        return (f"{n:03d}  {reel(code):<8} AA/V  {effect:<8} {timecode(src, fps)} {timecode(src + round((b - a) * p['speed']), fps)} "
+                f"{timecode(a, fps)} {timecode(b, fps)}")
+
+    for n, (clip, p) in enumerate(zip(clips, places), start=1):
+        end = p["b"] - (places[n]["lap"] if n < len(places) else 0)
+        if p["lap"]:
+            prev = clips[n - 2]
+            lines.append(event(n, prev["scene_code"], "C", places[n - 2], p["a"], p["a"]))
+            lines.append(event(n, clip["scene_code"], f"D    {p['lap']:03d}", p, p["a"], end))
+            lines.append(f"* EFFECT NAME: {p['kind'].upper()}")
+            lines.append(f"* FROM CLIP NAME: {folder(n - 1, prev['scene_code'])}/final.mp4")
+            lines.append(f"* TO CLIP NAME: {folder(n, clip['scene_code'])}/final.mp4")
+        else:
+            lines.append(event(n, clip["scene_code"], "C", p, p["a"], end))
+            lines.append(f"* FROM CLIP NAME: {folder(n, clip['scene_code'])}/final.mp4")
+        if p["speed"] != 1:
+            lines.append(f"M2   {reel(clip['scene_code']):<8} {p['speed'] * fps:05.1f}                {timecode(p['src'], fps)}")
         if clip.get("sequence"):
             lines.append(f"* COMMENT: {clip['sequence']} · {clip.get('description') or ''}"[:120])
         lines.append("")
@@ -73,26 +103,42 @@ def _range(start: int, duration: int, fps: int) -> dict:
     return {"OTIO_SCHEMA": "TimeRange.1", "start_time": _rt(start, fps), "duration": _rt(duration, fps)}
 
 
-def _clip(n: int, clip: dict, fps: int) -> dict:
-    duration = frames(clip["out_s"], fps) - frames(clip["in_s"], fps)
+def _clip(n: int, clip: dict, fps: int, p: dict, tail: int) -> dict:
+    """Klibin görünen aralığı: geçişlerde komşusuyla geçişin ortasında buluşur (kalan kareler geçişin payıdır)."""
+    head = p["lap"] // 2
     target = f"{folder(n, clip['scene_code'])}/final.mp4"
-    return {"OTIO_SCHEMA": "Clip.1", "name": clip["scene_code"], "source_range": _range(0, duration, fps),
+    return {"OTIO_SCHEMA": "Clip.1", "name": clip["scene_code"],
+            "source_range": _range(p["src"] + round(head * p["speed"]), p["b"] - p["a"] - head - tail, fps),
             "media_reference": {"OTIO_SCHEMA": "ExternalReference.1", "name": target, "target_url": target,
-                                "available_range": _range(0, duration, fps), "metadata": {}},
-            "effects": [], "markers": [], "enabled": True,
+                                "available_range": _range(0, p["src"] + round((p["b"] - p["a"]) * p["speed"]), fps), "metadata": {}},
+            "effects": [{"OTIO_SCHEMA": "LinearTimeWarp.1", "name": "", "effect_name": "LinearTimeWarp",
+                         "time_scalar": p["speed"], "metadata": {}}] if p["speed"] != 1 else [],
+            "markers": [], "enabled": True,
             "metadata": {"hellgrind": {"sequence": clip.get("sequence"), "description": clip.get("description"),
                                        "emotion": clip.get("emotion"), "tier": clip.get("tier")}}}
 
 
 def otio(cut: dict, title: str, fps: int = FPS, jumps: set[str] | None = None) -> dict:
-    """OpenTimelineIO zaman çizelgesi (Timeline.1): V1 ve A1 izleri aynı klipleri taşır. Renk sıçraması olan kesmeler
-    işaretlenir (marker)."""
-    video = [_clip(n, c, fps) for n, c in enumerate(cut["clips"], start=1)]
+    """OpenTimelineIO zaman çizelgesi (Timeline.1): V1 ve A1 izleri aynı klipleri ve geçişleri taşır. Renk sıçraması olan
+    kesmeler işaretlenir (marker)."""
+    places = placement(cut, fps)
+
+    def children() -> list[dict]:
+        out = []
+        for i, (clip, p) in enumerate(zip(cut["clips"], places)):
+            if p["lap"]:
+                out.append({"OTIO_SCHEMA": "Transition.1", "name": p["kind"], "transition_type": "SMPTE_Dissolve",
+                            "in_offset": _rt(p["lap"] // 2, fps), "out_offset": _rt(p["lap"] - p["lap"] // 2, fps),
+                            "metadata": {"hellgrind": {"type": p["kind"]}}})
+            lap = places[i + 1]["lap"] if i + 1 < len(places) else 0
+            out.append(_clip(i + 1, clip, fps, p, lap - lap // 2))
+        return out
+
+    video, audio = children(), children()
     for clip in video:
         if jumps and clip["name"] in jumps:
             clip["markers"].append({"OTIO_SCHEMA": "Marker.2", "name": "Renk sıçraması", "color": "RED",
                                     "marked_range": _range(0, 0, fps), "metadata": {}})
-    audio = [_clip(n, c, fps) for n, c in enumerate(cut["clips"], start=1)]
 
     def track(name, kind, children):
         return {"OTIO_SCHEMA": "Track.1", "name": name, "kind": kind, "children": children, "source_range": None,
@@ -127,7 +173,7 @@ def _timeline_slices(placed: list[dict], kinds: tuple, clip: dict, work: str) ->
         if end - start < 0.05:
             continue
         out.append(AudioInput(track_file(p, work), offset_s=start - cin, gain_db=p["gain_db"], duration_s=end - start,
-                              skip_s=start - p["at"],
+                              skip_s=start - p["at"] + float(p["params"].get("in_s") or 0),
                               fade_in_s=p["fade_in_s"] if start == p["at"] else 0.0,
                               fade_out_s=p["fade_out_s"] if end == p["at"] + p["length"] else 0.0))
     return out
@@ -143,7 +189,7 @@ def package(project_id: str, cut: dict, out_zip: str, work: str, curation_jsonl:
         title = project.title
         scenes = {sc.scene_code: sc for sc in s.scalars(select(Scene).where(Scene.project_id == project_id))}
         sequences = {q.id: q for q in s.scalars(select(Sequence).where(Sequence.project_id == project_id))}
-        tracks = active_tracks(s, project_id, sequences)
+        tracks = active_tracks(s, project_id, sequences, lanes_off(project.settings))
         audio = {code: list(s.scalars(select(AudioTrack).where(AudioTrack.scene_id == sc.id, AudioTrack.is_active)
                                       .order_by(AudioTrack.start_offset_s))) for code, sc in scenes.items()}
         names = dict(s.execute(episode_characters_q(project_id).with_only_columns(Character.id, Character.name)).all())
@@ -189,8 +235,8 @@ def package(project_id: str, cut: dict, out_zip: str, work: str, curation_jsonl:
                         path = storage.download(t.file_key, os.path.join(work, f"{t.id}{os.path.splitext(t.file_key)[1]}"))
                     else:
                         path = ensure_bed_audio(t, sc, work)
-                    inputs.append(AudioInput(path, t.start_offset_s, t.gain_db))
-                inputs += _timeline_slices(placed, kinds, clip, work)
+                    inputs.append(shot_input(path, clip, t.start_offset_s, t.gain_db, work))
+                inputs = [a for a in inputs if a] + _timeline_slices(placed, kinds, clip, work)
                 z.write(_stem(inputs, os.path.join(work, f"{base}_{stem}.wav"), duration), f"{base}/stems/{stem}.wav")
             info = {"scene_code": clip["scene_code"], "sequence": clip.get("sequence"), "in_s": clip["in_s"],
                     "out_s": clip["out_s"], "description": sc.description, "camera": sc.camera, "emotion": sc.emotion,
@@ -206,16 +252,17 @@ def package(project_id: str, cut: dict, out_zip: str, work: str, curation_jsonl:
 
 README = """{title} — Hell Grind dışa aktarma paketi
 
-film.edl            CMX3600 EDL (24 fps, NON-DROP). Klip adları çekim klasörlerindeki final.mp4 dosyalarıdır.
-film.otio           OpenTimelineIO zaman çizelgesi (V1 ve A1). Renk sıçraması olan kesmeler işaretlidir.
+film.edl            CMX3600 EDL (24 fps, NON-DROP). Klip adları çekim klasörlerindeki final.mp4 dosyalarıdır. Geçişler
+                    D (erime) olayıdır; türü "EFFECT NAME" satırındadır.
+film.otio           OpenTimelineIO zaman çizelgesi (V1 ve A1), geçişlerle. Renk sıçraması olan kesmeler işaretlidir.
 kesme_listesi.json  Filmin kesme listesi (in/out saniye).
 kurasyon.jsonl      Yönetmenin kararları (her satır bir olay).
 
 Her çekim klasörü (NNN_KOD):
   final.mp4         Çekimin montajlı (renk, ses, dudak senkronu) videosu.
   rafine/           Rafine havuzdaki adaylar, sırayla (elle düzeltilmişse etkin revizyon).
-  stems/            dialogue.wav, music.wav, sfx.wav (efekt + ambiyans). Her biri çekimin süresinde; karıştırılmamış,
-                    ses seviyesi dengelenmemiş ve diyalog altında kısma uygulanmamıştır. Sekans müziği filmdeki
-                    yerine göre dilimlenmiştir: stem'ler yan yana konunca müzik kesintisiz akar.
+  stems/            dialogue.wav, music.wav, sfx.wav (efekt + ambiyans). Her biri çekimin filmdeki süresinde (kırpma ve
+                    hızla); karıştırılmamış, ses seviyesi dengelenmemiş ve diyalog altında kısma uygulanmamıştır. Sekans
+                    müziği filmdeki yerine göre dilimlenmiştir: stem'ler yan yana konunca müzik kesintisiz akar.
   cekim.json        Çekim bilgisi: kamera, süre, renk ayarı, yöntem, diyalog, rafine adaylar.
 """
