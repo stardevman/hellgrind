@@ -118,7 +118,7 @@ aynı görünüm açılır.
    yönetici modunda Ayarlar › **Üretim ayarları**'ndan değişir. Senaryo, yanındaki **etkileşimli düzenleyiciye** yazılır:
    - Ne olduğunu düz paragraflarla yazın; her paragraf bir çekimdir. <kbd>Enter</kbd> yeni paragraf açar, paragrafın başında
      <kbd>Backspace</kbd> öncekiyle birleştirir, <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> geri alır ve yineler.
-   - Üstteki düğmeler imlecin olduğu paragrafa biçim ekler: **CUT TO:** (kesme; yeniden basınca kalkar), **SEKANS**,
+   - Soldaki **Biçim** kutusunun düğmeleri imlecin olduğu paragrafa biçim ekler: **CUT TO:** (kesme; yeniden basınca kalkar), **SEKANS**,
      **SAHNE** (iç/dış, yer, zaman), **KONUŞMA** (kim, duygu, replik), **KARAKTER** ve **NESNE** (o çekimde görünenler;
      imleç sahne başlığındaysa sahnenin tamamında). Eklenen biçim metnin içinde düzenlenir, × ile kalkar; adlar, yerler ve
      duygular yazarken önerilir.

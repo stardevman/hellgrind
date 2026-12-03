@@ -1,6 +1,6 @@
 "use client";
 /* Senaryo sayfası: solda küçük bir kutu (yeni projede ad ve sanal bütçe; açık projede bütçe ve video motoru, diğer üretim
-   ayarları Ayarlar'da), yanında etkileşimli senaryo düzenleyicisi (ScriptEditor). Mevcut projede yalnızca değişen çekimler yeniden üretilir. */
+   ayarları Ayarlar'da) ve altında Biçim kutusu, yanında etkileşimli senaryo düzenleyicisi (ScriptEditor). Mevcut projede yalnızca değişen çekimler yeniden üretilir. */
 import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { api, fetcher } from "@/lib/api";
@@ -30,6 +30,8 @@ export function ScriptPage() {
 function ScriptForm() {
   const { meta, projects, projectId, creating, setCreating, selectProject, setPage, note, ov, frozen, busy, act, admin } = usePanel();
   const { mutate } = useSWRConfig();
+  const [toolbox, setToolbox] = useState<HTMLElement | null>(null);     // Biçim düğmelerini düzenleyici çizer, yeri sol sütundadır
+  const [head, setHead] = useState<HTMLElement | null>(null);           // değişiklik özeti de Senaryo başlığında
   const newProject = creating || !projectId;
   const { data: project } = useSWR<{ script_source: string | null; title: string }>(!newProject ? `/projects/${projectId}` : null, fetcher);
   const owner = newProject ? null : projectId;
@@ -138,6 +140,7 @@ function ScriptForm() {
   return (
     // Mevcut projede tarayıcı doğrulaması kapalı: bütçe ayrı kaydedilir, senaryonun gönderimini engellemesin.
     <form className={`page two-l ${newProject ? "" : "script-open"}`.trim()} noValidate={!newProject} onSubmit={submit}>
+      <div className="script-side">
       <Panel title={newProject ? "Yeni proje" : "Proje"} meta={newProject ? "" : project?.title} tour="script-form"
         tools={creating && projects && projects.length > 0 ? <button className="btn ghost" type="button" onClick={() => setCreating(false)}>Vazgeç</button> : undefined}>
         <div className="pad stack">
@@ -170,22 +173,25 @@ function ScriptForm() {
               <div className="row mt8"><button className="btn" type="button" disabled={busy} onClick={resume}>Üretime devam et</button></div>
             </div>
           )}
-          {hasShots && !newProject && <p className="faint small">{revision && revisionText(revision)
-            ? `${revisionText(revision)}. Yalnızca bunların çekimleri etkilenir; silinen paragrafın çekimi filmden çıkar ama kaydı durur.`
+          {hasShots && !newProject && <p className="faint small script-note" title="Silinen paragrafın çekimi filmden çıkar ama kaydı durur.">{revision && revisionText(revision)
+            ? "Yalnızca değişen paragrafların çekimleri etkilenir."
             : "Senaryoda işlenmemiş değişiklik yok."}</p>}
           <NoteBox id="start" />
         </div>
       </Panel>
+      <div className="script-tools" ref={setToolbox} />
+      </div>
 
       <section className="pnl script" data-tour="script-text">
         <header className="pnl-h">
           <h2>Senaryo</h2><span className="meta">{scenes ? `${scenes} sahne · ` : ""}{words} kelime</span>
+          <span className="sc-head" ref={setHead} onMouseDown={(e) => e.preventDefault()} />
           <span className="grow" />
           {stale && <span className="caution small" title="Taslak eski senaryodan başladı; işlersen yeni senaryonun yerine geçer.">Senaryo bu taslaktan sonra değişti</span>}
           {draft && <span className={`small ${kept ? "faint" : "warn"}`} title="Taslak yalnızca bu tarayıcıda saklanır; senaryo işlenince silinir.">{kept ? "Taslak kaydedildi" : "Taslak kaydedilemedi"}</span>}
           {draft && <button className="btn ghost" type="button" disabled={sending} onClick={discard}>{newProject ? "Taslağı sil" : "Değişiklikleri geri al"}</button>}
         </header>
-        <ScriptEditor key={round} value={text} initial={edited} known={known} issue={issue} projectId={owner} onSave={() => void save()} revision={revision}
+        <ScriptEditor key={round} value={text} initial={edited} known={known} issue={issue} projectId={owner} onSave={() => void save()} revision={revision} toolbox={toolbox} head={head}
           onChange={(x, missing, next) => {
             if (edited === null) setBase(project ? project.script_source ?? "" : undefined);
             setScript(x); setEdited(next); setPending(missing); if (issue) { setIssue(null); note("start", ""); }

@@ -1,10 +1,11 @@
 "use client";
-/* Etkileşimli senaryo düzenleyicisi. Yazar düz paragraf yazar; üstteki düğmeler imlecin olduğu paragrafa biçim ekler
+/* Etkileşimli senaryo düzenleyicisi. Yazar düz paragraf yazar; soldaki Biçim kutusunun düğmeleri imlecin olduğu paragrafa biçim ekler
    (CUT TO:, sekans, sahne, konuşma, karakter, nesne) ve biçim metnin içinde tıklanıp değiştirilebilen bir çip olur.
    Senaryo biçimini bilen biri elle de yazabilir ya da yapıştırabilir: satırlar kendiliğinden çipe dönüşür. */
 import {
   Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ClipboardEventHandler, type KeyboardEvent, type KeyboardEventHandler, type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   CONTINUOUS, CUT, HINTS, PREFIXES, TIMES, addScene, addSequence, addSpeech, anchor, backspace, continueAfter, copyOf, cueText, enter, firstIssue, indexOf, insertBefore,
   isBlank, isContinuous, languageOf, leadOf, markTarget, namesIn, paragraph, parseScript, patch, remove, scriptText, settle, toggleCut, upper,
@@ -20,7 +21,7 @@ export interface Issue { id: number; text: string }
 const merge = (a: string[], b: string[]) => [...new Map([...a, ...b].map((x) => [x.toLocaleLowerCase("tr"), x])).values()];
 const fromText = (text: string) => { const b = parseScript(text); return b.length ? b : [paragraph()]; };
 
-export function ScriptEditor({ value, initial, onChange, known, issue, projectId, onSave, revision }: {
+export function ScriptEditor({ value, initial, onChange, known, issue, projectId, onSave, revision, toolbox, head }: {
   value: string;
   /** Geri yüklenen taslağın blokları (`value` onların metnidir); yarım kalan parçaları da taşır. */
   initial?: Block[] | null;
@@ -36,6 +37,10 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
   onSave: () => void;
   /** İşlenmiş senaryoya göre fark (yalnızca çekimleri olan projede). */
   revision: Revision | null;
+  /** Biçim kutusunun çizildiği yer: sol sütun, proje kutusunun altı. */
+  toolbox: HTMLElement | null;
+  /** Değişiklik özetinin yeri: Senaryo başlığı (metin, özet belirince kaymasın). */
+  head: HTMLElement | null;
 }) {
   const [blocks, setBlocks] = useState<Block[]>(() => initial ?? fromText(value));
   const [active, setActive] = useState<number | null>(null);
@@ -257,7 +262,7 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
             )}
             {b.text.trim() && <TranslationMark text={b.text} source={source} onSave={onSave} />}
             <Grow main label="Paragraf" value={b.text} pieces={added(b)} onChange={(x) => set(b.id, { text: x }, "text")}
-              placeholder={blocks.length === 1 || (i === blocks.length - 1 && !blocks.some((x) => x.type === "action" && x.text)) ? "Sahnede ne oluyor? Yazmaya başla; her paragraf ayrı bir çekim olur." : active === b.id ? "Yaz ya da yukarıdan bir biçim seç" : ""}
+              placeholder={blocks.length === 1 || (i === blocks.length - 1 && !blocks.some((x) => x.type === "action" && x.text)) ? "Sahnede ne oluyor? Yazmaya başla; her paragraf ayrı bir çekim olur." : active === b.id ? "Yaz ya da bir biçim seç" : ""}
               onBlur={() => { const next = settle(now.current, b.id); if (next !== now.current) commit(next, `${b.id}:text`); }}
               onPaste={(e) => {
                 const text = e.clipboardData.getData("text/plain");
@@ -289,15 +294,23 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
   return (
     <div className="sc" onKeyDown={keys}>
       {/* Düğmeler odağı almaz: imleç yazılan paragrafta kalır. */}
-      <div className="sc-bar" role="toolbar" aria-label="Senaryo biçimleri" data-tour="script-format" onMouseDown={(e) => e.preventDefault()}>
-        {tools.map((t) => <button key={t.label} type="button" className="sc-chip" title={t.title} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.label}</button>)}
-        <span className="grow" />
-        {summary && <button type="button" className="sc-sum" title="Sıradaki değişikliğe git" disabled={!showChanges} onClick={nextChange}>{summary}</button>}
-        {summary && <button type="button" className="btn ghost" onClick={() => setShowChanges(!showChanges)}
-          title="İşlenmiş senaryodan bu yana yapılan değişiklikler">{showChanges ? "Değişiklikleri gizle" : "Değişiklikleri göster"}</button>}
-        <button type="button" className="btn ghost icon-btn" title="Geri al (⌘Z)" aria-label="Geri al" disabled={!past.current.length} onClick={() => travel(past, future)}><Icon.undo /></button>
-        <button type="button" className="btn ghost icon-btn" title="Yinele (⇧⌘Z)" aria-label="Yinele" disabled={!future.current.length} onClick={() => travel(future, past)}><Icon.redo /></button>
-      </div>
+      {toolbox && createPortal(
+        <section className="pnl" data-tour="script-format" onMouseDown={(e) => e.preventDefault()}>
+          <header className="pnl-h">
+            <h2>Biçim</h2><span className="grow" />
+            <button type="button" className="btn ghost icon-btn" title="Geri al (⌘Z)" aria-label="Geri al" disabled={!past.current.length} onClick={() => travel(past, future)}><Icon.undo /></button>
+            <button type="button" className="btn ghost icon-btn" title="Yinele (⇧⌘Z)" aria-label="Yinele" disabled={!future.current.length} onClick={() => travel(future, past)}><Icon.redo /></button>
+          </header>
+          <div className="sc-tools" role="toolbar" aria-label="Senaryo biçimleri">
+            {tools.map((t) => <button key={t.label} type="button" title={t.title} aria-pressed={t.on} onClick={t.run}>{t.icon}{t.label}</button>)}
+          </div>
+        </section>, toolbox)}
+      {summary && head && createPortal(
+        <>
+          <button type="button" className="sc-sum" title="Sıradaki değişikliğe git" disabled={!showChanges} onClick={nextChange}>{summary}</button>
+          <button type="button" className="btn ghost" onClick={() => setShowChanges(!showChanges)}
+            title="İşlenmiş senaryodan bu yana yapılan değişiklikler">{showChanges ? "Değişiklikleri gizle" : "Değişiklikleri göster"}</button>
+        </>, head)}
       <div className="sc-doc" ref={doc}>
         {blocks.map((b, i) => {
           const m = changes?.marks.get(b.id);
