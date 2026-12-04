@@ -12,8 +12,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { api } from "@/lib/api";
 import { GROUPS } from "@/lib/groups";
-import { isExtraPage, NEEDS_SHOTS, usePanel, type Page } from "@/lib/panel";
+import { isExtraPage, NEEDS_SHOTS, readFlag, usePanel, writeFlag, type Page } from "@/lib/panel";
 import { lockLabel } from "@/lib/series";
+import { softLimitText } from "@/lib/text";
 import { AssetsPage } from "./AssetsPage";
 import { AssistantButton } from "./Assistant";
 import { ImagesPage } from "./ImagesPage";
@@ -123,12 +124,25 @@ function HelpMenu() {
   );
 }
 
+/** Gelip giden uyarı (yönetmen kararı): aynı anahtar için bir kez, ms boyunca görünür; gittiği tarayıcıda hatırlanır. */
+function useBriefly(key: string | null, ms: number): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!key || readFlag(key)) { setOn(false); return; }
+    setOn(true);
+    const t = setTimeout(() => { writeFlag(key, true); setOn(false); }, ms);
+    return () => clearTimeout(t);
+  }, [key, ms]);
+  return on;
+}
+
 function Alerts() {
   const { ov, offline, notes, admin } = usePanel();
   const p = ov?.project;
   const g = notes.global;
   const locked = p?.episode?.locked;
   const [unlocking, setUnlocking] = useState(false);
+  const soft = useBriefly(p?.soft_limited && !p.frozen ? `hg-soft:${p.id}:${p.budget_limit_usd}` : null, 8000);
   return (
     <div className="alerts">
       {offline && <div className="alert offline" role="status">Sunucuya ulaşılamıyor; yeniden deniyorum…</div>}
@@ -140,9 +154,7 @@ function Alerts() {
         </div>
       )}
       {unlocking && <UnlockConfirm onClose={() => setUnlocking(false)} />}
-      {p?.soft_limited && !p.frozen && (
-        <div className="alert soft">Yumuşak bütçe sınırı aşıldı: yeni tam dalga başlatılmıyor, çekimler eldeki adaylarla tamamlanıyor.</div>
-      )}
+      {p && soft && <div className="alert soft" role="status">{softLimitText(p)}</div>}
       {g?.text && <div className={`alert ${g.kind === "err" ? "frozen" : "offline"}`} role="status">{g.text}</div>}
     </div>
   );

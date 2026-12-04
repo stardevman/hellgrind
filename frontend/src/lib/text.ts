@@ -8,6 +8,10 @@ export const usdExact = (n: number | null | undefined) => "$" + Number(n || 0).t
 /** Türkçe ondalıklı tahmin: "0,042 $", "1,25 $" (1 doların altında 3 ondalık). */
 export const usdTr = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? "—" : `${n.toFixed(Math.abs(n) >= 1 ? 2 : 3).replace(".", ",")} $`;
+/** Bütçe azaldı uyarısı (yumuşak sınır). Tek aday modunda üretim bütçe bitene kadar sürer; çoklu modda yeni dalga başlamaz. */
+export const softLimitText = (p: { budget_limit_usd: number; spent_usd: number; reserved_usd: number; settings: { candidate_mode?: string } }) =>
+  `Bütçe azaldı: ${usdTr(Math.max(0, p.budget_limit_usd - p.spent_usd - p.reserved_usd))} kaldı.${
+    p.settings.candidate_mode === "multi" ? " Yeni aday dalgası başlatılmıyor." : ""}`;
 export const num2 = (x: number) => x.toFixed(2).replace(".", ",");
 /** Saniye: "4,5" (tek ondalık). */
 export const sec1 = (x: number) => Number(x || 0).toFixed(1).replace(".", ",");

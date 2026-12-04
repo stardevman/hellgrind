@@ -598,7 +598,7 @@ mesajla gider; "bu çekimde havada uçan bir şey var, düzelt" demek yeter.
 ## Bütçe ve Kill-Switch
 
 - Her çağrı önce `reserve` (atomik, limit aşılacaksa reddeder ve projeyi dondurur), sonra `commit` ya da hata durumunda `release` yapar.
-- `spent ≥ limit × soft_budget_ratio` olunca *yumuşak limit* bayrağı kalkar: yeni tam dalga başlatılmaz, sahneler eldeki adaylarla tamamlanır.
+- `spent ≥ limit × soft_budget_ratio` olunca *yumuşak limit* bayrağı kalkar: çok adaylı modda yeni tam dalga başlatılmaz, sahneler eldeki adaylarla tamamlanır; tek aday modunda üretim bütçe bitene kadar sürer. Panel **Bütçe azaldı** uyarısını bir kez, birkaç saniye gösterir; bütçe artırılınca bayrak iner.
 - Hız bekçisi 30 saniyede bir son 10 dakikanın harcamasına bakar; `max_spend_per_10min` aşılırsa projeyi dondurur. Panel, yeni projeyi bu sınır bütçenin yarısı olacak şekilde açar: yerel motor saniyeler içinde üretir ve Seedance seçilmiş çekimler varsayılan 20 USD sınırını filmin ortasında doldurabilirdi.
 - Bayat rezervasyon toplayıcı 5 dakikada bir, 60 dakikadan eski ve eşi olmayan rezervasyonları iade eder.
 - Fiyatlar `backend/pricing.yaml` dosyasındadır: fal.ai, Higgsfield, ElevenLabs ve Claude fiyatları (Ekim 2026). Periyodik olarak güncelleyin.

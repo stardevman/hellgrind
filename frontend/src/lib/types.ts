@@ -217,6 +217,7 @@ export interface SeriesUpdate { asset_id: string; name: string; type: string; pi
 export interface UpgradeImpact { asset_id: string; name: string; pinned: number | null; current: number; affected: string[]; expected_usd: number; worst_usd: number }
 
 export interface ProjectSettings {
+  candidate_mode?: string;
   soft_budget_ratio: number;
   /** Kare tutma (on twos, 12 çizim/sn görünümü): renk aşamasında uygulanır. */
   on_twos?: boolean;

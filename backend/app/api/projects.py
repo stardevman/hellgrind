@@ -90,6 +90,8 @@ def patch_project(project_id: ProjectId, body: ProjectPatch, s: Session = Depend
     if body.settings:
         p.settings = {**(p.settings or {}), **body.settings}
     s.commit()
+    if body.budget_limit_usd is not None or "soft_budget_ratio" in (body.settings or {}):
+        killswitch.refresh_soft(str(p.id))
     out = project_out(p, s)
     if body.settings and "timeline_lanes" in body.settings:     # iz gizlendi/susturuldu: film yeniden birleşir
         from app.api.sequences import reassemble              # sequences -> projects döngüsünü önlemek için geç import

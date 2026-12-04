@@ -73,6 +73,18 @@ def is_soft_limited(project_id: str) -> bool:
     return bool(r().exists(SOFT.format(project_id)))
 
 
+def refresh_soft(project_id: str) -> None:
+    """Bütçe ya da yumuşak sınırın oranı değişti: uyarı yeni sınıra göre kalkar ya da gelir. (Önceden yalnızca "Üretime devam
+    et" kaldırıyordu: bütçe artırılınca uyarı ve çok adaylı modun dalga durdurması sürüyordu.)"""
+    with session_scope() as s:
+        spent, limit, cfg = s.execute(text("SELECT spent_usd, budget_limit_usd, settings FROM projects WHERE id = :p"),
+                                      {"p": project_id}).one()
+    if float(spent) >= float(limit) * {**DEFAULT_PROJECT_SETTINGS, **(cfg or {})}["soft_budget_ratio"]:
+        r().set(SOFT.format(project_id), "1")
+    else:
+        r().delete(SOFT.format(project_id))
+
+
 def has_running_tasks(project_id: str) -> bool:
     """Projede şu an çalışan (başlamış, bitmemiş) görev var mı. Çöken worker'ın bıraktığı sahne durumunu ayırt eder."""
     return bool(r().scard(TASKS.format(project_id)))
