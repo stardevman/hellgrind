@@ -25,7 +25,7 @@ from app import storage
 from app.budget import killswitch, pricing
 from app.config import project_settings, settings
 from app.db import session_scope
-from app.models import Project, Scene, Variation
+from app.models import Project, Revision, Scene, Variation
 
 log = logging.getLogger("hellgrind.finishing")
 
@@ -243,6 +243,21 @@ def upscale_body(endpoint: str, video_url: str, height: int, fps: float, tier: s
     raise ValueError(f"Bilinmeyen upscale uç noktası: {endpoint}")
 
 
+def _sharp(v: Variation) -> bool:
+    """Klip zaten 1080p: upscale edilmiş ya da o çözünürlükte üretilmiş; yüklenen hazır klipte (logo) dosyaya bakılır."""
+    known = str((v.params or {}).get("resolution") or "").lower()
+    if known:
+        return known == "1080p"
+    if not v.video_key.startswith("external/"):
+        return False
+    os.makedirs(settings.work_dir, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
+        try:
+            return probe(storage.download(v.video_key, os.path.join(tmp, "clip.mp4")))["height"] >= UPSCALE_TARGET_H
+        except Exception:                                 # noqa: BLE001 — okunamayan klip plana girer, görev hatayı söyler
+            return False
+
+
 def upscale_items(s, scope: str, ref_id: str) -> list[Variation]:
     """Upscale edilecek klipler: variation (tek klip), scene (çekimin kazananı), project (1080p altındaki bütün
     kazananlar; son montajdan önce)."""
@@ -252,7 +267,7 @@ def upscale_items(s, scope: str, ref_id: str) -> list[Variation]:
     q = select(Variation).join(Scene, Scene.id == Variation.scene_id).where(Variation.refined_rank == 1,
                                                                             Variation.video_key.is_not(None))
     q = q.where(Variation.scene_id == ref_id) if scope == "scene" else q.where(Scene.project_id == ref_id)
-    return [v for v in s.scalars(q.order_by(Scene.seq_order)) if (v.params or {}).get("resolution") != "1080p"]
+    return [v for v in s.scalars(q.order_by(Scene.seq_order)) if not _sharp(v)]
 
 
 def upscale_plan(s, scope: str, ref_id: str, endpoint: str | None = None) -> dict:
@@ -290,7 +305,8 @@ def run_upscale(project_id: str, variation_id: str, endpoint: str | None = None,
         v = s.get(Variation, variation_id)
         sc = s.get(Scene, v.scene_id)
         sid, code, rank, params = str(sc.id), sc.scene_code, v.refined_rank, dict(v.params or {})
-        tier, engine, key = v.tier, v.engine, v.video_key
+        fixed = s.get(Revision, v.revision_id) if v.revision_id else None
+        tier, engine, key = v.tier, v.engine, fixed.video_key if fixed is not None else v.video_key   # filmdeki klip: elle düzeltilmişse o
     os.makedirs(settings.work_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
         src = storage.download(key, os.path.join(tmp, "src.mp4"))

@@ -195,6 +195,30 @@ def test_upscale_is_a_new_variation_and_colour_matching_is_redone_after_it(seeda
     assert "VISUAL" not in chain and chain[-1] == "MUX" and "LIPSYNC" in chain
 
 
+def test_upscale_uses_the_corrected_clip_and_leaves_ready_1080p_clips_alone(seedance_draft, api, monkeypatch, tmp_path):
+    from app import storage
+    from app.models import Revision
+    from tests.media_utils import make_video
+    pid, ids = seedance_draft
+    fixed_key, logo_key = f"revisions/{ids['S001_SH01']}/r1.mp4", f"external/{ids['S001_SH03']}/logo.mp4"
+    storage.put_file(str(make_video(tmp_path / "r1.mp4", seconds=2.0)), fixed_key)
+    storage.put_file(str(make_video(tmp_path / "logo.mp4", seconds=1.0, size="1920x1080")), logo_key)
+    with session_scope() as s:
+        v = s.scalar(select(Variation).where(Variation.scene_id == ids["S001_SH01"], Variation.refined_rank == 1))
+        rev = Revision(variation_id=v.id, scene_id=v.scene_id, version=1, kind="video", source_key=fixed_key, video_key=fixed_key, content_hash="x")
+        s.add(rev)
+        s.flush()
+        v.revision_id = rev.id
+        logo = s.scalar(select(Variation).where(Variation.scene_id == ids["S001_SH03"], Variation.refined_rank == 1))
+        logo.video_key, logo.params = logo_key, {"source": "external"}
+    plan = api.post(f"/api/projects/{pid}/upscale?dry_run=true").json()
+    assert [i["scene_code"] for i in plan["items"]] == ["S001_SH01", "S001_SH02"]
+    used, scale = [], finishing.scale_local
+    monkeypatch.setattr(finishing, "scale_local", lambda src, dst, fps=None: used.append(finishing.probe(src)["duration_s"]) or scale(src, dst, fps))
+    assert api.post(f"/api/scenes/{ids['S001_SH01']}/upscale").status_code == 200
+    assert used == [pytest.approx(2.0, abs=0.1)]                     # elle düzeltilmiş klip, ilk üretim değil
+
+
 def test_whole_film_upscale_reassembles_only_after_the_last_mux(seedance_draft, api, monkeypatch):
     from app.worker import tasks
     pid, ids = seedance_draft
