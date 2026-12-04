@@ -220,7 +220,7 @@ def fal_estimate(s, sc, cfg: dict, engine: str | None = None) -> dict:
     fp = visual_fingerprint(sc, chars, assets, bible.active_version(s, sc.project_id))
     refs = fal_plan.references(sc, chars, assets, strict_refs(cfg))
     frame = sc.keyframe_key or (sc.board_key if sc.board_hash == fp and sc.board_status == "approved" else None)
-    mode, _ = fal_plan.choose_mode(sc, frame, "upload" if sc.keyframe_key else "board", refs)
+    mode, _ = fal_plan.choose_mode(sc, frame, "upload" if sc.keyframe_key else "board", refs, engine)
     usable = frame or (sc.board_key if sc.board_hash == fp and sc.board_status != "changes_requested" else None)
     frame_usd = pricing.estimate_keyframe("h3", model="qwen_edit") if mode == "i2v" and not usable else 0.0
     images = len(refs) if mode == "ref" else 1

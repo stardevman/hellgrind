@@ -29,9 +29,9 @@ from app.config import project_settings, settings
 from app.core.hashing import seed_for, stable_hash
 from app.engine import fal_plan
 
-LIMIT_S = {"h3max": 15.0, "seedance25": 30.0, "flux3max": 20.0, "magi2": 30.0}
-MAX_IMAGES = {"h3max": 9, "seedance25": 30, "flux3max": 9, "magi2": 10}   # flux3max: referanslar istemde tarif edilir
-MAX_FILES = {"h3max": 12, "seedance25": 50, "flux3max": 2, "magi2": 20}
+LIMIT_S = {"h3max": 15.0, "seedance25": 30.0, "flux3max": 20.0, "magi2": 30.0, "kling4": 30.0}
+MAX_IMAGES = {"h3max": 9, "seedance25": 30, "flux3max": 9, "magi2": 10, "kling4": 9}   # flux3max, kling4: referanslar istemde tarif edilir
+MAX_FILES = {"h3max": 12, "seedance25": 50, "flux3max": 2, "magi2": 20, "kling4": 2}
 # Ses-önce: diyalog karışımı (Ses sayfasındaki geçici ya da final sesler) isteğe ses referansı olarak eklenir. Alan adları
 # şemadandır (tests/data/fal_openapi): H3 Max reference_audio_urls (en çok 3, her biri 2-15 sn), Seedance 2.5 audio_urls
 # (en çok 10, her biri 1,8-30,2 sn), MAGI-2 audio_urls (en çok 5, her biri 2-30 sn, WAV). Parça başına tek karışım
@@ -58,7 +58,7 @@ AUDIO_REF_SENTENCE = {
 }
 CONTINUOUS_SEEDANCE = "The shot starts exactly from @Image1 (the last frame of the previous shot); continue from it."
 CONTINUOUS_H3 = "The video opens exactly on the provided first frame (the last frame of the previous shot); continue from it."
-# Yalnızca image-to-video motorları (FLUX 3 Max): referans görseli yok; parçanın başlangıç karesi yönetmenin yüklediği
+# Yalnızca image-to-video motorları (FLUX 3 Max, Kling 4.0): referans görseli yok; parçanın başlangıç karesi yönetmenin yüklediği
 # kare (lider çekimin keyframe_key'i) ya da sürekli geçişte önceki klibin son karesidir. Kadro istemde tarif edilir.
 OPENING_KEYFRAME = ("The video opens exactly on the provided first frame and animates it: keep its drawing style, "
                     "characters, colors and composition.")
@@ -239,7 +239,8 @@ def scale_lines(chars, assets) -> list[str]:
 
 # ---------- istem ----------
 
-PROMPT_LIMIT = {"h3max": 50000, "seedance25": None, "flux3max": None, "magi2": fal_plan.MAGI2_PROMPT_LIMIT}     # şemadaki prompt maxLength (Seedance'ta sınır yok)
+# şemadaki prompt maxLength (Seedance ve Kling'de sınır yok)
+PROMPT_LIMIT = {"h3max": 50000, "seedance25": None, "flux3max": None, "magi2": fal_plan.MAGI2_PROMPT_LIMIT, "kling4": None}
 CAMERA_WORDS = ("extreme wide", "wide shot", "medium shot", "close-up", "close up", "closeup", "full shot", "long shot",
                 "over-the-shoulder", "over the shoulder", "point-of-view", "ground-level", "ground level", "two-shot")
 SHOT_PLAIN = {"extreme_wide": "extreme wide shot", "wide": "wide shot", "pov": "point-of-view shot",

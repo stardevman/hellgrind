@@ -73,6 +73,10 @@ class Settings(BaseSettings):
     # Şemalar: https://open.higgsfield.ai/models/sand/magi-2/<mod>/api-reference
     higgsfield_magi2_i2v_endpoint: str = "sand/magi-2/image-to-video"
     higgsfield_magi2_ref_endpoint: str = "sand/magi-2/reference-to-video"
+    # Kling 4.0 Higgsfield'da (Aralık 2026): yalnızca image-to-video (ilk kare zorunlu, son kare isteğe bağlı), 3-30 sn,
+    # 720p / 1080p. Çekimde ya da taslak / final motoru olarak seçilir. fal.ai'de de var, yaklaşık %25 daha pahalı.
+    # Şema: https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video/api-reference
+    higgsfield_kling4_i2v_endpoint: str = "kling-video/v4.0/image-to-video"
     video_draft_engine: str = "h3max"          # taslak: yeni çekimlerin motoru (proje ayarı draft_engine önce gelir)
     video_final_engine: str = "seedance25"     # final: "Seedance 2.5 ile yükselt" (proje ayarı final_engine önce gelir)
     h3max_resolution: str = "480P"             # 480P (varsayılan, test aşaması: en ucuz) | 768P | 1080P
@@ -174,6 +178,7 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "seedance25_draft": None,      # proje: Seedance 2.5 taslak (480p); None = Ayarlar'daki SEEDANCE25_DRAFT (açık)
     "seedance25_resolution": None, # proje: taslak kapalıyken Seedance çözünürlüğü; None = Ayarlar'daki SEEDANCE25_RESOLUTION
     "flux3max_resolution": None,   # proje: FLUX 3 Max çözünürlüğü (720p | 1080p); None = 720p
+    "kling4_resolution": None,     # proje: Kling 4.0 çözünürlüğü (720p | 1080p); None = 720p
     "on_twos": False,
     "fps_lock": None,              # kare hızı kilidi: None | "23.976" | "24" | "25" (renk aşamasında her çekim bu hıza)
     "voice_first": False,          # ses-önce: sesi kilitlenmemiş sekansta görüntü üretimi başlamaz

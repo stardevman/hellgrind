@@ -3,25 +3,24 @@
    Senaryo sayfasının sağındaki "Yoğunluk" paneliydi; günlük işte gerekenler (bütçe, video motoru) Senaryo'daki Proje kutusunda. */
 import { Fragment, useState } from "react";
 import { api } from "@/lib/api";
-import { engineChoices } from "@/lib/engines";
+import { defaultResolution, engineChoices, resolutionsFor } from "@/lib/engines";
 import { ENGINE_TR } from "@/lib/i18n";
 import { usePanel } from "@/lib/panel";
 import { NoteBox, Panel } from "./ui";
 
 const RESOLUTIONS = ["480p", "720p"];
-const H3MAX_RESOLUTIONS = ["480P", "768P", "1080P"];
-const SEEDANCE25_RESOLUTIONS = ["480p", "720p", "1080p"];
 
 export function ProductionPanel() {
   const { ov, busy, act, note, meta } = usePanel();
   const cfg = (ov?.project.settings ?? {}) as Record<string, unknown>;
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const fields: { group: string; key: string; label: string; kind: "int" | "res" | "num" | "edit" | "bool" | "seam" | "cand" | "engine" | "h3res" | "sdraft" | "sres"; min?: number; max?: number; step?: string }[] = [
+  const fields: { group: string; key: string; label: string; kind: "int" | "res" | "num" | "edit" | "bool" | "seam" | "cand" | "engine" | "vres" | "sdraft"; engine?: string; min?: number; max?: number; step?: string }[] = [
     { group: "Video motoru", key: "draft_engine", label: "Taslak motoru (yeni çekimler)", kind: "engine" },
     { group: "Video motoru", key: "final_engine", label: "Final motoru (yükseltme)", kind: "engine" },
-    { group: "Video motoru", key: "h3max_resolution", label: "H3 Max çözünürlüğü", kind: "h3res" },
+    { group: "Video motoru", key: "h3max_resolution", label: "H3 Max çözünürlüğü", kind: "vres", engine: "h3max" },
     { group: "Video motoru", key: "seedance25_draft", label: "Seedance 2.5 taslağı (480p önizleme; 7 gün içinde 1080p'ye tamamlanır)", kind: "sdraft" },
-    { group: "Video motoru", key: "seedance25_resolution", label: "Seedance 2.5 çözünürlüğü (yalnızca taslak kapalıyken)", kind: "sres" },
+    { group: "Video motoru", key: "seedance25_resolution", label: "Seedance 2.5 çözünürlüğü (yalnızca taslak kapalıyken)", kind: "vres", engine: "seedance25" },
+    { group: "Video motoru", key: "kling4_resolution", label: "Kling 4.0 çözünürlüğü", kind: "vres", engine: "kling4" },
     { group: "Adaylar", key: "candidate_mode", label: "Aday sayısı (çekim başına)", kind: "cand" },
     { group: "Adaylar", key: "fal_clip_attempts", label: "fal.ai klip denemesi (kalite kapısından kalırsa)", kind: "int", min: 1, max: 5 },
     { group: "Adaylar", key: "probe_n", label: "Test turu aday sayısı", kind: "int", min: 1, max: 200 },
@@ -47,7 +46,7 @@ export function ProductionPanel() {
   const save = () => act(async () => {
     const settings = Object.fromEntries(dirty.map((f) => [f.key, f.kind === "res" || f.kind === "seam" || f.kind === "cand" ? value(f.key)
       : f.kind === "bool" ? value(f.key) === "true" : f.kind === "sdraft" ? (value(f.key) === "" ? null : value(f.key) === "true")
-      : f.kind === "edit" || f.kind === "engine" || f.kind === "h3res" || f.kind === "sres" ? (value(f.key) || null) : Number(value(f.key))]));
+      : f.kind === "edit" || f.kind === "engine" || f.kind === "vres" ? (value(f.key) || null) : Number(value(f.key))]));
     await api.patch(`/projects/${ov!.project.id}`, { settings });
     setDraft({});
     note("settings", "Üretim ayarları kaydedildi; sonraki üretimlerde geçerli.", "ok");
@@ -72,10 +71,10 @@ export function ProductionPanel() {
                         <option key={e.id} value={e.id}>{e.label}</option>
                       ))}
                     </select>
-                  ) : f.kind === "h3res" || f.kind === "sres" ? (
+                  ) : f.kind === "vres" ? (
                     <select value={value(f.key)} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
-                      <option value="">Ayarlar'daki varsayılan ({(f.kind === "h3res" ? meta?.video?.h3max_resolution : meta?.video?.seedance25_resolution) ?? "—"})</option>
-                      {(f.kind === "h3res" ? meta?.video?.h3max_resolutions ?? H3MAX_RESOLUTIONS : meta?.video?.seedance25_resolutions ?? SEEDANCE25_RESOLUTIONS).map((r) => <option key={r} value={r}>{r}</option>)}
+                      <option value="">{f.engine === "kling4" ? "Varsayılan" : "Ayarlar'daki varsayılan"} ({defaultResolution(f.engine!, meta?.video)})</option>
+                      {resolutionsFor(f.engine!, meta?.video).map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                   ) : f.kind === "sdraft" ? (
                     <select value={value(f.key)} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>

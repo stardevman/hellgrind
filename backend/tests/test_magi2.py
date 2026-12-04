@@ -267,6 +267,7 @@ def test_a_5xx_submit_is_retried_once_then_gives_up(hf):
 @pytest.mark.parametrize("status,body,error,match", [
     (401, {"detail": "Invalid credentials"}, PaidCallBlocked, "anahtarı reddedildi"),
     (402, {"detail": "Insufficient credits"}, PaidCallBlocked, "kredisi yetersiz"),
+    (403, {"detail": "model_unavailable"}, PaidCallBlocked, "hesabınıza açık değil"),
     (422, {"detail": [{"loc": ["body", "duration"], "msg": "must be <= 30"}]}, None, "must be <= 30"),
 ])
 def test_account_problems_block_and_validation_errors_are_shown_as_is(hf, status, body, error, match):

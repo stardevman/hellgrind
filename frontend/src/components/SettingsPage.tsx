@@ -7,6 +7,7 @@ import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { api, fetcher } from "@/lib/api";
 import { POLL_MS, usePanel } from "@/lib/panel";
+import { KIND_TR } from "@/lib/i18n";
 import { clock, usd, usdExact } from "@/lib/text";
 import type { PricingTable, ProbeResult, Service, ServiceField, SettingsState } from "@/lib/types";
 import type { ConsentState } from "@/lib/consent";
@@ -26,7 +27,7 @@ function priceRows(id: Service["id"], t: PricingTable | undefined): [string, str
   if (id === "elevenlabs") return [["Konuşma (1000 karakter)", usd(t.tts_per_1k_chars)]];
   if (id === "higgsfield") {
     return Object.entries(t.higgsfield_video ?? {}).flatMap(([engine, row]) => Object.entries(row.per_second).map(
-      ([res, price]): [string, string] => [`${engine === "magi2" ? "MAGI-2" : engine} · ${res} (istenen video saniyesi; ses dahil)`, `$${price}`]));
+      ([res, price]): [string, string] => [`${KIND_TR[engine] ?? engine} · ${res} (istenen video saniyesi)`, `$${price}`]));
   }
   if (id === "anthropic") return [["Girdi (1M token)", usd(t.llm_per_million_tokens.input)], ["Çıktı (1M token)", usd(t.llm_per_million_tokens.output)]];
   const rows: [string, string][] = [];

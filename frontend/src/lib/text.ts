@@ -78,7 +78,7 @@ export const blockedText = (b: Blocked) => b.missing.some((m) => m.status === "n
 
 /** Referans modu: planı onay bekleyen çekimler (render, render-all, senaryo). */
 export const awaitingPlanText = (codes: string[], usd?: number) =>
-  `Plan onayı bekliyor: ${codes.join(", ")}${usd != null ? ` (tahmini ~${usdTr(usd)})` : ""}. Denetçideki fal.ai video bölümünden planı inceleyip onaylayın.`;
+  `Plan onayı bekliyor: ${codes.join(", ")}${usd != null ? ` (tahmini ~${usdTr(usd)})` : ""}. Denetçideki video bölümünden planı inceleyip onaylayın.`;
 
 /** Ses-önce: sekansın sesi kilitlenmeden görüntü üretilmez. */
 export const awaitingVoiceText = (codes: string[]) =>

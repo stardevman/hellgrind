@@ -404,9 +404,7 @@ def fal_setup(s, ctx: Ctx, scene, chars, assets, style, composed, cfg: dict) -> 
     engine = scene.engine
     refs = fal_plan.references(scene, chars, assets, strict_refs(cfg), fal_plan.max_references(engine))
     frame_key, frame_source = fal_plan.start_frame(scene, ctx.visual_hash)
-    mode, reason = fal_plan.choose_mode(scene, frame_key, frame_source, refs)
-    if engine in fal_plan.I2V_ONLY:
-        mode = "i2v"
+    mode, reason = fal_plan.choose_mode(scene, frame_key, frame_source, refs, engine)
     if mode == "i2v" and not frame_key:
         frame_key = keyframe_of(scene, ctx.visual_hash)   # açık i2v: kalite kapısından geçmiş güncel kare
     last_key, last_kind = last_frame_of(s, scene, style.version if style else None, cfg) \
@@ -537,7 +535,7 @@ def keyframe_of(scene, fp: str) -> str | None:
     yoksa Seedance her varyasyon için kendi Flux karesini üretir (önce görsel, sonra video)."""
     from app.engine.storyboard import SHARED_SOURCES, clean_key
     engine = scene.engine or "h3"
-    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2"):
+    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2", "kling4"):
         return None
     if scene.keyframe_key:
         return scene.keyframe_key
@@ -587,7 +585,7 @@ def current_conditioning(s, scene) -> str | None:
         from app.core.h3mode import strict_refs
         frame_key, source = fal_plan.start_frame(scene, fp)
         mode, _ = fal_plan.choose_mode(scene, frame_key, source, fal_plan.references(scene, chars, assets,
-                                                                                     strict_refs(cfg)))
+                                                                                     strict_refs(cfg)), scene.engine)
         keyframe_key = (frame_key or keyframe_key) if mode == "i2v" else None
         last_key, last_kind = last_frame_of(s, scene, style, cfg) if keyframe_key else (None, None)
         return conditioning(s, scene, keyframe_key, last_key, last_kind)
@@ -781,10 +779,12 @@ def keyframe_blocks(project_id: str, scene_id: str) -> bool:
         from app.engine.scene_parts import active, reference_mode
         if active(engine) or reference_mode():
             return False                                  # referans modu: hiçbir kare çizilmez
-        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2") or (scene.method or "generate") != "generate" \
+        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2", "kling4") \
+                or (scene.method or "generate") != "generate" \
                 or (engine == "h3" and effective_mode(scene, chars, assets) == "ref2va"):
             return False                                  # Ref2VA ilk kareyi kullanmaz: kare çizilmez
-        if fal_plan.is_fal(engine) and scene.h3_mode != "fl2va":
+        frame_only = engine in fal_plan.I2V_ONLY          # referans görseli almaz: başlangıç karesi olmadan üretilmez
+        if fal_plan.is_fal(engine) and scene.h3_mode != "fl2va" and not frame_only:
             return False                                  # fal otomatik mod: onaylı kare yoksa reference-to-video'
         if fal_plan.is_fal(engine):
             engine = "h3"                                 # açık image-to-video: kare H3 FL2VA gibi çizilir
@@ -807,6 +807,9 @@ def keyframe_blocks(project_id: str, scene_id: str) -> bool:
     with session_scope() as s:
         scene = s.get(Scene, scene_id)
         problem = keyframe_problem(scene, fp)
+        if problem is None and frame_only and keyframe_of(scene, fp) is None:
+            problem = (f"{fal_plan.ENGINE_TR[scene.engine]} başlangıç karesi ister: Denetçi › Üretim'den çekimin ilk karesini "
+                       "yükleyin ya da başka bir motor seçin.")
         parent = parent_of(s, scene) if chain_enabled() else None
         if problem is None and parent is not None and not scene.keyframe_key:
             if parent.board_status == "changes_requested":   # zincir durdu: eski kareden video üretilmez

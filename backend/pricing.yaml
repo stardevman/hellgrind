@@ -43,6 +43,9 @@ higgsfield_video:
   magi2:              # MAGI-2 (sand/magi-2/*): istenen video saniyesi × 0,08 $ (model sayfası 2026-12-02; varsayılan 5 sn
                       # = 0,40 $). Yalnızca 1080p; üretilen ses fiyata dahil. Hesap başına aynı anda tek üretim.
     per_second: {"1080p": 0.08}
+  kling4:             # Kling 4.0 (kling-video/v4.0/image-to-video): istenen video saniyesi başına (model sayfası ve
+                      # /estimate ucu, 2026-12-04). HDR ve 4K kullanılmaz. fal.ai'de aynı model 0,157 / 0,235 $/sn.
+    per_second: {"720p": 0.1257, "1080p": 0.1879}
 # Upscale (onaylanmış klipleri 1080p'ye çıkarma; ayrı adım). Çıktı karesi 1920x1080 = 2,07 MP, kaynak fps (24).
 upscale:
   fal-ai/bytedance-upscaler/upscale/video:     # 30 fps'e kadar saniye başına; 60 fps'te 2 kat, "pro" 10 kat

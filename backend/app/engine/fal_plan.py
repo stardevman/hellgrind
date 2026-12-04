@@ -27,6 +27,10 @@ Mod (çekim başına; `scenes.h3_mode` alanı: fl2va = image-to-video, ref2va = 
   reference-to-video: image_urls (en çok 10), video_urls (en çok 5), audio_urls (en çok 5); image_url ALMAZ: önceki klibin
   son karesi Seedance'taki gibi image_urls'ün başına gider. İstemde görsellere atıf sözdizimi belgelenmemiş: H3 Max gibi
   sıra numarasıyla ("Image 1") yazılır.
+- Kling 4.0 (Higgsfield'da; 2026-12-04, open.higgsfield.ai API referansı ve ücretsiz /estimate ucuyla doğrulandı): hatta
+  YALNIZCA image-to-video. image_url (zorunlu), end_image_url, prompt, duration TAM SAYI (3-30), resolution 720p/1080p.
+  aspect_ratio yok (tuval kareyi izler); ses, tohum ve negatif istem alanı yok: aynı istek her seferinde başka video verir,
+  çıktının sesi model sesi kapalıysa indirilirken silinir.
 """
 import hashlib
 import math
@@ -39,14 +43,14 @@ from app.config import project_settings, settings
 
 # Planlı video motorları: istem, referans, gövde ve maliyet bu modülden. Adı tarihsel: MAGI-2 fal.ai'de değil, Higgsfield'da
 # çalışır (platform()); aynı plan, kuru çalıştırma, sahne parçası ve bütçe yolunu kullanır.
-FAL_ENGINES = ("h3max", "seedance25", "flux3max", "magi2")
-HIGGSFIELD_ENGINES = ("magi2",)                # Higgsfield kuyruğunda (HIGGSFIELD_KEY); diğerleri fal.ai'de (FAL_KEY)
-I2V_ONLY = ("flux3max",)                       # referans görseli almayan, yalnızca başlangıç karesiyle çalışan motorlar
+FAL_ENGINES = ("h3max", "seedance25", "flux3max", "magi2", "kling4")
+HIGGSFIELD_ENGINES = ("magi2", "kling4")       # Higgsfield kuyruğunda (HIGGSFIELD_KEY); diğerleri fal.ai'de (FAL_KEY)
+I2V_ONLY = ("flux3max", "kling4")              # referans görseli almayan, yalnızca başlangıç karesiyle çalışan motorlar
 # reference-to-video'su image_url almayan motorlar: önceki klibin son karesi image_urls'ün başında (@Image1 / Image 1)
 FRAME_IN_REFS = ("seedance25", "magi2")
-H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "magi2")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
+H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "magi2", "kling4")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
 ENGINE_TR = {"h3max": "MiniMax H3 Max (fal.ai)", "seedance25": "Seedance 2.5 (fal.ai)", "flux3max": "FLUX 3 Max (fal.ai)",
-             "magi2": "MAGI-2 (Higgsfield)",
+             "magi2": "MAGI-2 (Higgsfield)", "kling4": "Kling 4.0 (Higgsfield)",
              "seedance": "Seedance 2.0 fast (fal.ai)", "h3": "MiniMax H3 (eski)", "fal_wan": "Wan 2.2 (fal.ai)",
              "higgsfield": "Higgsfield"}
 MODE_TR = {"i2v": "image-to-video", "ref": "reference-to-video"}
@@ -69,8 +73,11 @@ MAGI2_SECONDS = (4, 30)
 MAGI2_RESOLUTIONS = ("1080p",)
 MAGI2_MAX_REFERENCES = 10             # image_urls en çok 10 (video_urls 5, audio_urls 5)
 MAGI2_PROMPT_LIMIT = 15000
+KLING4_SECONDS = (3, 30)
+KLING4_RESOLUTIONS = ("720p", "1080p")
 # kuyruk + üretim; aşılınca bir kez daha beklenir. MAGI-2: hesap başına aynı anda tek üretim, fazlası kuyrukta bekler.
-TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600, "magi2": 1200}
+# Kling 4.0: 6 sn'lik 720p klip 5 dakika sürdü (2026-12-04 denemesi).
+TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600, "magi2": 1200, "kling4": 1200}
 TYPE_ORDER = {"character": 0, "prop": 1, "location": 2}
 
 
@@ -85,7 +92,7 @@ def is_fal(engine: str | None) -> bool:
 
 
 def platform(engine: str | None) -> str:
-    """Motorun çalıştığı servis: "higgsfield" (MAGI-2) ya da "fal"."""
+    """Motorun çalıştığı servis: "higgsfield" (Kling 4.0, MAGI-2) ya da "fal"."""
     return "higgsfield" if engine in HIGGSFIELD_ENGINES else "fal"
 
 
@@ -122,9 +129,9 @@ def resolution(engine: str, scene=None, cfg: dict | None = None) -> str:
             if value.upper() in H3_RESOLUTIONS:
                 return value.upper()
         return "480P"
-    if engine == "flux3max":
-        for value in (raw, cfg.get("flux3max_resolution") or ""):
-            if value.lower() in FLUX3_RESOLUTIONS:
+    if engine in ("flux3max", "kling4"):            # ikisi de 720p / 1080p; varsayılan ucuz olanı
+        for value in (raw, cfg.get(f"{engine}_resolution") or ""):
+            if value.lower() in (FLUX3_RESOLUTIONS if engine == "flux3max" else KLING4_RESOLUTIONS):
                 return value.lower()
         return "720p"
     if engine == "magi2":                           # şema yalnızca 1080p
@@ -149,7 +156,7 @@ def norm_resolution(engine: str, value: str | None) -> str:
     if engine == "h3max":
         mapped = {"480P": "480P", "720P": "768P", "768P": "768P", "1080P": "1080P"}.get(raw.upper())
         return mapped or resolution(engine)
-    if engine == "flux3max":
+    if engine in ("flux3max", "kling4"):
         mapped = {"480p": "720p", "720p": "720p", "768p": "720p", "1080p": "1080p"}.get(raw.lower())
         return mapped or resolution(engine)
     if engine == "magi2":
@@ -167,6 +174,8 @@ def request_seconds(engine: str, duration_s: float) -> float | str:
         return int(min(FLUX3_SECONDS[1], max(FLUX3_SECONDS[0], math.ceil(d - 1e-6))))
     if engine == "magi2":                           # tam sayı 4-30: kısa çekim 4 sn üretilir (istenen süre faturada)
         return int(min(MAGI2_SECONDS[1], max(MAGI2_SECONDS[0], math.ceil(d - 1e-6))))
+    if engine == "kling4":                          # tam sayı 3-30
+        return int(min(KLING4_SECONDS[1], max(KLING4_SECONDS[0], math.ceil(d - 1e-6))))
     return str(int(min(SEEDANCE_SECONDS[1], max(SEEDANCE_SECONDS[0], math.ceil(d - 1e-6)))))
 
 
@@ -300,8 +309,11 @@ def start_frame(scene, fp: str | None) -> tuple[str | None, str | None]:
     return None, None
 
 
-def choose_mode(scene, frame_key: str | None, frame_source: str | None, refs: list[Ref]) -> tuple[str, str]:
-    """(i2v | ref, Türkçe gerekçe)."""
+def choose_mode(scene, frame_key: str | None, frame_source: str | None, refs: list[Ref],
+                engine: str | None = None) -> tuple[str, str]:
+    """(i2v | ref, Türkçe gerekçe). engine: referans görseli almayan motorda (I2V_ONLY) çekimin seçimi ne olursa olsun i2v."""
+    if engine in I2V_ONLY:
+        return "i2v", f"{ENGINE_TR[engine]} yalnızca image-to-video: başlangıç karesi videonun ilk karesidir."
     explicit = getattr(scene, "h3_mode", None)
     if explicit == "ref2va":
         return "ref", "Yönetmen reference-to-video seçti: karakter, nesne ve mekân referansları gider."
@@ -389,6 +401,13 @@ def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_:
         if seed is not None:
             args["seed"] = int(seed)
         return settings.fal_flux3max_i2v_endpoint, args
+    if engine == "kling4":                              # Higgsfield; oran, ses, tohum ve negatif istem alanı yok
+        args = {"prompt": prompt, "duration": seconds, "resolution": resolution_}
+        if image_url:
+            args["image_url"] = image_url
+        if end_image_url:
+            args["end_image_url"] = end_image_url
+        return settings.higgsfield_kling4_i2v_endpoint, args
     if engine == "magi2":                               # Higgsfield; negatif istem yok, ses fiyata dahil
         args = {"prompt": prompt[:MAGI2_PROMPT_LIMIT], "duration": seconds, "resolution": "1080p",
                 "aspect_ratio": "16:9", "generate_audio": bool(audio_)}
@@ -508,9 +527,7 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     fp = visual_fingerprint(scene, chars, assets, version)
     refs = references(scene, chars, assets, strict_refs(cfg), max_references(engine))
     frame_key, frame_source = start_frame(scene, fp)
-    mode, reason = choose_mode(scene, frame_key, frame_source, refs)
-    if engine in I2V_ONLY:
-        mode, reason = "i2v", f"{ENGINE_TR[engine]} yalnızca image-to-video: başlangıç karesi videonun ilk karesidir."
+    mode, reason = choose_mode(scene, frame_key, frame_source, refs, engine)
     notes = []
     if mode == "i2v" and not frame_key:
         from app.engine.iteration import keyframe_of

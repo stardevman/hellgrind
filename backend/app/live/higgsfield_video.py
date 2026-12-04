@@ -1,6 +1,6 @@
-"""ÜCRETLİ: MAGI-2 (Sand AI) Higgsfield kuyruğunda (https://api.higgsfield.ai). Bu modül testlerde yalnızca sahte httpx
-taşıyıcısıyla çalışır; canlı üretim yönetmenin ayrıca onayıyla yapılır. Her giriş noktası önce `guard("higgsfield_key")`
-çağırır: ücretsiz modda ya da anahtar boşken hiçbir istek gitmez.
+"""ÜCRETLİ: Kling 4.0 ve MAGI-2 (Sand AI) Higgsfield kuyruğunda (https://api.higgsfield.ai). Bu modül testlerde yalnızca
+sahte httpx taşıyıcısıyla çalışır; canlı üretim yönetmenin ayrıca onayıyla yapılır. Her giriş noktası önce
+`guard("higgsfield_key")` çağırır: ücretsiz modda ya da anahtar boşken hiçbir istek gitmez.
 
 İstek gövdesi, kuru çalıştırmanın gösterdiğiyle aynı fonksiyondan gelir (app/engine/fal_plan.body); istem, referanslar ve
 bütçe fal.ai motorlarıyla ortaktır, yalnızca kuyruk farklıdır:
@@ -16,11 +16,11 @@ bütçe fal.ai motorlarıyla ortaktır, yalnızca kuyruk farklıdır:
   gönderilir.
 - **Sürdürme:** gönderilen işin kimliği fal.ai yolundaki gibi Redis'e ve çekime (`scenes.fal_request`) yazılır
   (app/live/fal_queue: iş kaydı ortak). Görev yeniden teslim edilirse aynı gövde yeniden gönderilmez.
-- **Hatalar:** 401/403 (anahtar) ve 402 (kredi) -> PaidCallBlocked; diğer 4xx -> HiggsfieldRejected (yeniden denenmez,
-  mesaj denetçide); 5xx ve ağ -> iş en çok bir kez yeniden gönderilir (aynı Idempotency-Key). Zaman aşımında aynı iş bir
-  süre daha beklenir, yine bitmezse iptal edilir (iptal yalnızca kuyruktaki işte çalışır; başlamış iş biter ve
-  ücretlenir). Kill-Switch dondurursa kuyruktaki iş iptal edilir.
-- **Bedel:** istenen video saniyesi × saniye ücreti (pricing.yaml › higgsfield_video.magi2; yalnızca 1080p, ses dahil).
+- **Hatalar:** 401 (anahtar), 402/403 (bakiye) ve 403 model_unavailable (model hesaba açık değil) -> PaidCallBlocked;
+  diğer 4xx -> HiggsfieldRejected (yeniden denenmez, mesaj denetçide); 5xx ve ağ -> iş en çok bir kez yeniden gönderilir
+  (aynı Idempotency-Key). Zaman aşımında aynı iş bir süre daha beklenir, yine bitmezse iptal edilir (iptal yalnızca
+  kuyruktaki işte çalışır; başlamış iş biter ve ücretlenir). Kill-Switch dondurursa kuyruktaki iş iptal edilir.
+- **Bedel:** istenen video saniyesi × çözünürlüğün saniye ücreti (pricing.yaml › higgsfield_video).
   Higgsfield yanıtı fatura tutarı döndürmez: kesin tutar Higgsfield konsolundadır.
 - **Çıktı:** CDN adresi 7 gün sonra silinir: sonuç gelir gelmez indirilir (çağıran nesne deposuna yazar).
 """
@@ -160,13 +160,17 @@ def client() -> Client:
 # ---------- sınıflandırma ----------
 
 def account_problem(exc: BaseException) -> str | None:
-    """Hesap kaynaklı, yeniden denemeyle düzelmeyen hatalar için yönetmene Türkçe açıklama (anahtar, kredi)."""
+    """Hesap kaynaklı, yeniden denemeyle düzelmeyen hatalar için yönetmene Türkçe açıklama (model erişimi, bakiye, anahtar).
+    Higgsfield'de 401 kimlik, 403 bakiye hatasıdır; hesaba açık olmayan model de 403 döner (model_unavailable)."""
     status = getattr(exc, "status_code", None)
     text = str(exc).lower()
-    if status == 402 or "insufficient" in text or "credit" in text or "balance" in text:
+    if "model_unavailable" in text:
+        return ("Bu video modeli Higgsfield hesabınıza açık değil (model_unavailable); anahtarınızda sorun yok. Çekime başka "
+                f"bir motor seçin ya da Higgsfield'den modele erişim isteyin. {CHARGE_NOTE}")
+    if status in (402, 403) or "insufficient" in text or "credit" in text or "balance" in text:
         return ("Higgsfield kredisi yetersiz: Higgsfield konsolundan (console.higgsfield.ai) kredi yükleyin, sonra çekimi "
-                f"yeniden üretin. {CHARGE_NOTE}")
-    if status in (401, 403):
+                f"yeniden üretin. Higgsfield'in yanıtı: {getattr(exc, 'detail', exc)}. {CHARGE_NOTE}")
+    if status == 401:
         return ("Higgsfield anahtarı reddedildi: Ayarlar › Higgsfield'da anahtarın KEY_ID:KEY_SECRET biçiminde girildiğini ve "
                 f"\"Bağlantıyı sına\" sonucunu kontrol edin. {CHARGE_NOTE}")
     return None
@@ -402,8 +406,8 @@ class HiggsfieldVideoProvider(FalVideoProvider):
     def billed(self, req: GenRequest, args: dict, measured: dict) -> dict:
         """İstenen süre faturalanır (model sayfası: "per second of requested video")."""
         from app.budget import pricing
-        c = pricing.magi2_cost(self.resolution(req.resolution), float(args.get("duration") or
-                                                                      fal_plan.billed_seconds(self.engine, req.duration_s)))
+        c = pricing.higgsfield_cost(self.engine, self.resolution(req.resolution), float(
+            args.get("duration") or fal_plan.billed_seconds(self.engine, req.duration_s)))
         return {"usd": c["usd"], "seconds": c["duration_s"], "per_second_usd": c["per_second_usd"]}
 
     def generate(self, req: GenRequest) -> GenResult:

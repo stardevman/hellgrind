@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioValue, defaultResolution, engineChoices, engineShort, isFal, modeValue, parseDuration, resolutionValue, resolutionsFor } from "@/lib/engines";
+import { audioValue, defaultResolution, engineChoices, engineShort, frameOnly, isFal, modeValue, parseDuration, platformOf, resolutionValue, resolutionsFor } from "@/lib/engines";
 import { ENGINE_CHOICES, ENGINE_TR } from "@/lib/i18n";
 import { usdTr } from "@/lib/text";
 import type { VideoMeta } from "@/lib/types";
@@ -29,6 +29,14 @@ describe("video motorları", () => {
   it("kuru çalıştırma ve yükseltme yalnızca fal motorlarında", () => {
     expect(isFal("h3max") && isFal("seedance25")).toBe(true);
     expect(isFal("h3") || isFal("seedance") || isFal(null)).toBe(false);
+  });
+  it("Kling 4.0 seçilebilir, Higgsfield'da çalışır ve yalnızca ilk kareden üretir", () => {
+    expect(ENGINE_CHOICES).toContain("kling4");
+    expect(isFal("kling4")).toBe(true);
+    expect([platformOf("kling4"), platformOf("magi2"), platformOf("h3max")]).toEqual(["Higgsfield", "Higgsfield", "fal.ai"]);
+    expect([frameOnly("kling4"), frameOnly("magi2"), frameOnly("h3max")]).toEqual([true, false, false]);
+    expect(resolutionsFor("kling4", video)).toEqual(["720p", "1080p"]);
+    expect(defaultResolution("kling4", video)).toBe("720p");
   });
   it("motorun çözünürlükleri ve Ayarlar'daki varsayılanı", () => {
     expect(resolutionsFor("h3max")).toEqual(["480P", "768P", "1080P"]);

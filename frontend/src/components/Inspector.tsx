@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { ApiError, api, fetcher } from "@/lib/api";
 import { candidates, defaultSelection, parseIds } from "@/lib/compare";
-import { audioValue, defaultResolution, engineChoices, engineShort, isFal, modeValue, parseDuration, resolutionValue, resolutionsFor } from "@/lib/engines";
+import { audioValue, defaultResolution, engineChoices, engineShort, frameOnly, isFal, modeValue, parseDuration, platformOf, resolutionValue, resolutionsFor } from "@/lib/engines";
 import { ANOMALY_TR, ASTATUS_TR, BOARD_SOURCE_TR, EMOTION_COLOR, EMOTION_TR, ENGINE_TR, FAL_MODE_CHOICES, FAL_MODE_TR, FAL_STATUS_TR, H3_MODE_TR, KEYFRAME_MODEL_TR, METHOD_TR, TRANSITION_TR, MOVE_TR, SHOT_TR, TYPE_TR } from "@/lib/i18n";
 import { BOUNDARY_NOTE, SHOT_ONLY_LABEL, adoptText, boundarySources, cutsText, mixActions, promoteText, sceneEngineText, shotBoundaries, shotEngineText, wholeSceneSwitch } from "@/lib/mixing";
 import { usePanel } from "@/lib/panel";
@@ -172,7 +172,7 @@ function Shot({ sc }: { sc: Scene }) {
         <dt>Motor</dt>
         <dd>
           <select value={sc.engine ?? meta?.video?.draft_engine ?? "h3max"} disabled={busy || frozen} aria-label="Video motoru"
-            title={frozen ? FROZEN_TITLE : "H3 Max (fal.ai) taslak, Seedance 2.5 (fal.ai) final; Seedance 2.0 fast yalnızca seçtiğiniz çekimlerde."}
+            title={frozen ? FROZEN_TITLE : "H3 Max (fal.ai) taslak, Seedance 2.5 (fal.ai) final; Kling 4.0 (Higgsfield) ilk kareden; Seedance 2.0 fast yalnızca seçtiğiniz çekimlerde."}
             onChange={(e) => pickEngine(e.target.value)}>
             {engines.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
           </select>
@@ -548,7 +548,8 @@ function H3({ sc, fal = false }: { sc: Scene; fal?: boolean }) {
             onClick={redrawChain}>{requested ? "Bu kareyi ve sonrakileri yeniden çiz" : `Sonraki ${sc.chain_redraw!.length} kareyi yeniden çiz`}</button>
         </div>
       )}
-      <p className="faint small">{fal ? "Onaylı başlangıç karesi varsa image-to-video bu kareden başlar; yoksa reference-to-video referans görsellerini kullanır."
+      <p className="faint small">{frameOnly(sc.engine ?? "") ? "Video bu kareden başlar; bu motor başlangıç karesi olmadan üretmez."
+        : fal ? "Onaylı başlangıç karesi varsa image-to-video bu kareden başlar; yoksa reference-to-video referans görsellerini kullanır."
         : "Aynı seed farklı çözünürlükte farklı kompozisyon verir; test turu ve tam tur bu ilk kareden başlar."}</p>
       {sc.end_board_url && (
         <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 10, alignItems: "start" }}>
@@ -628,8 +629,9 @@ function H3({ sc, fal = false }: { sc: Scene; fal?: boolean }) {
   );
 }
 
-/** fal.ai video (H3 Max, Seedance 2.5): koşul (image-to-video / reference-to-video), çözünürlük, süre, model sesi,
-    tahmini maliyet, referans numaralandırması, bekleyen iş ve kuru çalıştırma (istek gövdesi; fal.ai'ye gidilmez). */
+/** Planlı video motoru (fal.ai: H3 Max, Seedance 2.5; Higgsfield: Kling 4.0, MAGI-2): koşul (image-to-video /
+    reference-to-video), çözünürlük, süre, model sesi, tahmini maliyet, referans numaralandırması, bekleyen iş ve kuru
+    çalıştırma (istek gövdesi; servise gidilmez). */
 function FalVideo({ sc }: { sc: Scene }) {
   const { busy, frozen, act, note, meta, ov } = usePanel();
   const plan = useFalPlan(sc);
@@ -655,20 +657,20 @@ function FalVideo({ sc }: { sc: Scene }) {
   const res = resolutionsFor(engine, meta?.video);
   const cfg = (ov?.project.settings ?? {}) as Record<string, unknown>;
   const draftOn = engine === "seedance25" && Boolean(plan?.draft ?? (cfg.seedance25_draft as boolean | null | undefined) ?? meta?.video?.seedance25_draft);
-  const projectRes = (engine === "h3max" ? cfg.h3max_resolution : engine === "seedance25" ? cfg.seedance25_resolution : null) as string | null | undefined;
+  const projectRes = cfg[`${engine}_resolution`] as string | null | undefined;
   const autoRes = draftOn ? "taslak 480p" : projectRes || defaultResolution(engine, meta?.video);
   const mode = plan?.mode ? FAL_MODE_TR[plan.mode] : "…";
   const req = sc.fal_request;
   const refs = plan?.references ?? [];
   return (
-    <Section title="fal.ai video" meta={`${engineShort(engine, sc.engine_label ?? undefined)} · ${refMode ? (plan?.part ? `${plan.part.length} çekim, tek istek` : "plan") : mode}`}>
-      {!refMode && <><label className="field">Koşul
-        <select value={modeValue(sc)} disabled={busy || frozen} aria-label="fal.ai video koşulu" title={frozen ? FROZEN_TITLE : undefined}
+    <Section title={`${platformOf(engine)} video`} meta={`${engineShort(engine, sc.engine_label ?? undefined)} · ${refMode ? (plan?.part ? `${plan.part.length} çekim, tek istek` : "plan") : mode}`}>
+      {!refMode && <>{!frameOnly(engine) && <label className="field">Koşul
+        <select value={modeValue(sc)} disabled={busy || frozen} aria-label="Video koşulu" title={frozen ? FROZEN_TITLE : undefined}
           onChange={(e) => patch({ h3_mode: e.target.value }, e.target.value === "auto" ? "koşul otomatik" : `koşul ${FAL_MODE_CHOICES[e.target.value]}`)}>
           <option value="auto">Otomatik (şu an: {mode})</option>
           {Object.entries(FAL_MODE_CHOICES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-      </label>
+      </label>}
       {plan?.reason && <p className="faint small">{plan.reason}</p>}</>}
       <div className="form-row" data-tour="shot-video">
         <label className="field">Çözünürlük
@@ -703,7 +705,7 @@ function FalVideo({ sc }: { sc: Scene }) {
           {plan && <PlanFinishing plan={plan} />}
         </>}
         {req && <>
-          <dt>fal.ai işi</dt>
+          <dt>{platformOf(req.engine ?? engine)} işi</dt>
           <dd>
             <span className={`st ${req.status === "failed" ? "bad" : req.status === "completed" ? "ok" : "work"}`}>{FAL_STATUS_TR[req.status ?? ""] ?? req.status ?? "—"}</span>
             {req.request_id && <div className="mono small faint" style={{ overflowWrap: "anywhere" }}>{req.request_id}</div>}
@@ -711,7 +713,7 @@ function FalVideo({ sc }: { sc: Scene }) {
           </dd>
         </>}
       </dl>
-      {!refMode && refs.length > 0 && <>
+      {!refMode && !frameOnly(engine) && refs.length > 0 && <>
         <h4 className="small dim">Referans numaraları ({refs.length})</h4>
         <ol className="lines">
           {refs.map((r) => <li key={`${r.token}-${r.key}`}><span className="mono">{r.token}</span> → {r.name} <span className="faint small">({TYPE_TR[r.kind] ?? r.kind})</span></li>)}
@@ -972,7 +974,7 @@ export function SplitView({ split, codes, code, segment, planned }: {
 function DryRun({ r }: { r: FalPlan }) {
   return (
     <div className="stack">
-      <div className="note ok">Kuru çalıştırma: fal.ai'ye hiçbir istek gönderilmedi; hiçbir şey kuyruğa verilmedi ve hiçbir dosya yüklenmedi.</div>
+      <div className="note ok">Kuru çalıştırma: hiçbir servise istek gönderilmedi; hiçbir şey kuyruğa verilmedi ve hiçbir dosya yüklenmedi.</div>
       {(r.disabled || r.note || r.message) && <p className="warn small">{r.message || r.note}</p>}
       <dl className="kv">
         {r.endpoint && <><dt>Uç nokta</dt><dd className="mono small" style={{ overflowWrap: "anywhere" }}>{r.endpoint}</dd></>}

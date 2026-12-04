@@ -642,7 +642,7 @@ işaretlenir. API: `GET /api/history`, `GET /api/history/summary`, `GET /api/his
 
 Alt banttaki **Ayarlar** düğmesi (ya da mod rozeti) yönetici modunda bütün ücretli servisleri tek yerde gösterir ve düzenletir:
 
-- **Servisler:** fal.ai (video: H3 Max ve Seedance; kareler, previs aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: MAGI-2 video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
+- **Servisler:** fal.ai (video: H3 Max ve Seedance; kareler, previs aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: Kling 4.0 ve MAGI-2 video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
   (varsayılana dönme ve model sayfası bağlantısıyla), motor seçimi (`TTS_ENGINE`, `HERMES_MODE`), kullanıldığı yerler, ilgili
   fiyatlar, bugüne kadarki harcama ve sağlayıcının hesap paneli bağlantısı.
 - **Çalışma modu:** ücretsiz moddan ücretli moda geçiş, kutuya **ücretli moda geç** yazılarak onaylanır ve herhangi bir projede
@@ -904,19 +904,35 @@ referans görselleri ve senaryodan üretilir.
 - **Seedance 2.5 ile yükselt:** tek adımlı onay (tahmini toplam gösterilir); referans modunda bütün sahne yükseltilir, bu
   onay final planlarının onayıdır. Tahmin kalan bütçeyi aşarsa reddedilir.
 
-## Video motoru: MAGI-2 (Higgsfield) — isteğe bağlı
+## Higgsfield motorları: Kling 4.0 ve MAGI-2 — isteğe bağlı
 
-fal.ai'ye ek olarak Sand AI'ın **MAGI-2** modeli Higgsfield'in API'siyle kullanılabilir (motor kimliği `magi2`). Varsayılan
-değildir; şu yollardan biriyle seçilir:
+fal.ai'ye ek olarak iki model Higgsfield'in API'siyle kullanılabilir: **Kling 4.0** (motor kimliği `kling4`) ve Sand AI'ın
+**MAGI-2**'si (`magi2`). Varsayılan değildirler; şu yollardan biriyle seçilirler:
 
-- **Ayarlar › fal.ai › Taslak / Final video motoru:** `VIDEO_DRAFT_ENGINE=magi2` (yeni çekimler) ya da
-  `VIDEO_FINAL_ENGINE=magi2` ("MAGI-2 ile yükselt").
-- **Proje ayarı:** `draft_engine: "magi2"` / `final_engine: "magi2"`.
-- **Çekim denetçisi:** motor seçicide "MAGI-2 (Higgsfield)".
+- **Çekim denetçisi:** motor seçicide "Kling 4.0 (Higgsfield)" ya da "MAGI-2 (Higgsfield)".
+- **Proje ayarı:** `draft_engine` / `final_engine` (Ayarlar › Üretim ayarları).
+- **Ayarlar › fal.ai › Taslak / Final video motoru:** `VIDEO_DRAFT_ENGINE` (yeni çekimler) ya da `VIDEO_FINAL_ENGINE`
+  ("yükselt").
 
 Anahtar **Ayarlar › Higgsfield**'e `KEY_ID:KEY_SECRET` biçiminde girilir (console.higgsfield.ai'de oluşturulur; iki parça
 iki nokta üst üsteyle birlikte). **Bağlantıyı sına** var olmayan bir isteğin durumunu okur (404 = anahtar kabul edildi);
-kuyruğa iş girmez. Taslak ya da final motoru MAGI-2 iken anahtar yoksa ücretli moda geçilmez.
+kuyruğa iş girmez. Taslak ya da final motoru Higgsfield'de iken anahtar yoksa ücretli moda geçilmez. Bakiye fal.ai'den
+ayrıdır ve Higgsfield konsolundan yüklenir.
+
+### Kling 4.0
+
+- **Yalnızca ilk kareden (image-to-video, `kling-video/v4.0/image-to-video`):** çekimin yüklenen karesi (ör. kitap sayfası)
+  ya da onaylı storyboard karesi videonun ilk karesidir; kare yoksa çekim üretilmez. Referans görselleri gitmez, denetçideki
+  koşul seçimi bu motorda yoktur. Son kare "İlk kareyle aynı" seçilirse `end_image_url` olarak gider.
+- **Sınırlar (API referansı ve ücretsiz `/estimate` ucu, 2026-12-04):** süre 3–30 sn (tam sayı), 720p ya da 1080p. Oran, ses,
+  tohum ve negatif istem alanı yoktur; model her zaman sesli üretir, "Model sesi: Kapalı" iken ses indirilirken silinir.
+- **Çözünürlük:** çekimin kendi seçimi, yoksa proje ayarı `kling4_resolution`, yoksa 720p.
+- **Maliyet:** 720p 0,1257 $, 1080p 0,1879 $ / video saniyesi (`pricing.yaml › higgsfield_video.kling4`): 10 sn'lik çekim
+  1,26 $ / 1,88 $. 6 sn'lik bir klibin üretimi yaklaşık 5 dakika sürdü.
+
+### MAGI-2
+
+Model her hesaba açık değildir: kapalıysa Higgsfield 403 `model_unavailable` döner ve çekim bunu söyleyerek durur.
 
 - **Model (Higgsfield API referansı, 2026-12-02):** image-to-video (`sand/magi-2/image-to-video`: ilk kare zorunlu, son kare
   isteğe bağlı) ve reference-to-video (`sand/magi-2/reference-to-video`: en çok 10 görsel, 5 video, 5 ses). Süre 4–30 sn
@@ -929,11 +945,11 @@ kuyruğa iş girmez. Taslak ya da final motoru MAGI-2 iken anahtar yoksa ücretl
 - **Kuyruk (`app/live/higgsfield_video.py`):** dosyalar imzalı adrese yüklenir (anahtar yükleme adresine gitmez), iş
   `Idempotency-Key` ile gönderilir, durum 2 sn'den 10 sn'ye artan aralıkla sorgulanır. Hesap başına aynı anda tek MAGI-2
   üretimi çalışır; kuyruk doluysa (429) `Retry-After` kadar beklenip yeniden gönderilir. Gönderilen iş Redis'e ve çekime
-  yazılır: worker yeniden başlarsa iş yeniden gönderilmez, sürdürülür. 401/403 ve 402 üretimi durdurur (anahtar, kredi);
-  diğer 4xx ve içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir.
+  yazılır: worker yeniden başlarsa iş yeniden gönderilmez, sürdürülür. 401 (anahtar), 402/403 (bakiye) ve
+  `model_unavailable` üretimi durdurur; diğer 4xx ve içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir.
   Zaman aşımında (20 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch kuyruktaki işi iptal eder.
 - **Maliyet:** istenen video saniyesi × 0,08 $ (`pricing.yaml › higgsfield_video.magi2`; üretilen ses dahil). 10 sn'lik
-  sahne 0,80 $. Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
+  sahne 0,80 $. İki motorda da Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
   "Higgsfield" satırı olarak görünür.
 
 ## Kare yolu: ilk kare, zincir ve süreklilik (`VIDEO_INPUT_MODE=keyframe`)
@@ -1253,7 +1269,7 @@ backend/
                  plan, deps, uploads
     worker/      celery_app, tasks, dispatch
     live/        ücretli kilit (guard), fal_engines (H3 Max, Seedance 2.5), fal_qwen (kareler), fal_video,
-                 higgsfield_video (MAGI-2), elevenlabs, hermes_llm, translate_llm, probe
+                 higgsfield_video (Kling 4.0, MAGI-2), elevenlabs, hermes_llm, translate_llm, probe
   requirements-live.txt        yalnızca ücretli entegrasyonlar için ek bağımlılıklar
   requirements-quality.txt     gerçek kalite skorlayıcısı (ücretsiz, yerel modeller; imajda kurulu)
   scripts/smoke.py  scripts/fetch_models.py   duman testi; model dosyalarını indirip doğrulama

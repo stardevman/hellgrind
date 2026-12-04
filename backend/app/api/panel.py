@@ -115,7 +115,7 @@ def meta():
             "video_input_mode": settings.video_input_mode, "scene_render_mode": settings.scene_render_mode,
             "video": {"draft_engine": settings.video_draft_engine, "final_engine": settings.video_final_engine,
                       "engines": [{"id": e, "label": fal_plan.ENGINE_TR[e]}
-                                  for e in ("h3max", "seedance25", "magi2", "seedance")],
+                                  for e in ("h3max", "seedance25", "kling4", "magi2", "seedance")],
                       "h3max_resolutions": list(fal_plan.H3_RESOLUTIONS),
                       "seedance25_resolutions": list(fal_plan.SEEDANCE_RESOLUTIONS),
                       "h3max_resolution": settings.h3max_resolution,

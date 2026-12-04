@@ -7,7 +7,7 @@ const all = (over: Partial<DispatchAll> = {}): DispatchAll => ({ planned: {}, bu
 describe("plan approval texts", () => {
   it("render result awaiting the plan names the part and estimate", () => {
     expect(resultText({ stages: [], awaiting_plan: true, plan: { part: ["S001_SH01", "S001_SH02"], plan_hash: "h", usd: 0.42 } }))
-      .toBe("Plan onayı bekliyor: S001_SH01, S001_SH02 (tahmini ~0,420 $). Denetçideki fal.ai video bölümünden planı inceleyip onaylayın.");
+      .toBe("Plan onayı bekliyor: S001_SH01, S001_SH02 (tahmini ~0,420 $). Denetçideki video bölümünden planı inceleyip onaylayın.");
     expect(awaitingPlanText(["S002_SH01"])).toMatch(/^Plan onayı bekliyor: S002_SH01\. /);
   });
 

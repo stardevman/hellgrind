@@ -15,11 +15,12 @@ def table(path: str | None = None) -> dict:
 
 # ---------- fal.ai video motorları (MiniMax H3 Max, Seedance 2.5) ----------
 
-FAL_VIDEO_ENGINES = ("h3max", "seedance25", "flux3max", "magi2")
+FAL_VIDEO_ENGINES = ("h3max", "seedance25", "flux3max", "magi2", "kling4")
 
 
 def fal_video(engine: str, prices: dict | None = None) -> dict | None:
-    """Planlı video motorunun fiyat satırı: fal.ai motorları `fal_video`, Higgsfield (MAGI-2) `higgsfield_video` altında."""
+    """Planlı video motorunun fiyat satırı: fal.ai motorları `fal_video`, Higgsfield (Kling 4.0, MAGI-2) `higgsfield_video`
+    altında."""
     prices = prices or table()
     return (prices.get("fal_video") or {}).get(engine) or (prices.get("higgsfield_video") or {}).get(engine)
 
@@ -75,13 +76,13 @@ def flux3max_cost(resolution: str, duration_s: float, prices: dict | None = None
             "per_second_usd": rate, "usd": usd, "reserve_usd": usd}
 
 
-def magi2_cost(resolution: str, duration_s: float, prices: dict | None = None) -> dict:
-    """MAGI-2 (Higgsfield): istenen video saniyesi × saniye ücreti (yalnızca 1080p; üretilen ses fiyata dahil)."""
-    row = fal_video("magi2", prices) or {}
-    rates = row.get("per_second") or {}
+def higgsfield_cost(engine: str, resolution: str, duration_s: float, prices: dict | None = None) -> dict:
+    """Higgsfield motorları (Kling 4.0, MAGI-2): istenen video saniyesi × çözünürlüğün saniye ücreti. Bilinmeyen çözünürlük:
+    en pahalısı."""
+    rates = (fal_video(engine, prices) or {}).get("per_second") or {}
     rate = float(rates.get(resolution, max(rates.values())))
     usd = round(rate * float(duration_s), 4)
-    return {"engine": "magi2", "resolution": resolution, "duration_s": float(duration_s), "per_second_usd": rate,
+    return {"engine": engine, "resolution": resolution, "duration_s": float(duration_s), "per_second_usd": rate,
             "usd": usd, "reserve_usd": usd}
 
 
@@ -133,8 +134,8 @@ def fal_video_cost(engine: str, resolution: str, duration_s: float, images: int 
         return h3max_cost(resolution, duration_s, images, prices, mode, video_seconds=in_video_seconds)
     if engine == "flux3max":
         return flux3max_cost(resolution, duration_s, prices)
-    if engine == "magi2":
-        return {**magi2_cost(resolution, duration_s, prices), "mode": mode}
+    if engine in ("magi2", "kling4"):
+        return {**higgsfield_cost(engine, resolution, duration_s, prices), "mode": mode}
     if engine == "seedance25":
         if draft:
             resolution = (fal_video("seedance25", prices) or {}).get("draft_resolution", "480p")
@@ -295,11 +296,11 @@ def validate_table(text: str) -> dict:
     hf = data.get("higgsfield_video") or {}
     if not isinstance(hf, dict):
         raise PricingError("higgsfield_video: motor -> fiyat satırı sözlüğü olmalı")
-    if "magi2" in hf:
-        if not (hf["magi2"] or {}).get("per_second"):
-            raise PricingError("higgsfield_video.magi2.per_second eksik (çözünürlük: saniye ücreti)")
-        for res, rate in hf["magi2"]["per_second"].items():
-            _positive(rate, f"higgsfield_video.magi2.per_second.{res}")
+    for engine, row in hf.items():
+        if not isinstance(row, dict) or not row.get("per_second"):
+            raise PricingError(f"higgsfield_video.{engine}.per_second eksik (çözünürlük: saniye ücreti)")
+        for res, rate in row["per_second"].items():
+            _positive(rate, f"higgsfield_video.{engine}.per_second.{res}")
     for name, rate in (data.get("fal_image") or {}).items():
         _positive(rate, f"fal_image.{name}")
     _positive((data.get("image_per_megapixel") or {}).get("flux_lora"), "image_per_megapixel.flux_lora")

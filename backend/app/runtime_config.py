@@ -54,10 +54,10 @@ FIELDS: tuple[Field, ...] = (
           "Sahne üretimi: whole_scene (bütün çekimler tek istekte; H3 Max 15 sn, Seedance 2.5 30 sn sınırında parçalara "
           "bölünür) ya da per_shot (her çekim ayrı istek)", ("whole_scene", "per_shot")),
     Field("VIDEO_DRAFT_ENGINE", "video_draft_engine", "choice", "fal",
-          "Taslak video motoru (yeni çekimler; proje ayarı önce gelir; magi2: Higgsfield, HIGGSFIELD_KEY ister)",
-          ("h3max", "seedance25", "magi2", "seedance")),
+          "Taslak video motoru (yeni çekimler; proje ayarı önce gelir; kling4 ve magi2: Higgsfield, HIGGSFIELD_KEY ister)",
+          ("h3max", "seedance25", "kling4", "magi2", "seedance")),
     Field("VIDEO_FINAL_ENGINE", "video_final_engine", "choice", "fal",
-          "Final video motoru (\"yükselt\"; magi2: Higgsfield)", ("seedance25", "h3max", "magi2", "seedance")),
+          "Final video motoru (\"yükselt\"; kling4 ve magi2: Higgsfield)", ("seedance25", "h3max", "kling4", "magi2", "seedance")),
     Field("FAL_H3MAX_I2V_ENDPOINT", "fal_h3max_i2v_endpoint", "model", "fal", "H3 Max image-to-video",
           url="https://fal.ai/models/{}"),
     Field("FAL_H3MAX_REF_ENDPOINT", "fal_h3max_ref_endpoint", "model", "fal", "H3 Max reference-to-video",
@@ -114,6 +114,8 @@ FIELDS: tuple[Field, ...] = (
           "fal.ai kancası: flux_kontext ise ilk kare karakter referansından Flux Kontext ile çizilir (görsel başına ücretli; "
           "Qwen'in önüne geçer). Varsayılan off", ("off", "flux_kontext")),
     Field("HIGGSFIELD_KEY", "higgsfield_key", "secret", "higgsfield", "API anahtarı (KEY_ID:KEY_SECRET)"),
+    Field("HIGGSFIELD_KLING4_I2V_ENDPOINT", "higgsfield_kling4_i2v_endpoint", "model", "higgsfield",
+          "Kling 4.0 image-to-video (ilk ve son kare)", url="https://open.higgsfield.ai/models/{}/api-reference"),
     Field("HIGGSFIELD_MAGI2_I2V_ENDPOINT", "higgsfield_magi2_i2v_endpoint", "model", "higgsfield",
           "MAGI-2 image-to-video (ilk ve son kare)", url="https://open.higgsfield.ai/models/{}/api-reference"),
     Field("HIGGSFIELD_MAGI2_REF_ENDPOINT", "higgsfield_magi2_ref_endpoint", "model", "higgsfield",
