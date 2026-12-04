@@ -158,6 +158,8 @@ aynı görünüm açılır.
 4. Hepsi kilitlenince **Varlıklar** sayfasında **Engellenen çekimleri yeniden dene**'ye basın. Üretim başlar.
 5. **Kurgu** sayfası bir kurgu yazılımı gibidir:
    - Solda **çekim havuzu** (sekanslara göre, durum ve harcamayla) ve **olay akışı**.
+   - **Anında dinleme:** izleyici **Film** modundayken ses eklemek, taşımak ya da düzeyini değiştirmek beklemeden duyulur; film arka
+     planda yenilenir. Önizlemede zamanlama filmle aynıdır, düzeyler yaklaşıktır; dosyası olmayan otomatik müzik çalmaz.
    - Ortada **izleyici**: zaman kodu (24 kare/sn), kare kare ilerleme, döngü; *Çekim*, *Film* ve *Kaba kurgu* kaynakları.
      Kısayollar: <kbd>Boşluk</kbd>/<kbd>K</kbd> oynat-duraklat, <kbd>J</kbd>/<kbd>L</kbd> bir saniye, <kbd>←</kbd>/<kbd>→</kbd>
      bir kare, <kbd>↑</kbd>/<kbd>↓</kbd> önceki/sonraki çekim.

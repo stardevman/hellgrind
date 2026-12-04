@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
 import { resolutionBadge } from "@/lib/finishing";
+import { livePlan } from "@/lib/liveMix";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
 import { reviewMark } from "@/lib/review";
@@ -26,6 +27,7 @@ import { ClipPanel } from "./timeline/ClipPanel";
 import { EditProvider, useEditing } from "./timeline/editing";
 import { useFilmLine } from "./timeline/FilmStatus";
 import { Timeline } from "./timeline/Timeline";
+import { useLiveMix } from "./timeline/useLiveMix";
 import { ViewerGuide } from "./timeline/ViewerGuide";
 
 type Mode = "shot" | "film";
@@ -183,8 +185,10 @@ function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, f
 
 /* ---------- izleyici ---------- */
 
-function Viewer({ mode, setMode, player, src, poster, label, right, guide }: {
+function Viewer({ mode, setMode, player, src, poster, label, right, guide, silent }: {
   mode: Mode; setMode: (m: Mode) => void; player: Player; src: string | null; poster: string | null; label: string; right: string;
+  /** Anında dinleme: sesler zaman çizelgesinden gelir, filmin eski sesi susar. */
+  silent: boolean;
   /** İzleyicinin üstüne çizilen katman (seçili klibin dönüştürme kutusu); ekran öğesini ölçer. */
   guide?: (screen: RefObject<HTMLDivElement | null>) => ReactNode;
 }) {
@@ -209,7 +213,7 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide }: {
       </header>
       <div className="screen" ref={screen}>
         {src
-          ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline {...p.events}
+          ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline muted={silent} {...p.events}
               onClick={p.toggle} />
           : <p className="none">{mode === "film" ? "Henüz film yok. Teslim sayfasından birleştirin." : "Henüz video yok."}</p>}
         {src && <SafeAreas box={screen} />}
@@ -393,6 +397,12 @@ function EditWorkspace() {
   const media = scene ? pickMedia(scene, varId) : null;
   const shot = scene ? lay.shots.find((s) => s.scene.id === scene.id) : undefined;
 
+  // Film yenilenirken beklemeden dinlenir: görüntü eski filmden, sesler zaman çizelgesindeki son yerlerinden.
+  const live = filmMode && filmLine != null;
+  const muted = (ed.lanesCfg.muted ?? []).join(",");
+  const plan = useMemo(() => livePlan(lay, film, new Set(muted.split(","))), [lay, film, muted]);
+  useLiveMix(player.ref, player.playing, live, plan);
+
   // Her kurgu değişikliğinde film arka planda yenilenir ve video değişir: izlenen kare yerinde kalır, oynuyorsa sürer.
   const filmUrl = filmMode ? film!.url : null;
   const shownFilm = useRef<{ url: string | null; time: number; cut: CutClip[]; playing: boolean }>({ url: null, time: 0, cut: [], playing: false });
@@ -492,12 +502,12 @@ function EditWorkspace() {
   const label = filmMode ? (filmKind === "draft" ? "Kaba kurgu" : "Film") + (filmShot ? ` · ${filmShot.scene.scene_code}` : "")
     : scene ? `${scene.scene_code} · ${media?.label ?? "video yok"}` : "";
   const right = !filmMode ? (scene ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : "")
-    : filmLine?.tone === "work" ? "güncelleniyor: son değişiklik birazdan burada" : filmLine ? "eski kurgu: son değişiklik yok" : "";
+    : filmLine ? "ses güncel · görüntü son filmden" : "";
   return (
     <div className={`page edit${inspOpen || ed.sel.length === 1 ? "" : " insp-closed"}`}>
       <ShotBin onPick={() => setMode("shot")} onSeek={showAt} />
       <Viewer mode={filmMode ? "film" : "shot"} setMode={setMode} player={player} src={src} poster={filmMode ? null : media?.poster ?? null}
-        label={label} right={right}
+        label={label} right={right} silent={live}
         guide={(screen) => <ViewerGuide screen={screen} pos={pos} lay={lay} />} />
       {ed.sel.length === 1 ? <ClipPanel key={`${ed.sel[0].kind}:${ed.sel[0].id}`} refItem={ed.sel[0]} lay={lay} pos={pos} />
         : inspOpen ? <Inspector className="insp" onClose={() => toggleInsp(false)} />
