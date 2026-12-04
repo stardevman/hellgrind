@@ -268,9 +268,14 @@ AUTO_MIN_DE = 2.0              # referansa bundan yakın çekime dokunulmaz (ger
 
 
 def _manual(sc) -> bool:
-    """Yönetmenin renk ayarı (otomatik eşleştirmenin uyguladığı değil) ya da eşleştirmesi geri alınmış çekim."""
+    """Yönetmenin renk ayarı (otomatik eşleştirmenin uyguladığı değil), eşleştirmesi geri alınmış çekim ya da Kurgu'dan
+    eklenmiş hazır klip (logo, kapanış kartı): rengi filme uydurulmaz."""
     auto = sc.grade_auto or {}
-    return bool(auto.get("disabled")) or (bool(sc.grade) and not auto.get("applied"))
+    return bool(auto.get("disabled")) or (bool(sc.grade) and not auto.get("applied")) or _added_clip(sc)
+
+
+def _added_clip(sc) -> bool:
+    return getattr(sc, "method", None) == "external" and not (getattr(sc, "script_text", None) or "").strip()
 
 
 def auto_match(project_id: str) -> list[str]:
@@ -294,7 +299,9 @@ def auto_match_report(project_id: str) -> dict:
     skipped: list[dict] = []
     references: dict = {}
     for sc in scenes:
-        if sc.status == "done" and sc.final_video_key and sc.lipsync_video_key:
+        if _added_clip(sc):                                # logo, kapanış kartı: ne renklenir ne referans olur
+            skipped.append({"code": sc.scene_code, "reason": "eklenen hazır klip"})
+        elif sc.status == "done" and sc.final_video_key and sc.lipsync_video_key:
             groups.setdefault(sc.sequence_id, []).append(sc)
         else:
             skipped.append({"code": sc.scene_code, "reason": "bitmedi (final video yok)"})

@@ -43,6 +43,16 @@ def test_other_aspect_ratios_are_letterboxed_not_stretched(tmp_path):
     assert img[:, :100].mean() < 30 and img[:, -100:].mean() < 30            # yanlarda siyah şerit
 
 
+@pytest.mark.parametrize("size", ["1344x768", "832x480", "1280x736"])
+def test_a_nearly_wide_clip_fills_the_frame_without_black_edges(tmp_path, size):
+    """H3 Max 768P kliplerinin iki yanında 10'ar piksel siyah şerit kalıyordu (24 sahnelik filmin 21'inde)."""
+    src = make_av(tmp_path / "a.mp4", "red", None, 0.5, size=size)
+    img = frame(normalize(src, str(tmp_path / "n.mp4")), 0.2)
+    assert img.shape[:2] == (720, 1280)
+    for edge in (img[:, :4], img[:, -4:], img[:4], img[-4:]):
+        assert dominant(edge) == "R"
+
+
 def test_a_clip_without_sound_gets_a_silent_audio_track(tmp_path):
     out = normalize(make_av(tmp_path / "a.mp4", "red", None, 2.0), str(tmp_path / "n.mp4"))
     info, _, a = film_info(out)

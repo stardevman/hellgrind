@@ -27,12 +27,12 @@ from app.post import film_state
 from app.post.clipcache import ClipCache
 from app.post.edit import atempo, edit_spec, film_offset, lanes_off, shot_edit, shot_window, track_lane
 from app.post.edit import transition_of as cut_transition
-from app.post.join import WORKERS, crossfade_join, ff
+from app.post.join import WORKERS, crossfade_join, ff, fit
 from app.post.mux import AudioInput, mux
 from app.quality.anomaly import probe_duration
 
 MIN_TRACK_S = 0.05
-JOIN_VERSION = 3                    # 2: her kesmede ve art arda geçiş (app/post/join.py); 3: düz kesmeli film de oradan geçer
+JOIN_VERSION = 4                    # 2: her kesmede geçiş (app/post/join.py); 3: düz kesmeli film de oradan; 4: kareyi doldurma, yavaş kararma
 
 WIDTH, HEIGHT, FPS = 1280, 720, 24
 SAMPLE_RATE = 48000
@@ -66,8 +66,7 @@ def normalize(src: str, dst: str, size: tuple[int, int] | None = None, fps: str 
     t_in, keep, length = shot_window(e, source)
     speed = e["speed"] != 1.0
     video = (("setpts=(PTS-STARTPTS)/%.6f," % e["speed"]) if speed else "") + \
-        (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p")
+        f"{fit(src, width, height)},fps={fps},format=yuv420p"
     trimmed = t_in > 0 or keep < source
     cmd = (["-ss", f"{t_in:.4f}", "-t", f"{keep:.4f}"] if trimmed else []) + ["-i", src]
     if has_audio(src) and not e["muted"]:

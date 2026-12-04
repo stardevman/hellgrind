@@ -137,6 +137,20 @@ def test_a_defective_file_opens_no_shot(api, project, tmp_path):
     assert order(pid) == before
 
 
+def test_a_logo_that_ends_still_is_accepted_and_never_colour_matched(api, project, tmp_path):
+    """Logo animasyonu sonda birkaç saniye durur: donmuş klip sayılıp reddedilmemeli, rengi de filme uydurulmamalı."""
+    from app.engine.finishing import _reset_auto_grade
+    from app.quality import consistency
+    pid, _ = project
+    logo = make_mixed(tmp_path / "logo.mp4", [("moving", 1.0), ("flat", 3.0)])
+    r = upload(api, f"/api/projects/{pid}/shots?filename=logo.mp4", logo)
+    assert r.status_code == 201, r.text
+    sc = scene_row(r.json()["scene_id"])
+    _reset_auto_grade(None, sc)
+    assert consistency._manual(sc) and not (sc.grade_auto or {}).get("pending")
+    assert {"code": sc.scene_code, "reason": "eklenen hazır klip"} in consistency.auto_match_report(pid)["skipped"]
+
+
 def test_a_frozen_project_takes_no_new_shot(api, project, tmp_path):
     pid, _ = project
     before = order(pid)

@@ -20,6 +20,7 @@ from app.post.clipcache import ClipCache
 
 SAMPLE_RATE, CHANNELS = 48000, 2
 VIDEO = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]   # normalize ile aynı kodlama
+DIPS = {"fadeblack": "black", "fadewhite": "white"}
 WORKERS = 2                         # bir montajın aynı anda çalıştırdığı ffmpeg (worker'da birkaç montaj olabilir)
 
 
@@ -34,6 +35,23 @@ def ff(*args) -> None:
     """ffmpeg çalıştırır; hata çıktısı istisnada kalır (olaya ve panele kısa yazılır)."""
     subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *map(str, args)],
                    check=True, capture_output=True, text=True)
+
+
+FILL_TOLERANCE = 0.04               # kare oranı farkı bunun altındaysa görüntü kareyi doldurur
+
+
+def fit(path: str, width: int, height: int) -> str:
+    """Klibi filmin karesine oturtan süzgeç: oran hiç bozulmaz. Farklı oran (4:3, dikey) siyah kenarla durur. Çok yakın oranda
+    (H3 Max'in 1344x768'i, 832x480'i) kenarda ince siyah şerit kalmasın diye kare doldurulur, taşan birkaç satır kesilir."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                          "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip().split(",")
+    try:
+        ratio = int(out[0]) / int(out[1])
+    except (ValueError, IndexError, ZeroDivisionError):
+        ratio = 0.0
+    if abs(ratio / (width / height) - 1) <= FILL_TOLERANCE:
+        return f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
+    return f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
 
 
 def frame_count(path: str) -> int:
@@ -53,8 +71,17 @@ def overlaps(frames: list[int], fx: list[tuple[str, float] | None], rate: Fracti
 
 def blend(a: str, b: str, frames_a: int, n: int, name: str, rate: Fraction, out: str) -> None:
     """Geçişin kendisi: a'nın son n karesiyle b'nin ilk n karesi, n kare. İki girişin zaman tabanı ve kare hızı aynı
-    olmalı (fps süzgeci): xfade farklı zaman tabanını reddeder ve bütün montaj düşerdi."""
+    olmalı (fps süzgeci): xfade farklı zaman tabanını reddeder ve bütün montaj düşerdi.
+    Siyahtan ve beyazdan geçiş xfade'in kendisi değildir: o, önceki görüntüyü sürenin beşte birinde karartıyor (neredeyse
+    kesme); burada ilk yarıda a söner, ikinci yarıda b açılır."""
     same = f"setpts=PTS-STARTPTS,fps={rate}"
+    if name in DIPS and n >= 4:
+        half, start = n // 2, frames_a - n
+        ff("-i", a, "-i", b, "-filter_complex",
+           f"[0:v]trim=start_frame={start}:end_frame={start + half},{same},fade=t=out:s=0:n={half}:c={DIPS[name]}[a];"
+           f"[1:v]trim=start_frame={half}:end_frame={n},{same},fade=t=in:s=0:n={n - half}:c={DIPS[name]}[b];"
+           f"[a][b]concat=n=2:v=1:a=0,format=yuv420p[v]", "-map", "[v]", "-frames:v", n, *VIDEO, out)
+        return
     ff("-i", a, "-i", b, "-filter_complex",
        f"[0:v]trim=start_frame={frames_a - n},{same}[a];[1:v]trim=end_frame={n},{same}[b];"
        f"[a][b]xfade=transition={name}:duration={float(n / rate):.6f}:offset=0[v]", "-map", "[v]", "-frames:v", n, *VIDEO, out)

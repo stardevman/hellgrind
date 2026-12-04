@@ -44,10 +44,11 @@ def _ready(scene_id: str) -> float:
         return float(sc.duration_s or STILL_SECONDS)
 
 
-def _check_video(path: str, what: str) -> None:
+def _check_video(path: str, what: str, still_ok: bool = False) -> None:
+    """still_ok: duran görüntü kusur sayılmaz (logo animasyonunun sonu, kapanış kartı; görsel dosyası da zaten kabul edilir)."""
     if "video" not in streams(path):
         raise HTTPException(422, f"{what}: dosyada görüntü akışı yok.")
-    anomalies = detect_anomalies(path)
+    anomalies = [a for a in detect_anomalies(path) if not (still_ok and a["type"] == "freeze")]
     if anomalies:
         found = ", ".join(sorted({a["type"] for a in anomalies}))
         raise HTTPException(422, f"{what} kalite kontrolünden geçemedi ({found}).")
@@ -70,7 +71,7 @@ def _visual_clip(tmp: str, path: str, ext: str, seconds: float, what: str) -> tu
     """Yüklenen video ya da görsel → (klip yolu, uzantı, içerik özeti, süre). Video kalite kontrolünden geçer ve kendi
     süresini taşır; görsel (siyah ya da tek renk değilse) `seconds` süren sabit klibe çevrilir. Kusurluysa 422."""
     if ext not in IMAGE_EXTS:
-        _check_video(path, what)
+        _check_video(path, what, still_ok=True)
         return path, ext, sha_of(path), round(probe_duration(path), 3)
     from PIL import Image, UnidentifiedImageError
     png = os.path.join(tmp, "still.png")

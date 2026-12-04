@@ -58,6 +58,20 @@ def test_every_transition_type_works_after_a_straight_cut(tmp_path, name):
     assert not all(near(p, "blue", 12) for p in middle[::97]) and not all(near(p, "yellow", 12) for p in middle[::97])
 
 
+@pytest.mark.parametrize("name, level", [("fadeblack", 0), ("fadewhite", 255)])
+def test_a_dip_darkens_slowly_and_opens_slowly(tmp_path, name, level):
+    """xfade önceki görüntüyü sürenin beşte birinde karartıyordu: "yavaşça kararır" denen son sahne bir anda siyah oldu."""
+    paths, _ = clips(tmp_path, ("red", 3.0), ("blue", 3.0))
+    out = str(tmp_path / "o.mp4")
+    crossfade_join(paths, [None, (name, 2.0)], out)
+    assert lengths(out)[0] == pytest.approx(4.0, abs=0.05)
+    at = lambda t: frame(out, t)[45, 80].astype(int)                                                 # noqa: E731
+    half = lambda color: (np.array(COLORS[color]) + level) / 2                                       # noqa: E731
+    assert np.all(np.abs(at(1.5) - half("red")) < 45) and np.all(np.abs(at(2.5) - half("blue")) < 45)      # yarı yol
+    assert np.all(np.abs(at(2.0) - level) < 30)                                                      # ortada tam siyah / beyaz
+    assert near(at(0.9), "red") and near(at(3.1), "blue")
+
+
 def test_transitions_in_a_row_keep_every_clip_and_its_sound(tmp_path):
     """Kısa orta klibin iki yanında geçiş: son klibin görüntüsü de sesi de sonuna kadar sürer."""
     paths, durations = clips(tmp_path, ("red", 2.0), ("green", 0.6), ("blue", 2.0))

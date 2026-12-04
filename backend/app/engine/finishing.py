@@ -62,9 +62,8 @@ def remaining_budget(s, project_id) -> float:
 
 def scale_local(src: str, dst: str, fps: float | None = None) -> str:
     """Ücretsiz modun karşılığı: 1920x1080'e ölçekleme (kaynak fps korunur)."""
-    vf = f"scale={UPSCALE_SIZE[0]}:{UPSCALE_SIZE[1]}:force_original_aspect_ratio=decrease," \
-         f"pad={UPSCALE_SIZE[0]}:{UPSCALE_SIZE[1]}:(ow-iw)/2:(oh-ih)/2"
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", src, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast",
+    from app.post.join import fit
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", src, "-vf", fit(src, *UPSCALE_SIZE), "-c:v", "libx264", "-preset", "veryfast",
            "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart"]
     subprocess.run(cmd + [dst], check=True, capture_output=True)
     return dst
