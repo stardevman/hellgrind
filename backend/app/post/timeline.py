@@ -1,7 +1,7 @@
 """Zaman çizelgesi: tamamlanan sahneleri sırayla tek bir filme birleştirir (ücretsiz, FFmpeg).
 
 Her klip önce aynı biçime çevrilir (1280x720, 24 fps ya da kare hızı kilidi, yuv420p, aac 48k stereo; sesi yoksa sessiz ses eklenir), sonra
-concat demuxer ile yeniden kodlanmadan (-c copy) birleştirilir. Akış parametreleri birebir aynı olduğu için bu güvenlidir.
+birleştirilir (app/post/join.py): görüntü yeniden kodlanmadan eklenir, ses tek parça kurulur ki kesmelerde kayma birikmesin.
 Çıktılar içerik-adreslidir: aynı sahneler, videolar ve açıklamalar aynı anahtarı üretir ve iş atlanır.
 
 Film düzeyinde ses (Faz 11): sahne klipleri yalnızca kendi sesleriyle (diyalog ve varsa sahneye özel efekt) birleştirilir;
@@ -32,7 +32,7 @@ from app.post.mux import AudioInput, mux
 from app.quality.anomaly import probe_duration
 
 MIN_TRACK_S = 0.05
-JOIN_VERSION = 2                    # 2: her kesmede ve art arda geçiş (app/post/join.py); kesme listesinde kaynak aralığı
+JOIN_VERSION = 3                    # 2: her kesmede ve art arda geçiş (app/post/join.py); 3: düz kesmeli film de oradan geçer
 
 WIDTH, HEIGHT, FPS = 1280, 720, 24
 SAMPLE_RATE = 48000
@@ -83,6 +83,7 @@ def normalize(src: str, dst: str, size: tuple[int, int] | None = None, fps: str 
 
 
 def concat(paths: list[str], out: str) -> str:
+    """Klipleri kopyalayarak ekler. Yalnızca görüntü için: sesin zamanı her ekte biraz kayar (film için crossfade_join)."""
     listing = out + ".txt"
     with open(listing, "w") as f:
         for p in paths:
@@ -243,8 +244,7 @@ def assemble(project_id: str, kind: str = "final") -> dict:
     specs = {code: spec for code, e in edits.items() if (spec := edit_spec(e))}
     if specs:                                        # kurgu ayarı yoksa anahtar eskisiyle aynı kalır
         basis.append({"edits": specs})
-    if fade or specs:                                # geçişli kesme ya da kesme listesi değişince film yenilenir
-        basis.append({"join": JOIN_VERSION})
+    basis.append({"join": JOIN_VERSION})             # birleştirme değişince film yenilenir
     digest = stable_hash(basis)
     key, cutlist_key = f"timeline/{project_id}/{digest}.mp4", f"timeline/{project_id}/{digest}.json"
     if not (storage.exists(key) and storage.exists(cutlist_key)):          # yarım kalmış yüklemeyi de tamamlar
@@ -274,12 +274,10 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                                for i in range(1, len(items))]
             fx = [chosen[i] or (("fade", fade / rate_value) if fade and seams[i] else None) for i in range(len(items))]
             film, blended = os.path.join(work, "cut.mp4"), [0.0] * len(items)
-            if any(fx):
-                joined = crossfade_join(normalized, fx, film, rate_text, cache)
-                starts, durations, blended = ([getattr(p, f) for p in joined] for f in ("start", "duration", "overlap"))
-            else:
-                starts = [sum(durations[:i]) for i in range(len(durations))]
-                concat(normalized, film)                                 # yalnızca sahnelerin kendi sesleri
+            # Geçişsiz film de buradan geçer: klipleri sesleriyle kopyalayarak eklemek (concat) her kesmede 20-40 ms fazla ses
+            # bırakıyor, film ilerledikçe anlatım ve efektler görüntünün önüne geçiyordu ("Benim Evim Nerede": 24 sahnede 0,8 sn).
+            joined = crossfade_join(normalized, fx, film, rate_text, cache)     # yalnızca sahnelerin kendi sesleri
+            starts, durations, blended = ([getattr(p, f) for p in joined] for f in ("start", "duration", "overlap"))
             clips, spans = [], {}
             for i, ((code, video_key, description, emotion, seq), start, duration, seam) in enumerate(
                     zip(items, starts, durations, seams)):

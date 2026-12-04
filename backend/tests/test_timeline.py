@@ -172,6 +172,25 @@ def test_picture_and_sound_stay_in_sync_when_the_scene_audio_is_shorter_or_longe
         assert dominant(frame(path, a["out_s"] - 0.15)) == ca and dominant(frame(path, b["in_s"] + 0.15)) == cb
 
 
+def test_straight_cuts_do_not_push_the_sound_ahead_of_the_picture(film, tmp_path):
+    """Kopyalanan her ekte ses 20-40 ms uzuyordu: 24 sahnelik filmde anlatım görüntünün 0,8 sn önüne geçti. Ses akışının
+    içeriği görüntü kadar, paketleri eşit aralıklı olmalı; son sahnenin sesi kendi yerinde başlamalı."""
+    import subprocess
+    for i in range(9):
+        film(("red", "green", "blue")[i % 3], 2500 if i == 8 else 400, 1.04)
+    result = assemble(film.pid)
+    path = storage.download(result["key"], str(tmp_path / "f.mp4"))
+    stamps = [float(x) for x in subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True).stdout.replace(",", "").split()]
+    steps = [b - a for a, b in zip(stamps, stamps[1:])]
+    assert max(abs(s - 1024 / 48000) for s in steps) < 0.002
+    assert len(stamps) * 1024 / 48000 == pytest.approx(float(probe(path)["video"][0]["duration"]), abs=0.07)
+    last = cutlist(result)["clips"][-1]["in_s"]
+    heard = pcm(path, RATE, start=last - 0.5, seconds=1.0)                      # oynatıcı gibi: dosyada o ana giderek
+    assert band_db(heard, RATE, 0.05, 0.42, 2400, 2600) < band_db(heard, RATE, 0.58, 0.95, 2400, 2600) - 20
+
+
 def test_a_silent_scene_between_scenes_with_sound_keeps_audio_aligned(film, tmp_path):
     film("red", 400, 2.0)
     film("green", None, 2.0)
@@ -361,17 +380,17 @@ def test_an_older_assembly_that_ends_late_does_not_replace_the_newer_film(film, 
     """İki düzenleme art arda gelince iki montaj aynı anda çalışır; önce başlayan sonra biterse yeni film kalmalı."""
     film("red", desc="eski")
     sid, _, _ = film("green", desc="eski")
-    real, newer = timeline.concat, {}
+    real, newer = timeline.crossfade_join, {}
 
-    def slow(paths, out):                                    # ilk montaj sürerken kurgu değişir ve ikincisi baştan sona biter
+    def slow(*a):                                    # ilk montaj sürerken kurgu değişir ve ikincisi baştan sona biter
         if not newer:
             newer["running"] = True
             with session_scope() as s:
                 s.execute(text("UPDATE scenes SET description = 'yeni' WHERE id = :s"), {"s": sid})
             newer["film"] = assemble(film.pid)
-        return real(paths, out)
+        return real(*a)
 
-    monkeypatch.setattr(timeline, "concat", slow)
+    monkeypatch.setattr(timeline, "crossfade_join", slow)
     old = assemble(film.pid)
     assert old["superseded"] is True and old["key"] != newer["film"]["key"]
     assert film_key(film.pid) == newer["film"]["key"] and "superseded" not in newer["film"]
