@@ -422,7 +422,7 @@ body[data-admin="0"] .adv { display: none !important; }
 .takes .pnl-b { display: flex; flex-direction: column; overflow: hidden; }
 .takes-bar { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); font-size: 12px; flex: none; }
 .takes-bar .btn { width: 100%; }
-.cr { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); flex: 0 1 auto; max-height: 55%; min-height: 0; overflow-y: auto; align-content: start; font-size: 12px; line-height: 1.45; }
+.cr { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); flex: none; align-content: start; font-size: 12px; line-height: 1.45; }
 .cr h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
 .cr p, .cr ul { margin: 0; }
 .cr ul { display: grid; gap: 2px; padding: 0; list-style: none; }
