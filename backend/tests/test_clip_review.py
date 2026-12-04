@@ -263,6 +263,24 @@ def test_a_corrected_clip_gets_its_own_comment(shot, paid_review, tmp_path):
     assert [r.clip_key for r in rows(shot.project)] == [f"variations/{shot.scene}/{vid}.mp4", key]
 
 
+def test_the_comment_follows_a_rejected_clip_into_the_film(api, shot, paid_review):
+    """Elenen klibi yönetmen filme alınca video karantinadan çıkar: yorumu görünür kalır ve ikinci kez ödenmez."""
+    vid = shot.add(rank=None, status="purged", quarantine=True)
+    clip_review.queue(shot.project, [vid])
+    paid_review.work()
+    key = f"variations/{shot.scene}/{vid}.mp4"
+    storage.copy(f"quarantine/{key}", key)
+    with session_scope() as s:
+        v = s.get(Variation, vid)
+        v.video_key, v.status, v.refined_rank = key, "refined", 1
+    seen = lambda: api.get(f"/api/projects/{shot.project}/overview").json()["scenes"][0]["variations"][0]["claude"]
+    assert seen()["verdict"] == "good"
+    assert api.get(f"/api/projects/{shot.project}/claude-review").json()["pending"] == 0
+    assert clip_review.queue(shot.project, [vid]) == 0 and len(paid_review.asked) == 1
+    assert clip_review.queue(shot.project, [vid], force=True) == 1 and paid_review.work() == ["done"]      # elle: aynı satır
+    assert [r.clip_key for r in rows(shot.project)] == [key] and seen()["verdict"] == "good"
+
+
 def test_the_whole_film_can_be_checked_with_its_price(api, shot, paid_review):
     shot.add()
     shot.add(rank=None, status="passed")

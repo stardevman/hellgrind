@@ -183,6 +183,16 @@ def clip_of(s, v: Variation) -> str | None:
     return (rev.video_key if rev else None) or v.video_key or params.get("quarantine_key")
 
 
+def same_clip(key: str | None) -> str | None:
+    """Klibin kimliği: elenen klip karantinaya taşınsa ya da oradan filme alınsa da aynı kliptir, yorumu onunla gider."""
+    return key.removeprefix("quarantine/") if key else None
+
+
+def by_clip(rows) -> dict:
+    """(aday, klip) -> yorum satırı; aynı klibin iki satırı varsa yenisi."""
+    return {(r.variation_id, same_clip(r.clip_key)): r for r in sorted(rows, key=lambda r: (r.status == "done", r.updated_at))}
+
+
 def text_hash(scene) -> str:
     """Yorumun dayandığı metin: değişirse yorum güncel değildir."""
     return stable_hash([getattr(scene, "description", None), getattr(scene, "director_note", None)])
@@ -245,10 +255,15 @@ def queue(project_id: str, variation_ids: list[str], force: bool = False) -> int
             key = clip_of(s, v) if scene is not None else None
             if key is None:
                 continue
-            row = s.scalar(select(ClipReview).where(ClipReview.variation_id == v.id, ClipReview.clip_key == key)
-                           .with_for_update())
+            base = same_clip(key)
+            rows = s.scalars(select(ClipReview).where(ClipReview.variation_id == v.id, ClipReview.clip_key.in_(
+                [base, f"quarantine/{base}"])).with_for_update()).all()
+            row = next((r for r in rows if r.clip_key == key), rows[0] if rows else None)
             if row is not None and (running(row) or (row.status == "done" and not force)):
                 continue
+            if row is not None and row.clip_key != key:            # klip taşındı: yorum satırı onu izler
+                row.clip_key = key
+                s.flush()
             values = {"status": "running", "text_hash": text_hash(scene), "error": None, "updated_at": func.now()}
             ids.append(s.scalar(insert(ClipReview).values(project_id=project_id, scene_id=scene.id, variation_id=v.id,
                                                           clip_key=key, findings=[], cost_usd=0, **values)
@@ -269,9 +284,9 @@ def unreviewed(s, project_id: str) -> list[tuple[Variation, Scene]]:
     rows = s.execute(select(Variation, Scene).join(Scene, Scene.id == Variation.scene_id)
                      .where(Scene.project_id == project_id, Variation.refined_rank == 1, Scene.in_cut.is_not(False))
                      .order_by(Scene.seq_order, Scene.scene_code)).all()
-    have = {(r.variation_id, r.clip_key) for r in s.scalars(select(ClipReview).where(
+    have = {(r.variation_id, same_clip(r.clip_key)) for r in s.scalars(select(ClipReview).where(
         ClipReview.project_id == project_id)) if r.status == "done" or running(r)}
-    return [(v, sc) for v, sc in rows if (key := clip_of(s, v)) and (v.id, key) not in have]
+    return [(v, sc) for v, sc in rows if (key := clip_of(s, v)) and (v.id, same_clip(key)) not in have]
 
 
 # ---------- panele ----------
@@ -340,8 +355,11 @@ def open_job(s, row: ClipReview) -> Job:
         cast.append((ch.name, " ".join(((asset.description if asset else None) or ch.description or "").split()),
                      still_of(ch)))
     start = params.get("keyframe_key") or sc.keyframe_key
+    key, now = row.clip_key, clip_of(s, v)
+    if same_clip(now) == same_clip(key) and not storage.exists(key):      # sıradayken karantinaya taşındı ya da geri alındı
+        key = now
     return Job(review_id=str(row.id), project_id=str(row.project_id), scene_id=str(sc.id), variation_id=str(v.id),
-               clip_key=row.clip_key, code=sc.scene_code, description=" ".join((sc.description or "").split()),
+               clip_key=key, code=sc.scene_code, description=" ".join((sc.description or "").split()),
                note=" ".join((sc.director_note or "").split()) or None, camera=camera_text(prompt_camera(sc)),
                engine=v.engine, start_key=start if start and storage.exists(start) else None,
                ends_on_start=bool(start) and params.get("last_frame_kind") == "start", cast=cast[:MAX_REFERENCES])

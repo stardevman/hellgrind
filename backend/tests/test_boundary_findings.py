@@ -13,7 +13,7 @@ from app.budget import killswitch
 from app.db import session_scope
 from app.hermes import rules
 from app.hermes.ingest import ingest
-from app.models import Scene, Variation
+from app.models import Project, Scene, Variation
 from app.post import pipeline
 from app.quality.anomaly import probe_duration
 from app.style import bible
@@ -219,6 +219,26 @@ def test_auto_match_is_one_round_and_the_film_is_assembled_once_at_the_end(ref_d
     assert tasks.round_step(pid, ids["S001_SH02"]) is True and not tasks.round_active(pid)
     tasks.end_round(pid)
     assert queued == [("assemble", pid, "final", False)]         # bir kez, yeniden eşleme olmadan
+
+
+def test_shots_finishing_together_ask_for_one_colour_measurement(monkeypatch, queued, mk_project, s3):
+    """Ölçüm bütün projeye bakar: sırada bekleyen varken ikincisi istenmez; başlayınca biten çekim yenisini ister."""
+    pid = mk_project()
+    tasks.maybe_refresh_continuity(pid, "a")
+    assert queued == []                                          # süreklilik raporu olmayan proje ölçülmez
+    with session_scope() as s:
+        s.get(Project, pid).continuity = {"pairs": []}
+    for sid in ("a", "b", "c"):
+        tasks.maybe_refresh_continuity(pid, sid)
+    assert queued == [("continuity", pid, "a")]
+
+    def measure(project_id):
+        tasks.maybe_refresh_continuity(pid, "d")                 # ölçüm sürerken biten çekim
+        return {"pairs": []}
+    monkeypatch.setattr("app.quality.consistency.check_project", measure)
+    tasks.continuity(pid, "a")
+    assert queued == [("continuity", pid, "a"), ("continuity", pid, "d")]
+    killswitch.r().delete(tasks.CONTINUITY_WAITING.format(pid))
 
 
 def test_the_round_end_assembly_does_not_start_another_round(monkeypatch, queued, mk_project, s3):

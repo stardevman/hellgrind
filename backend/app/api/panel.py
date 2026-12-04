@@ -296,7 +296,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
             if type_ == "location":                    # Qwen-Image-Edit karesinin mekân görseli
                 places[scene_id].append(SimpleNamespace(id=aid, type=type_, name=name, status=status,
                                                         references=references or {}))
-    comments = {(r.variation_id, r.clip_key): r for r in s.scalars(select(ClipReview).where(ClipReview.project_id == project_id))}
+    comments = clip_review.by_clip(s.scalars(select(ClipReview).where(ClipReview.project_id == project_id)))
     check = cfg["lint_strictness"] != "off"
 
     strict = strict_refs(cfg)
@@ -401,8 +401,8 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
             "video_url": _media(v.video_key or (v.params or {}).get("quarantine_key")),   # karantinadakiler de önizlenir
             "source": (v.params or {}).get("source", "generate"), "revisions": len(revisions[v.id]),
             "revision": revisions[v.id].get(v.revision_id) if v.revision_id else None,   # etkin revizyonun sürümü
-            "claude": clip_review.view(comments.get((v.id, fixed.get(v.revision_id) or v.video_key
-                                                     or (v.params or {}).get("quarantine_key"))), sc),
+            "claude": clip_review.view(comments.get((v.id, clip_review.same_clip(
+                fixed.get(v.revision_id) or v.video_key or (v.params or {}).get("quarantine_key")))), sc),
         } for v in variations[sc.id]],
     } for sc in scenes]
 

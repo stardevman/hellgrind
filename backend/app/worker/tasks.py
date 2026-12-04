@@ -356,15 +356,21 @@ def end_round(project_id: str) -> None:
     auto_assemble(project_id, "final", "renk eşleme")
 
 
+CONTINUITY_WAITING = "hg:continuity:{}"      # proje -> sırada, henüz başlamamış bir ölçüm var
+CONTINUITY_WAITING_TTL_S = 15 * 60           # görev kaybolursa ölçüm yeniden istenebilsin
+
+
 def maybe_refresh_continuity(project_id: str, scene_id: str) -> None:
     """Süreklilik raporu olan projede montajı yenilenen çekimin komşu geçişleri yeniden ölçülür (öneri uygulanınca
-    uyarı kalksın)."""
+    uyarı kalksın). Ölçüm bütün projeye bakar: sırada bekleyen varken ikincisi istenmez (art arda biten çekimler kuyruğu
+    ölçümle doldurup montajı bekletmesin)."""
     with session_scope() as s:
         from app.models import Project
         p = s.get(Project, project_id)
         if p is None or not p.continuity:
             return
-    continuity.delay(project_id, scene_id)
+    if killswitch.r().set(CONTINUITY_WAITING.format(project_id), scene_id, nx=True, ex=CONTINUITY_WAITING_TTL_S):
+        continuity.delay(project_id, scene_id)
 
 
 @celery.task(name="hg.continuity")
@@ -373,6 +379,7 @@ def continuity(project_id: str, scene_id: str | None = None, auto: bool = True, 
     (otomatik eşleme turu açılmaz). auto: tam denetimde otomatik eşleme turu (ücretli modda); tur sürerken yeni tur
     açılmaz. assemble: eşleme hiçbir çekimi değiştirmese de film birleştirilir (klipleri değişmiş, ör. upscale)."""
     from app.quality.consistency import auto_match_report, check_project
+    killswitch.r().delete(CONTINUITY_WAITING.format(project_id))      # bundan sonra biten çekim yeni bir ölçüm ister
     report = check_project(project_id)
     killswitch.event(project_id, "continuity", jumps=sum(p["jump"] for p in report["pairs"]), pairs=len(report["pairs"]))
     matched = []

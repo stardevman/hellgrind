@@ -191,11 +191,10 @@ def shot_details(s, ctx: Ctx, inp: dict):
         select(AudioTrack).where(AudioTrack.scene_id == sc.id, AudioTrack.kind == "dialogue",
                                  AudioTrack.is_active.is_(True)))]
     spec = dict(sc.prompt_spec or {})
-    comments = {(r.variation_id, r.clip_key): r for r in s.scalars(select(ClipReview).where(ClipReview.scene_id == sc.id))
-                if r.status == "done"}
+    comments = clip_review.by_clip(s.scalars(select(ClipReview).where(ClipReview.scene_id == sc.id, ClipReview.status == "done")))
 
     def comment(v):
-        r = comments.get((v.id, clip_review.clip_of(s, v)))
+        r = comments.get((v.id, clip_review.same_clip(clip_review.clip_of(s, v))))
         return {"verdict": r.verdict, "summary": r.summary, "findings": r.findings, "suggestion": r.suggestion} if r else None
     variations = [{"id": str(v.id)[:8], "tier": v.tier, "status": v.status, "rank": v.refined_rank,
                    "score": _num(v.composite_score), "clip": _num(v.clip_score), "face": _num(v.face_score),
