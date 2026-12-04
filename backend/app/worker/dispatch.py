@@ -9,14 +9,43 @@ from app.core.rerender import Stage
 
 log = logging.getLogger("hellgrind.dispatch")
 
-# Aynı sahne için görüntü aşamasının iki kez kuyruğa girmesini önleyen kısa kilit. Yalnızca "kuyruğa verildi ama görev
-# henüz başlamadı" aralığını kapatır: görev başlayınca bırakılır, sonrasını durum + çalışan görev denetimi korur.
+# Aynı sahne için görüntü aşamasının iki kez kuyruğa girmesini (ücretli modda iki kez ödenmesini) önleyen kilit: istekten
+# görüntü görevi bitene dek durur, kuyrukta ne kadar beklerse beklesin. Görev kaybolursa (worker silindi, kuyruk boşaltıldı)
+# kilit kalıcı olmasın: LOCK_GRACE_S'den eskiyse ve kuyruklarda hiç iş yoksa geçersizdir.
 DISPATCH_LOCK = "hg:dispatch:{}"
-DISPATCH_LOCK_TTL_S = 30
+DISPATCH_LOCK_TTL_S = 6 * 3600      # Celery visibility_timeout ile aynı: en uzun iş
+LOCK_GRACE_S = 30
+QUEUES = ("gen", "post", "control")
+
+
+def _broker_idle(r) -> bool:
+    """Kuyruklarda bekleyen ya da bir worker'ın aldığı (onaylanmamış) hiçbir iş yok."""
+    return not any(r.llen(q) for q in QUEUES) and not r.hlen("unacked")
+
+
+def _lost(r, key: str) -> bool:
+    ttl = r.ttl(key)
+    return 0 <= ttl < DISPATCH_LOCK_TTL_S - LOCK_GRACE_S and _broker_idle(r)
 
 
 def claim_dispatch(scene_id) -> bool:
-    return bool(killswitch.r().set(DISPATCH_LOCK.format(scene_id), "1", nx=True, ex=DISPATCH_LOCK_TTL_S))
+    r, key = killswitch.r(), DISPATCH_LOCK.format(scene_id)
+    if r.set(key, "1", nx=True, ex=DISPATCH_LOCK_TTL_S):
+        return True
+    if _s(r.get(key)) != "1" or not _lost(r, key) or not r.set(f"{key}:takeover", "1", nx=True, ex=LOCK_GRACE_S):
+        return False
+    r.set(key, "1", ex=DISPATCH_LOCK_TTL_S)      # sahipsiz kilit: devralan tek istektir
+    return True
+
+
+def queued(scene_ids) -> set[str]:
+    """Üretimi istenmiş ve görüntü görevi bitmemiş sahneler (panel düğmeyi bununla kapatır)."""
+    ids = [str(x) for x in scene_ids]
+    if not ids:
+        return set()
+    r = killswitch.r()
+    held = {sid: _s(v) for sid, v in zip(ids, r.mget([DISPATCH_LOCK.format(x) for x in ids])) if v is not None}
+    return {sid for sid, v in held.items() if v != "1" or not _lost(r, DISPATCH_LOCK.format(sid))}
 
 
 def release_dispatch(scene_id) -> None:
@@ -194,7 +223,7 @@ def flush(batch: str) -> int:
             if statuses.get(sid) in (None, "frozen", "failed", "blocked"):
                 release_dispatch(sid)
                 continue
-            r.set(DISPATCH_LOCK.format(sid), batch, ex=DISPATCH_LOCK_TTL_S)
+            r.set(DISPATCH_LOCK.format(sid), "1", ex=DISPATCH_LOCK_TTL_S)      # artık kuyrukta: görüntü görevi bırakır
             ready[sid] = spec
         if not ready:
             continue

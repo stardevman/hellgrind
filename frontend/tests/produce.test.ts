@@ -32,6 +32,8 @@ describe("produceState", () => {
     expect(produceState(shot(), on)).toEqual({ label: "Videoyu üret", enabled: true, stop: null, text: "" });
     expect(produceState(shot({ status: "done", final_url: "/x" }), on).label).toBe("Bu sahneyi baştan üret");
     expect(produceState(shot({ status: "generating" }), on)).toMatchObject({ label: "Üretiliyor…", enabled: false });
+    expect(produceState(shot({ status: "pending", queued: true, final_url: "/x" } as Partial<Scene>), on)).toMatchObject({ label: "Üretiliyor…", enabled: false });
+    expect(produceState(shot({ status: "pending", queued: false } as Partial<Scene>), on).enabled).toBe(true);
   });
   it("tells an approved but unlocked picture from a missing one", () => {
     expect(produceState(shot({ missing: [asset("still_approved")] } as Partial<Scene>), on)).toMatchObject({ enabled: false, stop: "still" });

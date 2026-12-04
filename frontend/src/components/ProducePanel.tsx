@@ -21,7 +21,8 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
   refMode: boolean;
   error: string; missing: (list: SceneAssetRef[]) => React.ReactNode; onDetail: () => void;
 }) {
-  const { ov, meta, busy, frozen, projectId, act, note, setVar } = usePanel();
+  const { ov, meta, busy, frozen, projectId, act, note, setVar, refresh } = usePanel();
+  const [sending, setSending] = useState(false);                    // basıldı, çekimin yeni durumu henüz okunmadı
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const moves = useRef<Record<string, string>>({});                 // durağandan önceki kamera (çekim başına)
@@ -29,7 +30,7 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
   const st = produceState(sc, { frozen, lint: cfg?.lint_strictness ?? "block" });
   const still = isStill(sc);
   const cam = (sc.camera_effective || sc.camera || {}).movement;
-  const working = st.label === "Üretiliyor…";
+  const working = sending || st.label === "Üretiliyor…";
   const framed = !refMode && sc.method === "generate";
   const engine = sc.engine ?? meta?.video?.draft_engine ?? "h3max";
   const projectRes = (cfg as unknown as Record<string, unknown> | undefined)?.[`${engine}_resolution`] as string | null | undefined;
@@ -54,9 +55,13 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
     }, "inspector");
   };
   const produce = (thaw = false) => act(async () => {
-    const r = await api.post<StageResult>(`/scenes/${sc.id}/render?force_visual=true${thaw ? "&thaw=true" : ""}`);
-    setVar(null);
-    note("inspector", (thaw ? "Donma bu çekim için kaldırıldı; iş bitince proje yeniden donacak. " : "") + resultText(r), r.blocked ? "err" : "ok");
+    setSending(true);
+    try {
+      const r = await api.post<StageResult>(`/scenes/${sc.id}/render?force_visual=true${thaw ? "&thaw=true" : ""}`);
+      setVar(null);
+      note("inspector", (thaw ? "Donma bu çekim için kaldırıldı; iş bitince proje yeniden donacak. " : "") + resultText(r), r.blocked ? "err" : "ok");
+      await refresh();        // düğme, sunucu çekimi "sırada" gösterene dek kapalı kalır
+    } finally { setSending(false); }
   }, "inspector");
   const acceptStills = () => act(async () => {
     await api.patch(`/projects/${projectId}`, { settings: { asset_min_status: "still_approved" } });
@@ -97,8 +102,8 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
         {st.stop === "still"
           ? <button type="button" className="btn prod-go" disabled={busy} title="Proje ayarı: varlıklarda en az durum 'durağan onaylı' olur; üretim başlamaz" onClick={acceptStills}>Onaylı görselle devam et</button>
           : st.stop === "frozen"
-            ? <button type="button" className="btn prod-go" disabled={busy || working} title="Donma yalnızca bu çekim için kaldırılır; işi bitince proje yeniden donar" onClick={() => produce(true)}>Yalnızca bu çekimi üret{price}</button>
-            : <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy} onClick={() => produce()} data-tour="produce-go">{st.label}{working ? "" : price}</button>}
+            ? <button type="button" className="btn prod-go" disabled={busy || working} title="Donma yalnızca bu çekim için kaldırılır; işi bitince proje yeniden donar" onClick={() => produce(true)}>{working ? "Üretiliyor…" : `Yalnızca bu çekimi üret${price}`}</button>
+            : <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy || working} onClick={() => produce()} data-tour="produce-go">{working ? "Üretiliyor…" : st.label + price}</button>}
         {st.stop === "detail" && <button type="button" className="btn" onClick={onDetail}>Ayrıntı'yı aç</button>}
         <p className="prod-sum">
           <span>{engineShort(engine, sc.engine_label ?? undefined)} · {resolution} · {String(Number(sc.duration_s)).replace(".", ",")} sn</span>

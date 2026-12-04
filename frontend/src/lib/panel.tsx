@@ -69,7 +69,7 @@ interface PanelState {
   act: (fn: () => Promise<unknown>, noteKey: string) => Promise<boolean>;
   notes: Record<string, Note>;
   note: (key: string, text: string, kind?: NoteKind) => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 
   flashAsset: string | null;
   gotoAsset: (id: string) => void;
@@ -216,7 +216,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
 
   const note = useCallback((key: string, text: string, kind: NoteKind = "") =>
     setNotes((n) => ({ ...n, [key]: { text, kind } })), []);
-  const refresh = useCallback(() => { void mutate(() => true); }, [mutate]);
+  const refresh = useCallback(() => mutate(() => true), [mutate]);
 
   const busyRef = useRef(false);
   const act = useCallback(async (fn: () => Promise<unknown>, noteKey: string) => {
@@ -225,7 +225,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     try { await fn(); return true; }
     catch (e) { note(noteKey, (e as Error).message, "err"); return false; }
-    finally { busyRef.current = false; setBusy(false); refresh(); }
+    finally { busyRef.current = false; setBusy(false); void refresh(); }
   }, [note, refresh]);
 
   const gotoAsset = useCallback((id: string) => { setFlash(id); update({ page: "assets", a: id }, true); }, [update]);

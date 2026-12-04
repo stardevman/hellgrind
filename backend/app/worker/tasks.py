@@ -112,6 +112,10 @@ def storyboard_scene(self, project_id: str, scene_id: str, standalone: bool = Fa
         result = _guard(self, project_id, scene_id, work)
         ok = result != "frozen"
         return result
+    except Exception:
+        if not batch:                   # zincirin görüntü görevi artık çalışmaz (toplu dağıtımda batch_done bırakır)
+            release_dispatch(scene_id)
+        raise
     finally:
         if batch:
             from app.worker.dispatch import batch_done
@@ -131,8 +135,6 @@ def end_board_scene(self, project_id: str, scene_id: str):
 def generate_scene(self, project_id: str, scene_id: str, mode: str = "full", batch: str | None = None):
     """batch: model gruplu toplu dağıtımın parçası; bitince (başarılı ya da değil) bariyere haber verir, grubun son işi
     bitince sıradaki model grubu kuyruğa girer."""
-    release_dispatch(scene_id)          # kuyruk aralığı bitti: sahne artık durum ve görev kaydıyla korunur
-
     def work():
         from app.engine.iteration import run_tiered_generation
         from app.quality.clip_review import watch
@@ -144,6 +146,7 @@ def generate_scene(self, project_id: str, scene_id: str, mode: str = "full", bat
         ok = result != "frozen"
         return result
     finally:
+        release_dispatch(scene_id)      # görev bitti: yeni üretim istenebilir
         if batch:
             from app.worker.dispatch import batch_done
             batch_done(batch, scene_id, ok)
@@ -152,27 +155,29 @@ def generate_scene(self, project_id: str, scene_id: str, mode: str = "full", bat
 @celery.task(bind=True, name="hg.override_full")
 def override_full(self, project_id: str, scene_id: str, variation_id: str):
     """Yönetmen seçimi: seçilen adayın seed'iyle tam tur klibi (iteration.run_override_full)."""
-    release_dispatch(scene_id)
-
     def work():
         from app.engine.iteration import run_override_full
         from app.quality.clip_review import watch
         with watch(project_id):
             return run_override_full(project_id, scene_id, variation_id)
-    return _guard(self, project_id, scene_id, work)
+    try:
+        return _guard(self, project_id, scene_id, work)
+    finally:
+        release_dispatch(scene_id)
 
 
 @celery.task(bind=True, name="hg.more_candidates")
 def more_candidates(self, project_id: str, scene_id: str, n: int):
     """Yönetmenin onayladığı n yeni aday (engine/candidates.run_more); en iyisi kurguya girer, sonra ses ve montaj."""
-    release_dispatch(scene_id)
-
     def work():
         from app.engine.candidates import run_more
         from app.quality.clip_review import watch
         with watch(project_id):
             return run_more(project_id, scene_id, n)
-    return _guard(self, project_id, scene_id, work)
+    try:
+        return _guard(self, project_id, scene_id, work)
+    finally:
+        release_dispatch(scene_id)
 
 
 @celery.task(name="hg.review_clips")

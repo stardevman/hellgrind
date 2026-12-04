@@ -313,8 +313,10 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
     winners_of = {sc.id: next((v for v in variations[sc.id] if v.refined_rank == 1), None) for sc in scenes}
     mixed = generations({sc.scene_code: ((w.params or {}).get("part"), (w.params or {}).get("part_codes"), w.engine,
                                          str(w.id)) for sc in scenes if (w := winners_of[sc.id]) is not None})
+    from app.worker.dispatch import queued
+    waiting = queued(ids)
     scenes_out = [{
-        "id": str(sc.id), "scene_code": sc.scene_code, "status": sc.status, "engine": sc.engine,
+        "id": str(sc.id), "scene_code": sc.scene_code, "status": sc.status, "queued": str(sc.id) in waiting, "engine": sc.engine,
         "engine_label": fal_plan.ENGINE_TR.get(sc.engine or "", sc.engine), "engine_disabled": h3_disabled(sc.engine),
         "video_opts": sc.video_opts or {}, "fal_request": fal_request_view(sc.fal_request),
         "plan_approval": sc.plan_approval,

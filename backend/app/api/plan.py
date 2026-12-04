@@ -258,7 +258,7 @@ def plan_and_dispatch(s: Session, sc: Scene, *, force_visual: bool = False, reru
         if batch_holding(sc.id):
             raise Busy(f"{sc.scene_code} toplu üretimde: önce bütün storyboard kareleri çiziliyor, video kareler bitince "
                        "kendiliğinden başlayacak.")
-        raise Busy(f"{sc.scene_code} için üretim zaten sıraya alındı; birkaç saniye sonra yeniden dene.")
+        raise Busy(f"{sc.scene_code} için üretim zaten sırada.")
     try:
         if force_visual and locked:
             sc.prompt_revision += 1

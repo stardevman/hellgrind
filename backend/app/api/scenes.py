@@ -261,7 +261,7 @@ def _override(s: Session, sc: Scene, v: Variation, full: bool) -> dict:
                               bible.active_version(s, sc.project_id), film_grade_token(project.lut_hash, project.settings))
         post_stages = Stage.LIPSYNC | Stage.MUX | (Stage.GRADE if fp.grade is not None else Stage.NONE)
         if not claim_dispatch(sc.id):
-            raise HTTPException(409, f"{sc.scene_code} için üretim zaten sıraya alındı.")
+            raise HTTPException(409, f"{sc.scene_code} için üretim zaten sırada.")
         sc.status, sc.last_error = "pending", None
         s.commit()
         post = build_chain(str(sc.project_id), str(sc.id), post_stages)
@@ -339,7 +339,7 @@ def more_candidates(scene_id: SceneId, n: int = 1, s: Session = Depends(get_sess
                           bible.active_version(s, sc.project_id), film_grade_token(project.lut_hash, project.settings))
     post_stages = Stage.LIPSYNC | Stage.MUX | (Stage.GRADE if fp.grade is not None else Stage.NONE)
     if not claim_dispatch(sc.id):
-        raise HTTPException(409, f"{sc.scene_code} için üretim zaten sıraya alındı.")
+        raise HTTPException(409, f"{sc.scene_code} için üretim zaten sırada.")
     sc.status, sc.last_error = "pending", None
     s.commit()
     post = build_chain(str(sc.project_id), str(sc.id), post_stages)

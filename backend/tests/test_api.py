@@ -271,19 +271,48 @@ def test_a_project_frozen_while_dispatching_skips_the_rest_instead_of_failing_th
     assert [v for k, v in body["planned"].items() if k != "S001_SH01"] == [[], [], []] and len(dispatched) == 1
 
 
-def test_the_dispatch_lock_is_released_when_the_visual_task_starts(sample, api, dispatched):
-    """Kilit yalnızca "kuyruğa verildi, görev başlamadı" aralığı içindir; sahne bitince baştan üret engellenmemeli."""
-    from app.worker.dispatch import DISPATCH_LOCK
+def test_a_queued_shot_cannot_be_produced_twice_until_its_visual_task_ends(sample, api, dispatched, monkeypatch):
+    """İki kez basılan düğme iki kez ödetmez: kilit kuyrukta beklerken de, görev çalışırken de durur; görev bitince kalkar."""
+    from app.worker import dispatch, tasks
     pid, ids = sample
     sid = ids["S002_SH01"]
-    assert api.post(f"/api/scenes/{sid}/render").status_code == 200
-    assert ks.r().exists(DISPATCH_LOCK.format(sid))
-    from app.worker import tasks
-    tasks.release_dispatch(sid)                       # generate_scene'in ilk işi
-    assert not ks.r().exists(DISPATCH_LOCK.format(sid))
+    key = dispatch.DISPATCH_LOCK.format(sid)
+    shot = lambda: next(x for x in api.get(f"/api/projects/{pid}/overview").json()["scenes"] if x["id"] == sid)
+    again = lambda: api.post(f"/api/scenes/{sid}/render?force_visual=true").status_code
+    assert shot()["queued"] is False
+    assert api.post(f"/api/scenes/{sid}/render?force_visual=true").status_code == 200
+    assert shot()["queued"] is True and again() == 409 and len(dispatched) == 1
+
+    monkeypatch.setattr(dispatch, "_broker_idle", lambda r: False)     # kuyruk dolu, 10 dakikadır sırada
+    ks.r().expire(key, dispatch.DISPATCH_LOCK_TTL_S - 600)
+    assert shot()["queued"] is True and again() == 409 and len(dispatched) == 1
+
+    seen = []
+    monkeypatch.setattr(tasks, "_guard", lambda *a: seen.append(ks.r().exists(key)) or "refined")
+    tasks.generate_scene.run(pid, sid)
+    assert seen == [1] and not ks.r().exists(key) and shot()["queued"] is False
     with session_scope() as s:
         s.get(Scene, sid).status = "done"
-    assert api.post(f"/api/scenes/{sid}/render?force_visual=true").status_code == 200
+    assert again() == 200 and len(dispatched) == 2
+
+
+def test_a_lock_whose_task_was_lost_does_not_block_the_shot_forever(sample, api, dispatched, monkeypatch):
+    from app.worker import dispatch, tasks
+    pid, ids = sample
+    sid = ids["S002_SH01"]
+    key = dispatch.DISPATCH_LOCK.format(sid)
+    monkeypatch.setattr(dispatch, "_broker_idle", lambda r: True)
+    assert dispatch.claim_dispatch(sid) and not dispatch.claim_dispatch(sid)       # taze kilit: boş kuyruk yetmez
+    ks.r().expire(key, dispatch.DISPATCH_LOCK_TTL_S - 600)
+    assert dispatch.queued([sid]) == set()
+    assert dispatch.claim_dispatch(sid) and not dispatch.claim_dispatch(sid)       # yalnızca bir istek devralır
+
+    def boom(*a):
+        raise RuntimeError("kare çizilemedi")
+    monkeypatch.setattr(tasks, "_guard", boom)                                     # zincir kırıldı: video çalışmaz
+    with pytest.raises(RuntimeError):
+        tasks.storyboard_scene.run(pid, sid)
+    assert not ks.r().exists(key)
 
 
 def test_render_all_queues_every_scene_and_respects_the_kill_switch(sample, api, dispatched):
