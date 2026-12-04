@@ -35,7 +35,7 @@ def _status() -> dict:
     """Asistan Claude'a bağlanabiliyor mu (anahtarın değeri okunmaz)."""
     from app.live import key_state
     if settings.dry_run:
-        return {"available": False, "reason": "Ücretsiz mod: asistan Claude'u çağırmaz, yalnızca yerel durum özeti verir."}
+        return {"available": False, "reason": "Ücretsiz mod: asistan ücretli servisi çağırmaz, yalnızca yerel durum özeti verir."}
     if not key_state("anthropic_api_key")["set"]:
         return {"available": False, "reason": "ANTHROPIC_API_KEY tanımlı değil (Ayarlar › Ücretli servisler)."}
     return {"available": True, "reason": None}

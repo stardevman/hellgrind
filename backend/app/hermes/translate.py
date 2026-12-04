@@ -182,7 +182,7 @@ def unavailable() -> str | None:
     """Claude çağrılamıyorsa nedeni (Türkçe), çağrılabiliyorsa None. Anahtarın değeri okunmaz."""
     from app.live import key_state, missing_packages
     if settings.dry_run:
-        return "ücretsiz modda Claude çağrılmaz"
+        return "ücretsiz modda çeviri yapılmaz"
     if not key_state("anthropic_api_key")["set"]:
         return "ANTHROPIC_API_KEY tanımlı değil (Ayarlar › Anthropic)"
     if "anthropic" in missing_packages("anthropic"):

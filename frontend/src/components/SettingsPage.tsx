@@ -293,7 +293,7 @@ function ConsentStatus() {
       <h3 className="small">Ücretli ek işlemler</h3>
       <p className="faint small">
         Video üretimi dışındaki ücretli işlemler (dudak senkronu, görsel, seslendirme, yapay zekâ ile metin, upscale)
-        yapılmadan önce izin sorulur. Senaryo çevirisi ve Claude'un klip yorumu sormadan yapılır.
+        yapılmadan önce izin sorulur. Senaryo çevirisi ve klip yorumu sormadan yapılır.
       </p>
       {data.session.active ? (
         <div className="row wrap">

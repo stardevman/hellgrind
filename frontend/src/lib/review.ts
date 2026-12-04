@@ -7,9 +7,9 @@ export const VERDICT = {
 
 /** Küçük resmin köşesindeki nokta; yorum yoksa ya da yapılamadıysa hiçbir şey. */
 export function reviewMark(r: ClaudeReview | null | undefined): { tone: string; title: string } | null {
-  if (r?.status === "running") return { tone: "work", title: "Claude klibe bakıyor" };
+  if (r?.status === "running") return { tone: "work", title: "Klip kontrol ediliyor" };
   if (r?.status !== "done" || !r.verdict) return null;
-  return { tone: VERDICT[r.verdict].tone, title: `Claude: ${VERDICT[r.verdict].label}. ${r.summary ?? ""}`.trim() };
+  return { tone: VERDICT[r.verdict].tone, title: `${VERDICT[r.verdict].label}: ${r.summary ?? ""}`.trim() };
 }
 
 export const atText = (s: number) => `${(Math.round(s * 10) / 10).toString().replace(".", ",")} sn`;
@@ -17,9 +17,9 @@ export const atText = (s: number) => `${(Math.round(s * 10) / 10).toString().rep
 /** Yaklaşık fiyat, kuruşa yuvarlanmış (~0,05 $). */
 export const about = (usd: number) => `~${Math.max(0.01, usd).toFixed(2).replace(".", ",")} $`;
 
-/** Yorumun altındaki düğme. Güncel yorumu olan klipte ve Claude çağrılamıyorken yoktur. */
+/** Yorumun altındaki düğme. Güncel yorumu olan klipte ve yorum yapılamıyorken yoktur. */
 export function reviewAsk(r: ClaudeReview | null | undefined, x: { reason: string | null; clipUsd: number }): string | null {
   if (x.reason || r?.status === "running" || (r?.status === "done" && !r.outdated)) return null;
   const price = ` (${about(x.clipUsd)})`;
-  return !r ? `Claude'a kontrol ettir${price}` : `Yeniden kontrol ettir${price}`;
+  return !r ? `Kontrol ettir${price}` : `Yeniden kontrol ettir${price}`;
 }

@@ -298,9 +298,9 @@ export function eventText(e: PanelEvent, codes: Record<string, string>): { t: st
     case "single_candidate": return { t: `${where}tek aday üretildi${x.pass_rate ? ": kalite kapısından geçti" : ": kalite kapısında kaldı (yeni aday için denetçide soru var)"}`, c: x.pass_rate ? "good" : "bad" };
     case "more_candidates": return { t: `${where}yönetmen onaylı ${x.n} yeni aday üretildi${x.passed ? "" : ": hiçbiri kalite kapısından geçmedi"}`, c: x.passed ? "good" : "bad" };
     case "fal_clip": return { t: `${where}fal.ai klibi (${x.engine === "seedance25" ? "Seedance 2.5" : x.engine === "h3max" ? "H3 Max" : x.engine}, ${x.mode === "i2v" ? "image-to-video" : "reference-to-video"}, deneme ${x.attempt}): ${x.passed ? "kalite kapısından geçti" : "kalite kapısında kaldı"}`, c: x.passed ? "good" : "bad" };
-    case "clip_reviewed": return { t: `${where}Claude: ${x.summary}`, c: x.verdict === "bad" ? "bad" : x.verdict === "good" ? "good" : "" };
-    case "clip_review_started": return { t: `${where}Claude klibe bakıyor` };
-    case "clip_review_failed": return { t: `${where}Claude yorum yazamadı: ${x.error}` };
+    case "clip_reviewed": return { t: `${where}klip yorumu: ${x.summary}`, c: x.verdict === "bad" ? "bad" : x.verdict === "good" ? "good" : "" };
+    case "clip_review_started": return { t: `${where}klip kontrol ediliyor` };
+    case "clip_review_failed": return { t: `${where}klip yorumu yazılamadı: ${x.error}` };
     case "provider_rejected": return { t: `${where}fal.ai isteği reddetti (yeniden denenmedi): ${x.error}`, c: "bad" };
     case "engine_disabled": return { t: `${where}motor kaldırıldı (kendi MiniMax H3'ümüz): H3 Max'e geçin`, c: "bad" };
     case "seam_waiting": return { t: `${where}kesintisiz dikiş: ${x.previous} bitmeden bu çekim üretilmez`, c: "bad" };

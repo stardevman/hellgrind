@@ -69,10 +69,10 @@ def ask(project_id: str, texts: list[str], names: list[str]) -> dict:
             history.step(resp.model, resp.id, input_tokens=tokens_in, output_tokens=tokens_out, purpose="translate")
             charge.actual = usd                        # yanıt kullanılamasa da bedeli işlenir
     except (anthropic.RateLimitError, anthropic.InternalServerError, anthropic.APIConnectionError) as e:
-        raise TransientError(f"Claude API geçici olarak yanıt vermedi: {e}") from e
+        raise TransientError(f"Anthropic API geçici olarak yanıt vermedi: {e}") from e
     if resp.stop_reason != "end_turn":
-        raise TranslationUnavailable(f"Claude çeviriyi tamamlamadı ({resp.stop_reason}).")
+        raise TranslationUnavailable(f"Çeviri tamamlanmadı ({resp.stop_reason}).")
     got = json.loads(next(b.text for b in resp.content if b.type == "text"))["texts"]
     if len(got) != len(texts) or not all(t.strip() for t in got):
-        raise TranslationUnavailable(f"Claude {len(texts)} metin yerine {len(got)} çeviri döndürdü.")
+        raise TranslationUnavailable(f"{len(texts)} metin yerine {len(got)} çeviri döndü.")
     return {"texts": got, "model": resp.model, "usd": float(usd)}

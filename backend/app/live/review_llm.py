@@ -56,8 +56,8 @@ def ask(project_id: str, scene_id: str, variation_id: str, system: str, content:
             history.step(resp.model, resp.id, input_tokens=tokens_in, output_tokens=tokens_out, purpose="clip_review")
             charge.actual = usd                        # yanıt kullanılamasa da bedeli işlenir
     except (anthropic.RateLimitError, anthropic.InternalServerError, anthropic.APIConnectionError) as e:
-        raise TransientError(f"Claude API geçici olarak yanıt vermedi: {e}") from e
+        raise TransientError(f"Anthropic API geçici olarak yanıt vermedi: {e}") from e
     if resp.stop_reason != "end_turn":
-        raise ReviewSkipped(f"Claude bu klip için yorum yazmadı ({resp.stop_reason}).")
+        raise ReviewSkipped(f"Bu klip için yorum yazılamadı ({resp.stop_reason}).")
     return {"answer": json.loads(next(b.text for b in resp.content if b.type == "text")), "model": resp.model,
             "usd": float(usd)}

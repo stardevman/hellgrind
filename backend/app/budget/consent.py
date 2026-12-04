@@ -40,7 +40,7 @@ KINDS = {
     "lipsync": "Dudak senkronu",
     "image": "Görsel üretimi",
     "voice": "Seslendirme (ElevenLabs)",
-    "llm": "Yapay zekâ ile metin (Claude)",
+    "llm": "Yapay zekâ ile metin",
     "upscale": "Video büyütme (upscale)",
     "other": "Ücretli ek işlem",
 }

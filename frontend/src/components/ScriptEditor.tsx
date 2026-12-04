@@ -350,10 +350,10 @@ function TranslationMark({ text, source, onSave }: { text: string; source: Sourc
       <button type="button" aria-label="İngilizce çevirisini göster" aria-expanded={open}><Icon.translate /></button>
       {open && (
         <span className="sc-tr-pop" role="status">
-          {view.kind === "loading" && <i>Claude çeviriyor…</i>}
+          {view.kind === "loading" && <i>Çevriliyor…</i>}
           {view.kind === "text" && <><i>Video modeline giden İngilizce</i>{view.english}</>}
           {view.kind === "english" && <i>Bu paragraf zaten İngilizce; video modeline olduğu gibi gider.</i>}
-          {view.kind === "unavailable" && <i>Claude bu paragrafı üretimden önce İngilizceye çevirir. Şimdi gösterilemiyor: {view.reason}.</i>}
+          {view.kind === "unavailable" && <i>Bu paragraf üretimden önce İngilizceye çevrilir. Şimdi gösterilemiyor: {view.reason}.</i>}
           {view.kind === "unsaved" && <><i>Çeviri, filmin bütçesinden yapılır. Önce film kaydedilmeli; üretim başlamaz.</i>
             <button type="button" className="btn" onClick={onSave}>Filmi kaydet</button></>}
           {view.kind === "error" && <i className="warn">{view.reason}</i>}

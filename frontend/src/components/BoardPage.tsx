@@ -130,7 +130,7 @@ const STILL: Record<string, { color: string; tr: string }> = {
 };
 
 /** Seçili çekimin sahneleme planı: kaynak (kurallar / yönetmen), JSON düzenleme, önizleme ve kukla rehber videosu. */
-const SOURCE_TR: Record<string, string> = { director: "yönetmen planı", claude: "Claude planı", rules: "kurallardan" };
+const SOURCE_TR: Record<string, string> = { director: "yönetmen planı", claude: "yapay zekâ planı", rules: "kurallardan" };
 
 function Staging({ sceneId, onSaved }: { sceneId: string; onSaved: () => void }) {
   const { busy, act, note, meta } = usePanel();
@@ -166,7 +166,7 @@ function Staging({ sceneId, onSaved }: { sceneId: string; onSaved: () => void })
     try {
       const v = await api.post<StagingWritten>(`/scenes/${sceneId}/staging/write`);
       show(v);
-      note("board", `${view.scene_code} sahnelemesini Claude yazdı (${usdTr(v.usd)}). Önizleyip beğenmezsen düzenleyebilir ya da kurallara dönebilirsin.`, "ok");
+      note("board", `${view.scene_code} sahnelemesi yazıldı (${usdTr(v.usd)}). Önizleyip beğenmezsen düzenleyebilir ya da kurallara dönebilirsin.`, "ok");
       onSaved();
     } finally { setWorking(""); }
   }, "board");
@@ -193,8 +193,8 @@ function Staging({ sceneId, onSaved }: { sceneId: string; onSaved: () => void })
             title="Görünüş taşımayan, adı yazılı siluetler: video modeline hareket ve kamera rehberi">{working === "guide" ? "Çiziliyor…" : "Kukla rehberi"}</button>
           {preview && <a className="btn ghost" href={preview.url} download>İndir</a>}
           <button className="btn" type="button" disabled={busy || Boolean(working) || meta?.dry_run !== false} onClick={() => void write()}
-            title={meta?.dry_run !== false ? "Ücretsiz modda Claude çağrılmaz." : "Claude kareye bakıp planı yazar: grubu karakterlere böler, hareketleri anlatıma oturtur, kamerayı gerekçelendirir. Ücretli (çekim başına yaklaşık 0,05 $), önce izin sorulur."}>
-            {working === "write" ? "Claude yazıyor…" : "Claude ile yaz"}</button>
+            title={meta?.dry_run !== false ? "Ücretsiz modda yapılmaz." : "Yapay zekâ kareye bakıp planı yazar: grubu karakterlere böler, hareketleri anlatıma oturtur, kamerayı gerekçelendirir. Ücretli (çekim başına yaklaşık 0,05 $), önce izin sorulur."}>
+            {working === "write" ? "Yazılıyor…" : "Yapay zekâ ile yaz"}</button>
         </div>
         {typeof view.plan?.note === "string" && view.plan.note && <p className="small staging-note">{view.plan.note}</p>}
         {view.guide && <GuideToggle guide={view.guide} busy={busy} onChange={(on) => void toggleGuide(on)} />}

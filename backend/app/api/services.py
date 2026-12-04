@@ -38,7 +38,7 @@ SERVICES = {
     "elevenlabs": {"name": "ElevenLabs", "purpose": "Türkçe diyalog seslendirme", "key": "ELEVENLABS_API_KEY",
                    "console": "https://elevenlabs.io/app",
                    "used_by": ["Ses: diyalog kanalları (konuşma motoru elevenlabs iken)"]},
-    "anthropic": {"name": "Anthropic (Claude)", "purpose": "Senaryoyu İngilizceye çevirme, klip yorumu, istem yazma, asistan", "key": "ANTHROPIC_API_KEY",
+    "anthropic": {"name": "Anthropic", "purpose": "Senaryoyu İngilizceye çevirme, klip yorumu, istem yazma, asistan", "key": "ANTHROPIC_API_KEY",
                   "console": "https://console.anthropic.com",
                   "used_by": ["Senaryo: Türkçe metinler görüntü modellerine İngilizce gider (çeviri)",
                               "Kurgu: sahne istemi yazıcı, panel asistanı", "Senaryo: ayrıştırma (Hermes llm modundayken)"]},
@@ -118,7 +118,7 @@ def _translator() -> dict:
     if not _key("ANTHROPIC_API_KEY")["set"]:
         return {"ready": False, "message": "Anthropic anahtarı yok: Türkçe senaryoyla ücretli üretim başlamaz, İngilizce "
                                            "senaryo çalışır"}
-    return {"ready": True, "message": f"Türkçe metinler görüntü modellerine gitmeden Claude ile İngilizceye çevrilir ({translate.model()})"}
+    return {"ready": True, "message": f"Türkçe metinler görüntü modellerine gitmeden İngilizceye çevrilir ({translate.model()})"}
 
 
 def state(s: Session) -> dict:

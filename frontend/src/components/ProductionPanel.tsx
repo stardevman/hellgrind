@@ -31,7 +31,7 @@ export function ProductionPanel() {
     { group: "Adaylar", key: "wave_size", label: "Tam tur dalga büyüklüğü", kind: "int", min: 1, max: 200 },
     { group: "Adaylar", key: "full_resolution", label: "Tam tur çözünürlüğü", kind: "res" },
     { group: "Adaylar", key: "refined_k", label: "Rafine havuz", kind: "int", min: 1, max: 3 },
-    { group: "Claude'un klip yorumu", key: "clip_review", label: "Yeni klipleri Claude kontrol etsin", kind: "review" },
+    { group: "Klip yorumu", key: "clip_review", label: "Yeni klipleri kontrol et", kind: "review" },
     { group: "Kalite eşikleri", key: "identity_threshold", label: "Kimlik eşiği (insan: yüz)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "look_threshold", label: "Benzerlik eşiği (robot, hayvan: görsel)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "arrival_review_threshold", label: "Varış eşiği (altı: inceleme önerilir)", kind: "num", min: 0, max: 1, step: "0.01" },
@@ -152,11 +152,11 @@ function FilmReview({ projectId }: { projectId: string }) {
   const { busy, frozen, act, note } = usePanel();
   const { data, mutate } = useSWR<{ pending: number; estimate_usd: number; reason: string | null }>(`/projects/${projectId}/claude-review`, fetcher);
   if (!data || (!data.pending && !data.reason)) return null;
-  if (data.reason) return <p className="faint small">Claude'un klip yorumu: {data.reason}</p>;
+  if (data.reason) return <p className="faint small">Klip yorumu: {data.reason}</p>;
   const run = () => act(async () => {
     const r = await api.post<{ queued: number }>(`/projects/${projectId}/claude-review`);
     await mutate();
-    note("settings", `Claude ${r.queued} klibe bakıyor; yorumlar Kurgu'da adayların altında görünür.`, "ok");
+    note("settings", `${r.queued} klip kontrol ediliyor; yorumlar Kurgu'da adayların altında görünür.`, "ok");
   }, "settings");
   return (
     <div className="row">

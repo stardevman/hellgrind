@@ -27,7 +27,7 @@ OPERATIONS = {                       # işlem -> panelde ve CSV'de görünen ad
     "tts": "Diyalog seslendirme",
     "script_parse": "Senaryo ayrıştırma",
     "translate": "Senaryo çevirisi (Türkçe → İngilizce)",
-    "clip_review": "Klip yorumu (Claude)",
+    "clip_review": "Klip yorumu",
     "idle": "GPU makinesi boşta",
     "upscale": "Upscale (1080p)",
     "complete": "Taslağı 1080p'ye tamamlama",

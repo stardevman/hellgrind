@@ -423,15 +423,15 @@ body[data-admin="0"] .adv { display: none !important; }
 .takes-bar { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); font-size: 12px; flex: none; }
 .takes-bar .btn { width: 100%; }
 .cr { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); flex: none; align-content: start; font-size: 12px; line-height: 1.45; }
-.cr h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
 .cr p, .cr ul { margin: 0; }
+.cr .tag { margin-right: 4px; vertical-align: 1px; }
 .cr ul { display: grid; gap: 2px; padding: 0; list-style: none; }
 .cr li button { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 3px; background: var(--field); color: inherit; text-align: left; }
 .cr li button:hover { background: var(--hover); }
 .cr li time { color: var(--accent); font-family: var(--mono); font-size: 11px; line-height: 17px; }
 .cr .btn { justify-self: start; }
 .takes-foot { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); flex: none; }
-.takes-foot .legend { flex-direction: column; gap: 3px; }
+.takes-bar .legend { gap: 2px 10px; }
 .strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; align-content: flex-start; flex: 1; min-height: 0; overflow-y: auto; }
 .strip .gap { height: 6px; width: 100%; border-top: 1px dashed var(--line-2); margin-top: 2px; flex: none; }
 .tile { position: relative; flex: none; width: 128px; height: 72px; transition: transform .15s; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; overflow: hidden; background: #0b0b0c; }

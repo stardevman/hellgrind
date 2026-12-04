@@ -53,6 +53,6 @@ def review_scene(scene_id: SceneId, variation_id: str | None = Query(None, patte
     _ready(str(sc.project_id))
     queued = clip_review.queue(str(sc.project_id), [str(v.id)], force=True)
     if not queued:
-        raise HTTPException(409, "Claude bu klibe zaten bakıyor.")
+        raise HTTPException(409, "Bu klip zaten kontrol ediliyor.")
     killswitch.event(str(sc.project_id), "clip_review_started", scene_id=str(sc.id), code=sc.scene_code)
     return {"queued": queued}

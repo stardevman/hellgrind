@@ -1,6 +1,6 @@
 "use client";
-/* Adaylar sütunu: Claude'un klip yorumu (backend quality/clip_review). Yeni klibe kendiliğinden bakar; bulguya basınca izleyici
-   o saniyeyi gösterir. Yalnızca yorumdur: filme koyma ve yeniden üretme kararı yönetmenindir. */
+/* Adaylar sütunu: klip yorumu (backend quality/clip_review). Yeni klibe kendiliğinden bakılır; bulguya basınca izleyici o saniyeyi
+   gösterir. Yalnızca yorumdur: filme koyma ve yeniden üretme kararı yönetmenindir. Panelde model adı yazılmaz (yönetmen kararı). */
 import { api } from "@/lib/api";
 import { usePanel } from "@/lib/panel";
 import { atText, reviewAsk, VERDICT } from "@/lib/review";
@@ -15,10 +15,9 @@ export function ClipReview({ sc, v, onSeek }: { sc: Scene; v: Variation; onSeek:
   if (!r && !ask) return null;                              // ücretsiz mod ya da anahtar yok: yer kaplamaz
   const verdict = r?.status === "done" && r.verdict ? VERDICT[r.verdict] : null;
   return (
-    <section className="cr" aria-label="Claude'un yorumu" aria-live="polite" data-tour="claude-review">
-      {r && <h4>Claude{verdict && <span className={`tag ${verdict.tone}`}>{verdict.label}</span>}</h4>}
-      {r?.status === "running" && <p className="faint">Klibe bakıyor…</p>}
-      {verdict && <p>{r!.summary}</p>}
+    <section className="cr" aria-label="Klip yorumu" aria-live="polite" data-tour="clip-review">
+      {r?.status === "running" && <p className="faint">Klip kontrol ediliyor…</p>}
+      {verdict && <p><span className={`tag ${verdict.tone}`}>{verdict.label}</span> {r!.summary}</p>}
       {verdict && r!.findings.length > 0 && (
         <ul>{r!.findings.map((f, i) => (
           <li key={i}><button type="button" title="Klibin bu anını göster" onClick={() => onSeek(f.at_s)}>

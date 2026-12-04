@@ -358,7 +358,7 @@ function TakePop({ v, prev, top, left }: { v: Variation; prev?: Variation; top: 
         {!t.label.includes(t.fate) && <span className="dim">{t.fate}</span>}
         <span className="mono tiny dim">{v.score != null ? `skor ${v.score.toFixed(3)}` : "skor yok"}{badge ? ` · ${badge.long}` : v.resolution ? ` · ${v.resolution}` : ""}{v.seed != null ? ` · seed ${v.seed}` : ""}</span>
         {v.anomalies?.length ? <span className="warn tiny">{v.anomalies.join(", ")}</span> : null}
-        {v.claude?.status === "done" && <span className="tiny">Claude: {v.claude.summary}</span>}
+        {v.claude?.status === "done" && <span className="tiny">{v.claude.summary}</span>}
       </div>
     </div>
   );
@@ -398,7 +398,8 @@ function Takes({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fre
   const chosen = varId ? sc.variations.find((v) => v.id === varId) : undefined;
   const hidden = admin || showAll ? [] : sc.variations.filter((v) => !playable(v) && !["queued", "running", "generated"].includes(v.status));
   const shown = hidden.length ? sc.variations.filter((v) => !hidden.includes(v)) : sc.variations;
-  const judged = chosen ?? winner ?? sc.variations.find(playable);      // Claude'un yorumu görünen aday
+  const openAll = !admin && showAll && hidden.length === 0 && sc.variations.some((v) => !playable(v));      // elenenler açık
+  const judged = chosen ?? winner ?? sc.variations.find(playable);      // yorumu görünen aday
   const showAt = (t: number) => {
     const fresh = Boolean(judged) && (varId ? varId !== judged!.id : judged!.rank !== 1);
     if (fresh) setVar(judged!.id);
@@ -408,12 +409,17 @@ function Takes({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fre
     <>
       <div className="takes-bar">
         <span className="faint tiny mono">{sc.scene_code} · {winner ? `${sc.variations.filter(playable).length} izlenebilir` : `${probe} test + ${sc.variations.length - probe} tam`}</span>
-        {chosen ? (
+        {chosen && (
           chosen.rank === 1 ? <span className="tag ok">Filmde bu oynuyor</span>
             : usable(chosen) ? <button className="btn primary" type="button" disabled={busy} onClick={() => promote(chosen)}
               title="Bu adayı çekimin filmdeki klibi yapar; görüntü motoru çağrılmaz, yalnızca ses ve montaj yeniden çalışır">Filmde kullan</button>
               : <span className="faint tiny">{playable(chosen) ? "Filme konamaz: kapıdan geçmedi, karar değiştirilemez." : "İzlenebilir videosu yok."}</span>
-        ) : shown.some(usable) && <span className="faint tiny">Aynı çekimin klipleri. Tıkla: izle. Beğenirsen <b>Filmde kullan</b> ya da zaman çizelgesine sürükle.</span>}
+        )}
+        <span className="legend adv" aria-label="Aday göstergeleri">
+          <span><i className="refined" />havuzda</span><span><i className="rejected" />elendi</span>
+          <span><i className="retired" />havuz dışı</span><span><i className="working" />üretiliyor</span>
+          <span><kbd>Shift</kbd>+tık: karşılaştır</span>
+        </span>
       </div>
       <div className="strip" aria-label={`${sc.scene_code} adayları`}>
         {shown.length
@@ -422,16 +428,13 @@ function Takes({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fre
       </div>
       {judged && <ClipReview key={judged.id} sc={sc} v={judged} onSeek={showAt} />}
       {hover && <TakePop v={hover.v} prev={sc.variations[sc.variations.indexOf(hover.v) - 1]} top={hover.top} left={hover.left} />}
-      <div className="takes-foot">
-        {hidden.length > 0 && <button className="btn ghost" type="button" onClick={() => setShowAll(true)}>{hidden.length} elenen adayı göster</button>}
-        {!admin && showAll && hidden.length === 0 && sc.variations.some((v) => !playable(v)) && <button className="btn ghost" type="button" onClick={() => setShowAll(false)}>Elenenleri gizle</button>}
-        {picked.length >= 2 && <button className="btn" type="button" onClick={() => openCompare(sc.id, picked)}>Seçilen {picked.length} klibi karşılaştır</button>}
-        <span className="legend adv" aria-label="Aday göstergeleri">
-          <span><i className="refined" />havuzda</span><span><i className="rejected" />elendi</span>
-          <span><i className="retired" />havuz dışı</span><span><i className="working" />üretiliyor</span>
-          <span><kbd>Shift</kbd>+tık: karşılaştır</span>
-        </span>
-      </div>
+      {(hidden.length > 0 || openAll || picked.length >= 2) && (
+        <div className="takes-foot">
+          {hidden.length > 0 && <button className="btn ghost" type="button" onClick={() => setShowAll(true)}>{hidden.length} elenen adayı göster</button>}
+          {openAll && <button className="btn ghost" type="button" onClick={() => setShowAll(false)}>Elenenleri gizle</button>}
+          {picked.length >= 2 && <button className="btn" type="button" onClick={() => openCompare(sc.id, picked)}>Seçilen {picked.length} klibi karşılaştır</button>}
+        </div>
+      )}
     </>
   );
 }
@@ -504,7 +507,7 @@ function EditWorkspace() {
     else { player.seek(f); player.play(); }
   }, [film, cut, lay.shots, mode, player]);
 
-  /** Seçili çekimin klibinden bir an (Claude'un bulgusu): video değişiyorsa yüklenince, değişmiyorsa hemen. */
+  /** Seçili çekimin klibinden bir an (yorumdaki bulgu): video değişiyorsa yüklenince, değişmiyorsa hemen. */
   const showAt = useCallback((t: number, fresh: boolean) => {
     if (fresh || mode === "film") player.carry(t, false);
     else { player.pause(); player.seek(t); }

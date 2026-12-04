@@ -82,9 +82,26 @@ def test_the_answer_is_trimmed_and_an_unusable_one_is_refused():
     got = clip_review.parse({**BAD, "findings": [*found]}, 12.0)
     assert [(f["at_s"], f["text"]) for f in got["findings"]] == [(0.0, "Kusur 0"), (3.3, "Kusur 1"), (12.0, "Kusur 2")]
     assert clip_review.parse(GOOD, 5)["suggestion"] is None
+    long = clip_review.parse({**GOOD, "summary": "sincap " * 60}, 5)["summary"]                          # dar sütunda kısa kalır
+    assert len(long) <= 181 and long.endswith("sincap…")
     for broken in ({**GOOD, "verdict": "harika"}, {**GOOD, "summary": " "}):
         with pytest.raises(clip_review.ReviewSkipped):
             clip_review.parse(broken, 5)
+
+
+def test_no_text_the_panel_shows_names_the_model():
+    """Yönetmen kararı (2026-12-04): panelde model adı yazmaz. Yorum ve belge metinleri ile modele giden istemler hariç."""
+    import ast
+    import pathlib
+    found = []
+    for path in pathlib.Path(clip_review.__file__).parents[1].rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf8"))
+        docs = {id(n.body[0].value) for n in ast.walk(tree)
+                if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)) and n.body
+                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        found += [f"{path.name}:{n.lineno}" for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                  and "Claude" in n.value and id(n) not in docs]
+    assert found == []
 
 
 # ---------- üretimden yoruma ----------

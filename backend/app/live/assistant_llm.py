@@ -91,7 +91,7 @@ def ask(project_id: str, system: str, tool_defs: list, messages: list) -> dict:
             history.step(resp.model, resp.id, input_tokens=tokens_in, output_tokens=tokens_out, purpose="assistant")
             charge.actual = usd
     except (anthropic.RateLimitError, anthropic.InternalServerError, anthropic.APIConnectionError) as e:
-        raise TransientError(f"Claude API geçici olarak yanıt vermedi: {e}") from e
+        raise TransientError(f"Anthropic API geçici olarak yanıt vermedi: {e}") from e
     return {"content": [b.model_dump(mode="json", exclude_none=True) for b in resp.content],
             "stop_reason": resp.stop_reason, "model": resp.model, "input_tokens": tokens_in,
             "output_tokens": tokens_out, "usd": float(usd)}

@@ -197,10 +197,10 @@ def run(session_id: str) -> None:
                 answer = ASK(ctx.project_id, SYSTEM, tools.TOOLS, messages)
             except (PaidCallBlocked, BudgetShort) as e:
                 with session_scope() as s:
-                    reason = (f"Asistan şu an Claude'a bağlanamıyor: {e}" if isinstance(e, BudgetShort) else
-                              "Ücretsiz modda asistan Claude'u çağırmaz (Claude API ücretli). Ayarlar'dan ücretli moda "
+                    reason = (f"Asistan şu an yanıt veremiyor: {e}" if isinstance(e, BudgetShort) else
+                              "Ücretsiz modda asistan çalışmaz (ücretli bir servis kullanır). Ayarlar'dan ücretli moda "
                               "geçince projeyi inceleyip düzeltmeler yapabilirim." if settings.dry_run else
-                              f"Claude API anahtarı tanımlı değil ya da kilitli: {e}")
+                              f"Asistanın API anahtarı tanımlı değil ya da kilitli: {e}")
                     _add(s, session_id, "assistant", [{"type": "text", "text": _offline(s, ctx, reason)}],
                          {"offline": True})
                 return
