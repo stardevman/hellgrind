@@ -1,6 +1,6 @@
 "use client";
-/* Kurgu sayfasının denetçisi: seçili çekimin bilgisi, rafine havuz, ses, sekans, varlıklar, yöntem ve elle düzeltme;
-   her bölüm açılıp kapanır. */
+/* Kurgu sayfasının denetçisi. Üret sekmesi (ProducePanel) üretmek için yeterlidir; Ayrıntı sekmesinde çekimin bütün diğer
+   ayarları (video, başlangıç karesi, varlıklar, rafine havuz, yöntem, elle düzeltme) açılıp kapanan bölümlerdedir. */
 import { useEffect, useState, type FormEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { ApiError, api, fetcher } from "@/lib/api";
@@ -9,6 +9,7 @@ import { audioValue, defaultResolution, engineChoices, engineShort, frameOnly, i
 import { ANOMALY_TR, ASTATUS_TR, BOARD_SOURCE_TR, EMOTION_COLOR, EMOTION_TR, ENGINE_TR, FAL_MODE_CHOICES, FAL_MODE_TR, FAL_STATUS_TR, H3_MODE_TR, KEYFRAME_MODEL_TR, METHOD_TR, TRANSITION_TR, MOVE_TR, SHOT_TR, TYPE_TR } from "@/lib/i18n";
 import { BOUNDARY_NOTE, SHOT_ONLY_LABEL, adoptText, boundarySources, cutsText, mixActions, promoteText, sceneEngineText, shotBoundaries, shotEngineText, wholeSceneSwitch } from "@/lib/mixing";
 import { usePanel } from "@/lib/panel";
+import { cameraPatch } from "@/lib/produce";
 import { Icon } from "./icons";
 import { needsUpscale, resolutionBadge } from "@/lib/finishing";
 import { approveText, clock, dispatchedText, gateLines, planWarnings, promptSourceText, resultText, sec1, segmentText, stagesText, upgradeText, usd, usdExact, usdTr } from "@/lib/text";
@@ -17,6 +18,7 @@ import { Finishing, PlanFinishing, UpscaleConfirm } from "./Finishing";
 import { NoteBox, Section, StatusDot, UploadForm, useSynced } from "./ui";
 import { toggleCut } from "./ShotMenu";
 import { MoreCandidates } from "./MoreCandidates";
+import { ProducePanel } from "./ProducePanel";
 import { ShotEditPanel } from "./timeline/ShotEditPanel";
 
 export function MissingLinks({ list }: { list: SceneAssetRef[] }) {
@@ -36,6 +38,7 @@ export function MissingLinks({ list }: { list: SceneAssetRef[] }) {
   );
 }
 
+const APPLY = "Uygulamak için Üret sekmesindeki düğmeye bas.";
 const FROZEN_TITLE = "Üretim durduruldu, önce Üretime devam et";
 const BLOCKED_TITLE = "Eksik referans görseli var: önce Varlıklar sayfasından görseli yükleyin";
 /** Referans modu (Ayarlar: VIDEO_INPUT_MODE): kare üretilmez; sahne referanslar ve senaryoyla tek istekte üretilir. */
@@ -55,8 +58,19 @@ export function useFalPlan(sc: Scene) {
 /** fal.ai'nin reddettiği istek (422) olduğu gibi gösterilir: alan adları ve satır sonları korunur. */
 const FAL_REJECTED = "fal.ai isteği reddetti";
 
+/** Son üretimin hatası; hazır ve engelli çekimde (engeli Üret sekmesi ayrıca anlatır) yalnızca fal.ai'nin reddi. */
+function shotError(sc: Scene): string {
+  const rejected = Boolean(sc.last_error?.startsWith(FAL_REJECTED));
+  return sc.last_error && (rejected || !["done", "blocked"].includes(sc.status)) ? (rejected ? sc.last_error : sc.last_error.split("\n")[0]) : "";
+}
+
+function Produce({ sc, onDetail }: { sc: Scene; onDetail: () => void }) {
+  const plan = useFalPlan(sc), refMode = useRefMode(sc);
+  return <ProducePanel sc={sc} plan={plan} refMode={refMode} error={shotError(sc)} missing={(list) => <MissingLinks list={list} />} onDetail={onDetail} />;
+}
+
 function Shot({ sc }: { sc: Scene }) {
-  const { busy, frozen, act, note, setVar, meta } = usePanel();
+  const { busy, frozen, act, note, meta } = usePanel();
   const plan = useFalPlan(sc);
   const cam = sc.camera_effective || sc.camera || {};
   const pickEntry = (entry_mode: string) => act(async () => {
@@ -69,17 +83,13 @@ function Shot({ sc }: { sc: Scene }) {
     await api.patch(`/scenes/${sc.id}`, { cut_method });
     note("inspector", `${sc.scene_code}: kesme karesi ${cut_method === "auto" ? "otomatik yöntemle" : CUT_TR[cut_method]} çizilecek. Uygulamak için karede "Yeniden çiz".`, "ok");
   }, "inspector");
-  const rejected = Boolean(sc.last_error?.startsWith(FAL_REJECTED));
-  const error = sc.last_error && (rejected || !["done", "blocked"].includes(sc.status)) ? (rejected ? sc.last_error : sc.last_error.split("\n")[0]) : "";
-  const regen = (thaw = false) => act(async () => {
-    const r = thaw ? await api.post<StageResult>(`/scenes/${sc.id}/render?force_visual=true&thaw=true`)
-      : await api.post<StageResult>(`/scenes/${sc.id}/render?force_visual=true`);
-    setVar(null);
-    note("inspector", (thaw ? "Donma bu çekim için kaldırıldı; iş bitince proje yeniden donacak. " : "") + resultText(r), r.blocked ? "err" : "ok");
+  const pickMove = (movement: string) => act(async () => {
+    await api.patch(`/scenes/${sc.id}`, cameraPatch(sc, movement));
+    note("inspector", `${sc.scene_code}: kamera ${MOVE_TR[movement]}. ${APPLY}`, "ok");
   }, "inspector");
   const pickFace = (face_expected: string) => act(async () => {
     await api.patch(`/scenes/${sc.id}`, { face_expected });
-    note("inspector", `${sc.scene_code}: yüz beklentisi ${face_expected === "auto" ? "otomatik" : face_expected === "true" ? "evet" : "hayır"}. Uygulamak için "Bu sahneyi baştan üret".`, "ok");
+    note("inspector", `${sc.scene_code}: yüz beklentisi ${face_expected === "auto" ? "otomatik" : face_expected === "true" ? "evet" : "hayır"}. ${APPLY}`, "ok");
   }, "inspector");
   const engines = engineChoices(meta?.video, sc.engine);
   // Shot çekim değişince yeniden kurulmaz: açık onay çekimin kimliğiyle tutulur.
@@ -91,7 +101,7 @@ function Shot({ sc }: { sc: Scene }) {
     setEngineAsk(null);
     void act(async () => {
       await api.patch(`/scenes/${sc.id}`, { engine });
-      note("inspector", `${sc.scene_code} bundan sonra ${ENGINE_TR[engine] ?? engine} ile üretilecek. Uygulamak için "Bu sahneyi baştan üret".`, "ok");
+      note("inspector", `${sc.scene_code} bundan sonra ${ENGINE_TR[engine] ?? engine} ile üretilecek. ${APPLY}`, "ok");
     }, "inspector");
   };
   const refMode = useRefMode(sc);
@@ -103,7 +113,6 @@ function Shot({ sc }: { sc: Scene }) {
     <Section title="Çekim" meta={<StatusDot status={sc.status} />}>
       <p>{sc.description}</p>
       <p className="dim small">{sc.heading}</p>
-      {error && <p className="warn small" style={rejected ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}>{error}</p>}
       {sc.engine_disabled && (
         <div className="hint">
           Bu motor kaldırıldı: {ENGINE_TR[sc.engine ?? "h3"] ?? sc.engine} çekimi ücretli modda yeniden üretilemez. Hazır klibi filmde kalır; yeniden üretmek için H3 Max'e geçin.
@@ -123,8 +132,12 @@ function Shot({ sc }: { sc: Scene }) {
         <p className="small"><span className="warn">Eksik referans:</span> <MissingLinks list={sc.missing} /></p>
       )}
       <dl className="kv">
-        <dt>Duygu</dt><dd><span className="dot" style={{ background: EMOTION_COLOR[sc.emotion] || "#9ca0a9" }} />{EMOTION_TR[sc.emotion] || sc.emotion}</dd>
-        <dt>Kamera</dt><dd>{SHOT_TR[cam.shot ?? ""] || cam.shot || "—"}, {MOVE_TR[cam.movement ?? ""] || cam.movement || "—"}, <span className="mono">{cam.lens_mm ?? "—"} mm</span>
+        <dt className="adv">Duygu</dt><dd className="adv"><span className="dot" style={{ background: EMOTION_COLOR[sc.emotion] || "#9ca0a9" }} />{EMOTION_TR[sc.emotion] || sc.emotion}</dd>
+        <dt>Kamera</dt><dd>
+          <select value={cam.movement ?? "static"} disabled={busy} aria-label="Kamera hareketi" onChange={(e) => pickMove(e.target.value)}>
+            {Object.entries(MOVE_TR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>{" "}
+          {SHOT_TR[cam.shot ?? ""] || cam.shot || "—"}, <span className="mono">{cam.lens_mm ?? "—"} mm</span>
           {cam.side ? <span className="mono">, {Math.abs(cam.side)}° {cam.side > 0 ? "sağdan" : "soldan"}</span> : null}
           {sc.camera_plan && <span className="tag info" style={{ marginLeft: 6 }} title="Kesmede kamera önceki çekimle aynıydı (jump cut): en az bir ölçek adımı ya da 30° açı değişimi otomatik atandı. Kamerayı elle seçerseniz atanmaz.">otomatik kesme kamerası</span>}</dd>
         {!refMode && sc.cut_method_effective && <>
@@ -167,8 +180,7 @@ function Shot({ sc }: { sc: Scene }) {
             </select>
           </dd>
         </>}
-        <dt>Süre</dt><dd className="mono">{Number(sc.duration_s).toFixed(1)} sn</dd>
-        <dt>Aksiyon</dt><dd className="mono">{Number(sc.action_complexity).toFixed(2)}</dd>
+        <dt className="adv">Aksiyon</dt><dd className="adv mono">{Number(sc.action_complexity).toFixed(2)}</dd>
         <dt>Motor</dt>
         <dd>
           <select value={sc.engine ?? meta?.video?.draft_engine ?? "h3max"} disabled={busy || frozen} aria-label="Video motoru"
@@ -182,8 +194,8 @@ function Shot({ sc }: { sc: Scene }) {
             title="Önceki çekimin karesinde kaldılar (senaryoda çıktıkları yazılmadı): referansları, değişmezleri ve kimlik kapısıyla çekime eklendi">
             zincirden gelen: {sc.chain_cast!.join(", ")}</span>}</dd>
         {sc.characters.length > 0 && <>
-          <dt>Yüz görünmeli</dt>
-          <dd>
+          <dt className="adv">Yüz görünmeli</dt>
+          <dd className="adv">
             <select value={sc.face_expected_explicit == null ? "auto" : String(sc.face_expected_explicit)} disabled={busy}
               aria-label="Yüz görünmeli" title="Kimlik kapısı: yüz beklenen çekimde yüzü görünmeyen ya da kimlik eşiğinin altındaki aday havuza giremez. Sırt çekimi, silüet, uzak planda Hayır seçin."
               onChange={(e) => pickFace(e.target.value)}>
@@ -193,7 +205,7 @@ function Shot({ sc }: { sc: Scene }) {
             </select>
           </dd>
         </>}
-        <dt>Kesim</dt><dd>{sc.cut_tier === "draft" ? "Taslak (kaba kurgu)" : sc.cut_tier === "final" ? "Final" : "—"}</dd>
+        <dt className="adv">Kesim</dt><dd className="adv">{sc.cut_tier === "draft" ? "Taslak (kaba kurgu)" : sc.cut_tier === "final" ? "Final" : "—"}</dd>
         <dt>Harcama</dt><dd className="mono">{usd(sc.spent_usd)}</dd>
       </dl>
       {engineAsk && <SceneEngineConfirm key={`${sc.id}:${engineAsk}`} sc={sc} engine={engineAsk} shotOnly onClose={() => setEngineAsk(null)} />}
@@ -204,12 +216,6 @@ function Shot({ sc }: { sc: Scene }) {
           Yeni stille üretmek için "Bu sahneyi baştan üret".</p>
       )}
       <div className="row">
-        <button className="btn" type="button" disabled={busy || frozen} onClick={() => regen()} title={frozen ? FROZEN_TITLE : undefined}>Bu sahneyi baştan üret</button>
-        {frozen && (
-          <button className="btn" type="button" disabled={busy} onClick={() => regen(true)}
-            title="Donma yalnızca bu çekim için kaldırılır; çekimin işi bitince (ya da hata verirse) proje yeniden donar">
-            Yalnızca bu çekimi üret (donmayı geçici kaldır)</button>
-        )}
         {(sc.cut_tier === "draft" || sc.upgrade_requested) && (
           <button className="btn" type="button" aria-pressed={sc.upgrade_requested} disabled={busy} onClick={upgrade}>
             {sc.upgrade_requested ? "İyileştirilecek" : "İyileştir"}
@@ -462,19 +468,11 @@ function H3({ sc, fal = false }: { sc: Scene; fal?: boolean }) {
   const { busy, frozen, act, note } = usePanel();
   const pickMode = (h3_mode: string) => act(async () => {
     await api.patch(`/scenes/${sc.id}`, { h3_mode });
-    note("inspector", `${sc.scene_code}: ${H3_MODE_TR[h3_mode] ?? "otomatik koşul"}. Uygulamak için "Bu sahneyi baştan üret".`, "ok");
-  }, "inspector");
-  const upload = (file: File) => act(async () => {
-    const r = await api.upload<{ hint: string }>(`/scenes/${sc.id}/keyframe?filename=${encodeURIComponent(file.name)}`, file);
-    note("inspector", r.hint, "ok");
+    note("inspector", `${sc.scene_code}: ${H3_MODE_TR[h3_mode] ?? "otomatik koşul"}. ${APPLY}`, "ok");
   }, "inspector");
   const clear = () => act(async () => {
     const r = await api.del<{ hint: string }>(`/scenes/${sc.id}/keyframe`);
     note("inspector", r.hint, "ok");
-  }, "inspector");
-  const setEndFrame = (video_end_frame: string) => act(async () => {
-    await api.patch(`/scenes/${sc.id}`, { video_end_frame });
-    note("inspector", `${sc.scene_code}: son kare ${video_end_frame === "start" ? "ilk kareyle aynı" : "otomatik"}. Uygulamak için "Bu sahneyi baştan üret".`, "ok");
   }, "inspector");
   const impactOk = async (what: string) => {
     const i = await api.get<{ frames: number; clips: number; estimate_usd: number; clip_codes: string[] }>(`/scenes/${sc.id}/chain-impact`);
@@ -598,18 +596,7 @@ function H3({ sc, fal = false }: { sc: Scene; fal?: boolean }) {
           </div>
         </>
       )}
-      <div data-tour="first-frame"><UploadForm label="Kendi ilk kareni yükle" accept="image/png,image/jpeg,image/webp" button="Yükle" onUpload={upload} /></div>
       {sc.keyframe_source === "upload" && <div className="row"><button className="btn ghost" type="button" disabled={busy} onClick={clear}>Yüklenen kareyi kaldır</button></div>}
-      {sc.keyframe_source === "upload" && (
-        <label className="field" data-tour="end-frame">Son kare
-          <select value={sc.video_opts?.end_frame === "start" ? "start" : "auto"} disabled={busy || frozen} aria-label="Son kare"
-            title={frozen ? FROZEN_TITLE : "Kitap sayfası gibi kendi başına duran karede video aynı karede biter; çizim iki uçta da sayfaya bağlı kalır"}
-            onChange={(e) => setEndFrame(e.target.value)}>
-            <option value="auto">Otomatik (zincir ya da serbest)</option>
-            <option value="start">İlk kareyle aynı (yüklenen kare)</option>
-          </select>
-        </label>
-      )}
       {!fal && sc.h3_mode === "ref2va" && (
         <>
           <h4 className="small dim">Karakter referans seti ({sc.h3_refs.length}/9)</h4>
@@ -633,13 +620,13 @@ function H3({ sc, fal = false }: { sc: Scene; fal?: boolean }) {
     reference-to-video), çözünürlük, süre, model sesi, tahmini maliyet, referans numaralandırması, bekleyen iş ve kuru
     çalıştırma (istek gövdesi; servise gidilmez). */
 function FalVideo({ sc }: { sc: Scene }) {
-  const { busy, frozen, act, note, meta, ov } = usePanel();
+  const { busy, frozen, act, note, meta, ov, admin } = usePanel();
   const plan = useFalPlan(sc);
   const refMode = useRefMode(sc);
   const engine = sc.engine ?? "h3max";
   const [dry, setDry] = useState<FalPlan | null>(null);
   const [dur, setDur] = useSynced(String(sc.duration_s).replace(".", ","), `${sc.id}:${sc.duration_s}`);
-  const later = refMode ? "Plan değişti: yeniden inceleyip onaylayın." : "Uygulamak için \"Bu sahneyi baştan üret\".";
+  const later = refMode ? "Plan değişti: yeniden inceleyip onaylayın." : APPLY;
   const patch = (body: Record<string, unknown>, text: string) => act(async () => {
     await api.patch(`/scenes/${sc.id}`, body);
     setDry(null);
@@ -664,14 +651,14 @@ function FalVideo({ sc }: { sc: Scene }) {
   const refs = plan?.references ?? [];
   return (
     <Section title={`${platformOf(engine)} video`} meta={`${engineShort(engine, sc.engine_label ?? undefined)} · ${refMode ? (plan?.part ? `${plan.part.length} çekim, tek istek` : "plan") : mode}`}>
-      {!refMode && <>{!frameOnly(engine) && <label className="field">Koşul
+      {!refMode && <div className="adv stack">{!frameOnly(engine) && <label className="field">Koşul
         <select value={modeValue(sc)} disabled={busy || frozen} aria-label="Video koşulu" title={frozen ? FROZEN_TITLE : undefined}
           onChange={(e) => patch({ h3_mode: e.target.value }, e.target.value === "auto" ? "koşul otomatik" : `koşul ${FAL_MODE_CHOICES[e.target.value]}`)}>
           <option value="auto">Otomatik (şu an: {mode})</option>
           {Object.entries(FAL_MODE_CHOICES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </label>}
-      {plan?.reason && <p className="faint small">{plan.reason}</p>}</>}
+      {plan?.reason && <p className="faint small">{plan.reason}</p>}</div>}
       <div className="form-row" data-tour="shot-video">
         <label className="field">Çözünürlük
           <select value={resolutionValue(sc)} disabled={busy || frozen} aria-label="Video çözünürlüğü"
@@ -701,8 +688,8 @@ function FalVideo({ sc }: { sc: Scene }) {
         {!refMode && <>
           <dt>Tahmini maliyet</dt>
           <dd>{plan?.cost ? <><span className="mono">~{usdTr(plan.cost.reserve_usd)}</span><span className="faint small"> klip başına (bütçe kapısı bunu ayırır)</span></> : plan?.note || plan?.message || "hesaplanıyor…"}</dd>
-          {plan?.endpoint && <><dt>Uç nokta</dt><dd className="mono small" style={{ overflowWrap: "anywhere" }}>{plan.endpoint}</dd></>}
-          {plan && <PlanFinishing plan={plan} />}
+          {plan?.endpoint && <><dt className="adv">Uç nokta</dt><dd className="adv mono small" style={{ overflowWrap: "anywhere" }}>{plan.endpoint}</dd></>}
+          {admin && plan && <PlanFinishing plan={plan} />}
         </>}
         {req && <>
           <dt>{platformOf(req.engine ?? engine)} işi</dt>
@@ -713,15 +700,15 @@ function FalVideo({ sc }: { sc: Scene }) {
           </dd>
         </>}
       </dl>
-      {!refMode && !frameOnly(engine) && refs.length > 0 && <>
+      {admin && !refMode && !frameOnly(engine) && refs.length > 0 && <>
         <h4 className="small dim">Referans numaraları ({refs.length})</h4>
         <ol className="lines">
           {refs.map((r) => <li key={`${r.token}-${r.key}`}><span className="mono">{r.token}</span> → {r.name} <span className="faint small">({TYPE_TR[r.kind] ?? r.kind})</span></li>)}
         </ol>
       </>}
-      {(plan?.unmapped_negatives?.length ?? 0) > 0 && <p className="warn small">Kısıta çevrilemeyen negatifler: {plan!.unmapped_negatives!.join(", ")}</p>}
-      {!refMode && (plan?.notes ?? []).map((n) => <p key={n} className="faint small">{n}</p>)}
-      <div className="row">
+      {(plan?.unmapped_negatives?.length ?? 0) > 0 && <p className="adv warn small">Kısıta çevrilemeyen negatifler: {plan!.unmapped_negatives!.join(", ")}</p>}
+      {!refMode && (plan?.notes ?? []).map((n) => <p key={n} className="adv faint small">{n}</p>)}
+      <div className="adv row">
         <button className="btn" type="button" disabled={busy} onClick={dryRun}
           title="İstek gövdesi, yüklenecek dosyalar (SHA-256), referanslar ve tahmin hesaplanır; hiçbir şey kuyruğa verilmez">Kuru çalıştır</button>
         {dry && <button className="btn ghost" type="button" onClick={() => setDry(null)}>Kapat</button>}
@@ -1055,7 +1042,7 @@ function Pool({ sc }: { sc: Scene }) {
     note("inspector", x.text, x.kind);
   }, "inspector");
   return (
-    <Section title="Rafine havuz" meta={`${pool.length} aday`}>
+    <Section title="Rafine havuz" meta={`${pool.length} aday`} open={false}>
       {pool.length ? (
         <ul className="lines">
           {pool.map((v) => {
@@ -1294,7 +1281,7 @@ function Method({ sc }: { sc: Scene }) {
     note("inspector", (target === "external" ? "Dış çekim yüklendi; görüntü üretilmeyecek. " : "Previs rehberi yüklendi. ") + resultText(r), r.blocked ? "err" : "ok");
   }, "inspector");
   return (
-    <Section title="Yöntem" meta={METHOD_TR[sc.method] || sc.method} open={sc.method_hint}>
+    <Section title="Yöntem" meta={METHOD_TR[sc.method] || sc.method} open={false}>
       {sc.method_hint && <p className="hint">Bu çekimde aksiyon çok yoğun ve hareket özel: tarif ederek üretmek zor. Previs rehberi önerilir; karar senin.</p>}
       <form className="form-row" onSubmit={(e) => {
         e.preventDefault();
@@ -1391,11 +1378,10 @@ function ColorLink({ sc }: { sc: Scene }) {
   );
 }
 
-type InspTab = "shot" | "edit" | "sound" | "gen";
-const TAB_TR: Record<InspTab, string> = { shot: "Çekim", edit: "Kurgu", sound: "Ses", gen: "Üretim" };
+/** Denetçinin sekmeleri: Üret (görsel, hareket, tek düğme), Kurgu, Ses ve Ayrıntı (diğer bütün ayarlar). */
+type InspTab = "make" | "edit" | "sound" | "detail";
+const TAB_TR: Record<InspTab, string> = { make: "Üret", edit: "Kurgu", sound: "Ses", detail: "Ayrıntı" };
 
-/** Denetçi: seçili çekimin bölümleri üç sekmede. Çekim (durum, varlıklar, adaylar), Ses (replikler, sekans), Üretim
-    (motor ve plan, yöntem; yönetici modunda yükseltme ve elle düzeltme de). */
 /** Kazanan parça klibinin bu çekime düşen kesimi: gerçek segment ile planlı segment, sınır kaynakları ve bölme uyarısı.
     Planlı segment fal-plan'dan (denetçiyle aynı SWR anahtarı; ayrıca istek yok), yoksa yalnızca gerçek segment. */
 export function ClipSplit({ sc }: { sc: Scene }) {
@@ -1415,16 +1401,14 @@ export function ClipSplit({ sc }: { sc: Scene }) {
 
 export function Inspector({ className = "", onClose }: { className?: string; onClose?: () => void }) {
   const { ov, scene: sc, sequence: q, varId, meta, admin } = usePanel();
-  const [tab, setTab] = useState<InspTab>("shot");
+  const [tab, setTab] = useState<InspTab>("make");
   const closeBtn = onClose && <button type="button" className="btn ghost icon-btn" aria-label="Denetçiyi kapat" title="Denetçiyi kapat" onClick={onClose}><Icon.chevron /></button>;
   if (!sc) return <section className={`pnl ${className}`}><header className="pnl-h"><h2>Denetçi</h2><span className="grow" />{closeBtn}</header><p className="empty">Çekim seçin.</p></section>;
   const chosen = varId ? sc.variations.find((v) => v.id === varId) : undefined;
   const revTarget = chosen ?? sc.variations.find((v) => v.rank === 1);
   const fal = isFal(sc.engine);
   const badge: Partial<Record<InspTab, { text: string; tone: string }>> = {};
-  if (sc.status === "blocked") badge.shot = { text: "engelli", tone: "bad" };
-  if (sc.status === "plan_review") badge.gen = { text: "onay", tone: "warn" };
-  else if (sc.method_hint) badge.gen = { text: "öneri", tone: "info" };
+  if (sc.status === "plan_review" || sc.status === "board_review") badge.detail = { text: "onay", tone: "warn" };
   return (
     <section className={`pnl ${className}`} aria-label="Denetçi" data-tour="inspector">
       <header className="pnl-h"><h2 className="mono">{sc.scene_code}</h2><span className="meta">Denetçi</span><span className="grow" />{closeBtn}</header>
@@ -1437,28 +1421,25 @@ export function Inspector({ className = "", onClose }: { className?: string; onC
       </div>
       <div className="pnl-b">
         {tab === "edit" && <ShotEditPanel key={`e${sc.id}`} sc={sc} first={ov?.scenes[0]?.id === sc.id} />}
-        {tab === "shot" && (
-          <>
-            <Shot sc={sc} />
-            <Assets key={`a${sc.id}`} sc={sc} />
-            {chosen?.overridable && <Override key={`o${chosen.id}`} sc={sc} v={chosen} />}
-            <MoreCandidates key={`m${sc.id}`} sc={sc} />
-            <Pool key={`p${sc.id}`} sc={sc} />
-            <ColorLink sc={sc} />
-          </>
-        )}
+        {tab === "make" && <Produce sc={sc} onDetail={() => setTab("detail")} />}
         {tab === "sound" && (
           <>
             <Sound key={`s${sc.id}`} sc={sc} q={q} />
             {q && <SequenceBox q={q} />}
           </>
         )}
-        {tab === "gen" && (
+        {tab === "detail" && (
           <>
             {fal && <FalVideo key={`f${sc.id}`} sc={sc} />}
+            <Shot sc={sc} />
+            {chosen?.overridable && <Override key={`o${chosen.id}`} sc={sc} v={chosen} />}
             {(sc.engine ?? "h3") === "h3" && <H3 key={`h${sc.id}`} sc={sc} />}
             {fal && meta?.video_input_mode !== "reference" && <H3 key={`hf${sc.id}`} sc={sc} fal />}
-            <Method key={`m${sc.id}`} sc={sc} />
+            <Assets key={`a${sc.id}`} sc={sc} />
+            <MoreCandidates key={`m${sc.id}`} sc={sc} />
+            <Pool key={`p${sc.id}`} sc={sc} />
+            <ColorLink sc={sc} />
+            <Method key={`me${sc.id}`} sc={sc} />
             {admin && (
               <>
                 <ClipSplit key={`cs${sc.id}`} sc={sc} />
@@ -1468,7 +1449,7 @@ export function Inspector({ className = "", onClose }: { className?: string; onC
             )}
           </>
         )}
-        <div style={{ padding: 10 }}><NoteBox id="inspector" /></div>
+        {tab !== "make" && <div style={{ padding: 10 }}><NoteBox id="inspector" /></div>}
       </div>
     </section>
   );

@@ -269,7 +269,7 @@ kartlarını, sezon başına "Yeni bölüm", diziye bağlama ve silmeyi taşır 
 rozetleri, motor ve plan ayrıntıları, tamamlama ve upscale, elle düzeltme ve Karşılaştır sayfası açılır. `.env`'de
 `ADMIN_PASSWORD` tanımlıysa yönetici modu şifreyle açılır ve `/api/settings*`, `/api/history*` sunucuda da yönetici çerezi
 ister (`app/admin.py`); şifre panelden yazılamaz. **Rehber**: ilk açılışta kendiliğinden başlayan, `data-tour` hedeflerine
-bağlı tur (`lib/tour.ts`, `components/Tour.tsx`). Denetçi üç sekmedir: Çekim, Ses, Üretim. İşlevler ve metinler aşağıdaki
+bağlı tur (`lib/tour.ts`, `components/Tour.tsx`). Denetçi dört sekmedir: **Üret** (açılışta; görsel yükleme, Durağan / Hareketli seçimi ve fiyatı üstünde yazan tek düğme, başka denetim eklenmez; yönetmen kararı 2026-12-04), Kurgu, Ses ve **Ayrıntı** (diğer bütün ayarlar; teknik satırlar yönetici modunda). İşlevler ve metinler aşağıdaki
 gibidir:
 - **Alt bant:** marka, proje kırıntısı ve "Yeni proje" (kırıntı menüsü ve Proje yöneticisi). "Ücretsiz mod: hiçbir ücretli servis çağrılmaz" etiketi Ayarlar › Bütçe ve durum sayfasındadır.
 - **Bütçe:** harcanan ve ayrılan tutar Ayarlar › Bütçe ve durum sayfasında; "Üretimi durdur" ve "Üretime devam et" alt bantta; dondurulmuşsa uyarı bandı.

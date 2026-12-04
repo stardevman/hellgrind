@@ -197,12 +197,17 @@ aynı görünüm açılır.
      - Seçili klibin özellikleri sağdaki panelde: zaman, süre, aç/kapat; seste ses düzeyi ve solmalar; görsel/videoda
        opaklık, ölçek, konum, döndürme, sığdır/doldur, solmalar; metinde yazı, boyut, renk, kalınlık, hizalama, kutu,
        kontur, gölge. Seçili görsel ya da metin izleyicide kutu olarak görünür: sürükle = konum, köşe = ölçek.
-   - Sağda **denetçi**, üç sekmede: **Çekim**: çekim bilgisi, **Bu sahneyi baştan üret**, **İyileştir**, **Varlıklar** ve
-     **Nesne bağla**, rafine havuz ve **Bunu kullan** (yalnızca ses ve montaj yeniden çalışır), renk bağlantısı. **Ses**:
-     diyalog ve **Müziği değiştir** (*Sekansın tamamı* sekans müziğini değiştirir, hiçbir çekim yeniden üretilmez; *Yalnızca bu
-     çekim* çekime özel müzik koyar); **Sekans**: bütçe tavanı, film kanalları ve **Stem yükle**. **Üretim**: motor ve plan
-     (fal.ai video), **Yöntem**; yönetici modunda ayrıca tamamlama ve upscale ile **Elle düzeltme**. Sekme rozetleri
-     engelli çekimi ve plan onayını gösterir.
+   - Sağda **denetçi**, dört sekmede. **Üret** tek başına yeterlidir: görsel (tıkla ya da üstüne bırak, hemen yüklenir),
+     **Durağan** (kamera sabit, video aynı görselde biter) ya da **Hareketli** (serbest ilerler) ve tahmini fiyatı üstünde
+     yazan tek düğme (**Videoyu üret**, klibi olan çekimde **Bu sahneyi baştan üret**). Üretimi engelleyen bir şey varsa
+     düğmenin üstünde tek cümleyle nedeni yazar; görseli onaylı ama kilitlenmemiş varlıkta düğmenin yerine **Onaylı görselle
+     devam et** gelir: projenin `asset_min_status` ayarını `still_approved` yapar (üretim başlatmaz). **Kurgu**: hız, ses düzeyi, kırpma,
+     geçiş. **Ses**: diyalog ve **Müziği değiştir** (*Sekansın tamamı* sekans müziğini değiştirir, hiçbir çekim yeniden
+     üretilmez; *Yalnızca bu çekim* çekime özel müzik koyar); **Sekans**: bütçe tavanı, film kanalları ve **Stem yükle**.
+     **Ayrıntı**: video ayarları (çözünürlük, süre, model sesi), motor ve kamera hareketi, **İyileştir**, başlangıç karesi ve
+     zincir, **Varlıklar** ve **Nesne bağla**, rafine havuz ve **Bunu kullan** (yalnızca ses ve montaj yeniden çalışır), renk
+     bağlantısı, **Yöntem**. Yönetici modunda ayrıca koşul, uç nokta, referans numaraları, **Kuru çalıştır**, tamamlama ve
+     upscale ile **Elle düzeltme**.
    Her eylemden sonra panel hangi aşamaların çalışacağını yazar.
 6. **Karşılaştır** sayfası aynı çekimin 2–4 adayını yan yana, tek taşıma çubuğuyla **eşzamanlı** oynatır (denetçide
    **Adayları karşılaştır**; aday şeridinde <kbd>Shift</kbd>+tık ile istediğin klipleri seçebilirsin):
