@@ -47,9 +47,7 @@ export const Icon = {
   search: () => S(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>),
   close: () => S(<path d="M6 6l12 12M18 6L6 18" />),
   /* Kurgu ekranı: araçlar ve iz başlıkları */
-  pointer: () => S(<path d="M5 3l14 7-6 2-2 6z" />),
   razor: () => S(<><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M8.6 7.5L20 18M8.6 16.5L20 6" /></>),
-  magnet: () => S(<><path d="M6 3v8a6 6 0 0 0 12 0V3" /><path d="M6 7h4M14 7h4" /></>),
   /* Senaryo biçimleri */
   bookmark: () => S(<path d="M6 3h12v18l-6-5-6 5z" />),
   clapper: () => S(<><path d="M3 10h18v10H3zM3 10l-.7-3.6L19.6 3l.7 3.6z" /><path d="M7.5 5.4l2.6 3.3M13 4.3l2.6 3.3" /></>),

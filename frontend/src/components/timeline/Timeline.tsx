@@ -1,10 +1,10 @@
 "use client";
 /* Kurgu sayfasının zaman çizelgesi (Premiere / CapCut düzeni). İzler: V2, V3 … (üst görüntü: görsel, video, metin),
    V1 (çekimler), A1 anlatım/diyalog, A2 müzik, A3 efekt, A4 … Düzenleme:
-   - Seçim aracı (V): klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, Alt+sürükle = kopyala, Shift = çoklu seçim.
-   - Jilet (C): klibe tıkla = o anda böl. Cmd/Ctrl+K: seçili klipleri oynatma kafasında böl.
+   - Klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, Alt+sürükle = kopyala, Shift = çoklu seçim.
+   - Böl (Cmd/Ctrl+K ya da klibin panelindeki düğme): seçili klipler oynatma kafasında bölünür.
    - V1: çekimi sürükle = sırasını değiştir, kenarı = baştan/sondan kırp, kesmedeki elmas = geçiş.
-   - Yapışma (S), işaretçi (M), metin (T), geri al/yinele (Cmd+Z / Cmd+Shift+Z), kopyala/yapıştır/çoğalt (Cmd+C/V/D),
+   - Sürüklerken kenarlara yapışır. İşaretçi (M), metin (T), geri al/yinele (Cmd+Z / Cmd+Shift+Z), kopyala/yapıştır/çoğalt (Cmd+C/V/D),
      kare kaydırma (, .), yakınlaştırma (Cmd+tekerlek, = -, \ sığdır), Delete sil.
    Hiçbir düzenleme görüntü üretmez ya da para harcamaz; film yeniden birleştirilir. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from "react";
@@ -170,7 +170,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
   }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- yapışma ----------
-  const tolerance = ed.snap ? SNAP_PX / pps : 0;
+  const tolerance = SNAP_PX / pps;
   const points = (exclude: Set<string>) => snapPoints(lay, clips, [pos ?? 0, ...ed.markers.map((m) => m.t)], exclude);
 
   // ---------- düzenleme komutları ----------
@@ -208,7 +208,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
 
   const splitClips = (targets: EditClip[], t: number) => {
     const doable = targets.map((c) => ({ c, parts: splitAt(c, t) })).filter((x): x is { c: EditClip; parts: NonNullable<ReturnType<typeof splitAt>> } => Boolean(x.parts));
-    if (!doable.length) { note(TL_NOTE, "Bölmek için oynatma kafası (ya da jilet) klibin içinde olmalı.", "err"); return; }
+    if (!doable.length) { note(TL_NOTE, "Bölmek için oynatma kafası klibin içinde olmalı.", "err"); return; }
     void ed.run(doable.length === 1 ? `${doable[0].c.label} bölündü` : `${doable.length} klip bölündü`, async () => {
       const cmds: Command[] = [];
       for (const { c, parts } of doable) {
@@ -314,9 +314,6 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
         h.paste(first + span, "çoğaltıldı");
       }
       else if (mod || e.altKey) return;
-      else if (k === "v" && !e.shiftKey) editing.setTool("select");
-      else if (k === "c" && !e.shiftKey) editing.setTool("razor");
-      else if (k === "s" && !e.shiftKey) { editing.setSnap(!editing.snap); note(TL_NOTE, editing.snap ? "Yapışma kapalı." : "Yapışma açık.", ""); }
       else if (k === "m" && !e.shiftKey) h.addMarker();
       else if (k === "t" && !e.shiftKey) h.addText();
       else if (k === "," || k === "<") h.nudgeSel(e.shiftKey ? -10 : -1);
@@ -325,7 +322,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
       else if (k === "-" || k === "_") h.zoomBy(1 / 1.4);
       else if (k === "\\") setZoom(1);
       else if (k === "delete" || k === "backspace") { e.preventDefault(); h.removeSelected(); }
-      else if (k === "escape") { editing.setSel([]); editing.setTool("select"); }
+      else if (k === "escape") editing.setSel([]);
       else return;
     };
     window.addEventListener("keydown", onKey);
@@ -336,12 +333,6 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
   const down = (c: EditClip, mode: Mode) => (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    if (ed.tool === "razor" && !locked.has(c.lane)) {
-      const t = secAt(e.clientX);
-      const s = Math.abs(t - (pos ?? -99)) * pps <= SNAP_PX ? (pos ?? t) : t;
-      splitClips([c], s);
-      return;
-    }
     const key = refKey(c.ref);
     let nextSel = ed.sel;
     if (e.shiftKey || e.metaKey || e.ctrlKey) nextSel = selKeys.has(key) ? ed.sel.filter((r) => refKey(r) !== key) : [...ed.sel, c.ref];
@@ -422,7 +413,6 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
     if (e.button !== 0) return;
     e.stopPropagation();
     ed.setSel([]);
-    if (ed.tool === "razor") { note(TL_NOTE, "Çekimler bölünmez: kırpmak için kenarını sürükle, araya çekim eklemek için dosya bırak.", ""); return; }
     if (locked.has("V1") || busy) { if (mode === "move") onClip(sc); return; }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     shotRef.current = { mode, sc, start, end, x0: e.clientX, moved: false, dx: 0, at: null };
@@ -616,7 +606,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
         onPointerDown={down(c0, "move")} onClick={(e: MouseEvent) => e.stopPropagation()}
         onKeyDown={(e) => { if (e.key === "Enter") ed.setSel([c.ref]); }}>
         {inner}
-        {!isLocked && ed.tool === "select" && <>
+        {!isLocked && <>
           <span className="clip-h l" onPointerDown={down(c0, "l")} aria-hidden="true" />
           <span className="clip-h r" onPointerDown={down(c0, "r")} aria-hidden="true" />
         </>}
@@ -667,18 +657,12 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
   );
 
   return (
-    <section className={`pnl tl${ed.tool === "razor" ? " razor" : ""}`} aria-label="Zaman çizelgesi" data-tour="timeline">
+    <section className="pnl tl" aria-label="Zaman çizelgesi" data-tour="timeline">
       <header className="pnl-h tl-head">
         <h2>Zaman çizelgesi</h2>
         <div className="tl-tools tl-edit" role="toolbar" aria-label="Kurgu araçları">
-          <div className="seg" role="group" aria-label="Araç">
-            <button type="button" aria-pressed={ed.tool === "select"} title="Seçim (V): sürükle = taşı, kenar = kırp, Alt+sürükle = kopyala" onClick={() => ed.setTool("select")}><Icon.pointer /></button>
-            <button type="button" aria-pressed={ed.tool === "razor"} title="Jilet (C): klibe tıkla = o anda böl" onClick={() => ed.setTool("razor")}><Icon.razor /></button>
-          </div>
-          <button type="button" className="btn ghost icon-btn" aria-pressed={ed.snap} title={`Yapışma (S): ${ed.snap ? "açık" : "kapalı"}`} onClick={() => ed.setSnap(!ed.snap)}><Icon.magnet /></button>
           <button type="button" className="btn ghost icon-btn" disabled={!ed.canUndo || busy} title={ed.nextUndo ? `Geri al: ${ed.nextUndo} (Cmd/Ctrl+Z)` : "Geri al (Cmd/Ctrl+Z)"} aria-label="Geri al" onClick={ed.undo}><Icon.undo /></button>
           <button type="button" className="btn ghost icon-btn" disabled={!ed.canRedo || busy} title={ed.nextRedo ? `Yinele: ${ed.nextRedo} (Cmd/Ctrl+Shift+Z)` : "Yinele (Cmd/Ctrl+Shift+Z)"} aria-label="Yinele" onClick={ed.redo}><Icon.redo /></button>
-          <button type="button" className="btn ghost icon-btn" disabled={!selClips.length || busy} title="Seçili klipleri oynatma kafasında böl (Cmd/Ctrl+K)" aria-label="Böl" onClick={() => splitClips(selClips, pos ?? 0)}><Icon.split /></button>
         </div>
         <div className="tl-tools tl-view">
           <FilmBadge />
@@ -740,7 +724,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
                       onDragOver={(ev) => { if (ev.dataTransfer.types.includes("text/x-hg-variation")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; if (dropOn !== sc.id) setDropOn(sc.id); } }}
                       onDragLeave={() => { if (dropOn === sc.id) setDropOn(null); }} onDrop={(ev) => dropTake(sc, ev)}>
                       <span className="lbl"><b>{sc.scene_code}</b><span>{sc.description}</span>{extra && <em>{extra}</em>}</span>
-                      {!locked.has("V1") && ed.tool === "select" && <>
+                      {!locked.has("V1") && <>
                         <span className="clip-h l" onPointerDown={shotDown(sc, start, end, "l")} aria-hidden="true" />
                         <span className="clip-h r" onPointerDown={shotDown(sc, start, end, "r")} aria-hidden="true" />
                       </>}

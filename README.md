@@ -174,10 +174,11 @@ aynı görünüm açılır.
      ses) izlere sürüklenebilir. **Ekle** menüsü dosya, metin, işaretçi ve yeni kanalı tek yerde toplar. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
      çekimler üzerinde ilerler ve denetçi o çekime geçer. Düzenleme (hiçbiri görüntü üretmez, para harcamaz; yalnızca film
      yeniden birleşir, hepsi <kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır):
-     - **Seçim aracı** (<kbd>V</kbd>): klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =
-       kopyala, <kbd>Shift</kbd>+tık = çoklu seçim, <kbd>Delete</kbd> = sil. **Jilet** (<kbd>C</kbd>): klibe tıkla = o anda böl;
-       <kbd>Cmd/Ctrl</kbd>+<kbd>K</kbd> seçili klipleri oynatma kafasında böler. <kbd>Cmd/Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>/<kbd>D</kbd>
-       kopyala/yapıştır/çoğalt, <kbd>,</kbd> <kbd>.</kbd> bir kare kaydır (<kbd>Shift</kbd> ile 10), <kbd>S</kbd> yapışma,
+     - Klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =
+       kopyala, <kbd>Shift</kbd>+tık = çoklu seçim, <kbd>Delete</kbd> = sil. Sürüklenen klip
+       kenarlara ve oynatma kafasına yapışır. Seçili klibin panelindeki **Böl** ya da <kbd>Cmd/Ctrl</kbd>+<kbd>K</kbd> klibi
+       oynatma kafasında böler; başlıkta yalnızca geri al ve yinele durur. <kbd>Cmd/Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>/<kbd>D</kbd>
+       kopyala/yapıştır/çoğalt, <kbd>,</kbd> <kbd>.</kbd> bir kare kaydır (<kbd>Shift</kbd> ile 10),
        <kbd>M</kbd> işaretçi (çift tık: ad ve renk), <kbd>T</kbd> metin, <kbd>Cmd/Ctrl</kbd>+tekerlek ya da <kbd>=</kbd>/<kbd>-</kbd>
        yakınlaştır, <kbd>\</kbd> sığdır.
      - **V1**: çekimi sürükle = sırasını değiştir (başka bir sekansın ortasına bırakılan o sekansa katılır; senaryo yeniden

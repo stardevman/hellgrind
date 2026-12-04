@@ -1,6 +1,5 @@
 "use client";
-/* Kurgu ekranının ortak düzenleme durumu: seçili klipler, geri al/yinele geçmişi, araç (seçim / jilet), yapışma,
-   izler (proje ayarı timeline_lanes), işaretçiler (timeline_markers) ve üst iz klipleri. Zaman çizelgesi, klip
+/* Kurgu ekranının ortak düzenleme durumu: seçili klipler, geri al/yinele geçmişi, izler (proje ayarı timeline_lanes), işaretçiler (timeline_markers) ve üst iz klipleri. Zaman çizelgesi, klip
    özellikleri paneli, çekim denetçisinin Kurgu sekmesi ve izleyicideki dönüştürme kutusu bunu paylaşır. */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
@@ -14,7 +13,6 @@ import type { LanesConfig } from "@/lib/timelineDrop";
 export const TL_NOTE = "timeline";
 
 export interface Marker { t: number; label?: string; color?: string }
-export type Tool = "select" | "razor";
 
 interface Editing {
   /** Değişikliği yapar ve geçmişe ekler: exec sunucuyu değiştirir ve tersini bilen komutu döndürür (null: kayıt yok). */
@@ -25,8 +23,6 @@ interface Editing {
   redo: () => void;
   canUndo: boolean; canRedo: boolean; nextUndo: string | null; nextRedo: string | null;
   sel: ClipRef[]; setSel: (r: ClipRef[]) => void;
-  tool: Tool; setTool: (t: Tool) => void;
-  snap: boolean; setSnap: (on: boolean) => void;
   overlays: Overlay[];
   lanesCfg: LanesConfig;
   /** İz ayarını yazar (geçmişe eklenir). */
@@ -54,8 +50,6 @@ export function EditProvider({ children }: { children: ReactNode }) {
   const [, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
   const [sel, setSel] = useState<ClipRef[]>([]);
-  const [tool, setTool] = useState<Tool>("select");
-  const [snap, setSnap] = useState(true);
   const { data: overlayRows } = useSWR<Overlay[]>(projectId ? `/projects/${projectId}/overlays` : null, fetcher);
   const settings = ov?.project.settings as unknown as { timeline_lanes?: LanesConfig; timeline_markers?: Marker[] } | undefined;
   const lanesCfg = useMemo(() => settings?.timeline_lanes ?? {}, [settings?.timeline_lanes]);
@@ -103,7 +97,7 @@ export function EditProvider({ children }: { children: ReactNode }) {
     run, remember, undo, redo,
     canUndo: history.current.canUndo, canRedo: history.current.canRedo,
     nextUndo: history.current.nextUndo, nextRedo: history.current.nextRedo,
-    sel, setSel, tool, setTool, snap, setSnap,
+    sel, setSel,
     overlays: overlayRows ?? [],
     lanesCfg, saveLanes: (next, label) => saveSetting("timeline_lanes", lanesCfg, next, label),
     markers, saveMarkers: (next, label) => saveSetting("timeline_markers", markers, next, label),

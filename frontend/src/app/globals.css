@@ -1046,11 +1046,8 @@ select.sc-chip option { background: var(--raised); }
 .tl-head { flex-wrap: wrap; row-gap: 4px; }
 .tl-edit { gap: 6px; margin-left: 6px; }
 .tl-view { gap: 6px; margin-left: auto; }
-.tl-edit .seg button { display: inline-grid; place-items: center; width: 30px; padding: 0; }
-.tl-edit .seg svg, .tl-tools .icon-btn svg { width: 16px; height: 16px; }
-.tl-edit .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft, rgba(232, 120, 58, .14)); }
+.tl-tools .icon-btn svg { width: 16px; height: 16px; }
 .tl-view input[type=range] { width: 90px; }
-.tl.razor .clip:not(.own) { cursor: crosshair; }
 
 .tl-heads > div { position: relative; }
 .tl-heads .h-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

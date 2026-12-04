@@ -61,7 +61,7 @@ export function DeliverPage() {
   const length = clips.length ? clips[clips.length - 1].out_s : 0;
   const assemble = () => {
     void act(async () => {
-      await api.post(`/projects/${projectId}/assemble${assembleQuery(filmKind, line, Boolean(film))}`);
+      await api.post(`/projects/${projectId}/assemble?${assembleQuery(filmKind, line, Boolean(film))}`);
       note("deliver", draft ? "Kaba kurgu birleştirmeye alındı." : "Film birleştirmeye alındı.", "ok");
     }, "deliver");
   };

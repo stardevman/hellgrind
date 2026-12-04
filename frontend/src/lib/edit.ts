@@ -1,4 +1,4 @@
-/* Kurgu ekranında klip düzenleme: taşıma, kenardan kırpma, bölme (jilet), yapışma (snapping), izler arası taşıma ve
+/* Kurgu ekranında klip düzenleme: taşıma, kenardan kırpma, bölme, yapışma (snapping), izler arası taşıma ve
    bunların API gövdeleri. Saf fonksiyonlar (tests/edit.test.ts). Düzenlenen klipler: sekans ses kanalları (A1 …) ve
    üst iz klipleri (V2 …; görsel, video, metin). V1 çekimleri ayrı kurallarla (sıra, kırpma, geçiş) düzenlenir. */
 import type { AudioClip, Layout, OverlayClip } from "./timeline";

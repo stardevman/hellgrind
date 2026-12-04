@@ -48,10 +48,10 @@ describe("filmBadge", () => {
 describe("assembleQuery", () => {
   const wait = filmLine({ ...idle, waiting: true }, "final", shots);
   it("does not re-grade the shots when a change is only being brought into the film that exists", () => {
-    expect(assembleQuery("final", wait, true)).toBe("?rematch=false");
+    expect(assembleQuery("final", wait, true)).toBe("rematch=false");
     expect(assembleQuery("final", wait, false)).toBe("");
     expect(assembleQuery("final", null, true)).toBe("");
-    expect(assembleQuery("draft", wait, true)).toBe("?kind=draft");
+    expect(assembleQuery("draft", wait, true)).toBe("kind=draft");
   });
 });
 

@@ -95,7 +95,7 @@ def test_regenerate_forces_the_visual_stage_and_music_change_sends_the_documente
     src = "\n".join(sources().values())
     assert "/render?force_visual=true`" in src
     assert re.search(r'api\.put<[^>]*>\(`/scenes/\$\{sc\.id\}/audio`, \{ kind: "music", emotion, gain_db', src)
-    assert "/assemble?kind=draft`" in src and "draft_timeline" in src
+    assert "/assemble?${assembleQuery(" in src and 'return "kind=draft"' in sources()["lib/filmState.ts"] and "draft_timeline" in src
     assert re.search(r'\["edl",.*\["otio",.*\["package",', src, re.S) and "/export?format=${f}" in src
 
 

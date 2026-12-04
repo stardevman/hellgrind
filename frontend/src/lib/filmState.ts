@@ -39,9 +39,9 @@ export function filmBadge(line: FilmLine | null, kind: FilmKind, length: number 
   return line ? { tone: "wait", text: `${film} eski` } : { tone: "", text: `${film} ${timecode(length)}` };
 }
 
-/** Teslim'deki tek birleştirme düğmesinin isteği. Var olan filme bekleyen ya da yarım kalan değişiklik işlenirken otomatik
+/** Teslim'deki tek birleştirme düğmesinin sorgusu. Var olan filme bekleyen ya da yarım kalan değişiklik işlenirken otomatik
     renk eşleme turu açılmaz (çekimler yeniden renklendirilmez). */
 export function assembleQuery(kind: FilmKind, line: FilmLine | null, hasFilm: boolean): string {
-  if (kind === "draft") return "?kind=draft";
-  return line && hasFilm ? "?rematch=false" : "";
+  if (kind === "draft") return "kind=draft";
+  return line && hasFilm ? "rematch=false" : "";
 }
