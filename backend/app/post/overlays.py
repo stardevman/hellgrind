@@ -97,7 +97,9 @@ def composite(film: str, placed: list[dict], work: str, fps) -> str:
         else:
             n += 1
             path = storage.download(p["file_key"], os.path.join(work, f"overlay_{p['id']}{os.path.splitext(p['file_key'])[1]}"))
-            if (p["params"] or {}).get("media") == "image":
+            if path.endswith(".png"):
+                cmd += ["-loop", "1", "-framerate", str(fps)]         # saydam görsel (başlık, logo): alfa kanalıyla
+            elif (p["params"] or {}).get("media") == "image":
                 cmd += ["-stream_loop", "-1"]                         # sabit görsel: kendi süresinden uzun durabilir
             cmd += ["-i", path]
             chains.append(media_chain(n, p, width, height, fps))

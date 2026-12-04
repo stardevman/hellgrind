@@ -1,6 +1,7 @@
 """Kurgu ekranının ayrıntılı düzenlemesi: V1 geçişleri, kırpma, hız ve ses; çekim sırası; ses kanallarını bölme, taşıma,
 kapatma ve geri getirme; üst iz özellikleri ve metin; gizlenen/susturulan izler; dalga biçimi. Hiçbiri görüntü üretmez,
 para harcamaz; yalnızca film yeniden birleşir."""
+import io
 import json
 
 import pytest
@@ -209,6 +210,33 @@ def test_overlay_properties_and_text_reach_the_film_and_a_hidden_lane_leaves_it(
     assert p.status_code == 200 and p.json()["stages"] == ["ASSEMBLE"]
     hidden = frame(film(pid, tmp_path, "hidden.mp4"), 0.9)
     assert max(int(x) for x in hidden[int(h * 0.75), int(w * 0.8)]) < 70 and hidden[int(h * 0.2):int(h * 0.4), int(w * 0.3):int(w * 0.7)].max() < 90
+    assert ledger(pid) == [] and calls == []
+
+
+def test_a_picture_without_background_lets_the_film_show_through(api, project, tmp_path):
+    """Kitap adı gibi saydam zeminli PNG: yalnızca harfler görünür, zemini sahneyi kapatmaz; önizleme de saydamdır."""
+    pid, calls = project
+    finished(api, pid, tmp_path, solid=True)
+    q = sequence_id(pid)
+    title = tmp_path / "ad.png"
+    im = Image.new("RGBA", (320, 160), (255, 255, 255, 0))                # saydam yerin rengi beyaz: kenara sızmamalı
+    im.paste((255, 255, 255, 255), (120, 40, 200, 120))
+    im.save(title)
+    r = upload(api, f"/api/sequences/{q}/overlays?filename=ad.png&lane=2&start_s=0.3&seconds=1.2", title)
+    assert r.status_code == 201, r.text
+    o = r.json()["overlay"]
+    assert (o["media"], o["duration_s"]) == ("image", 1.2) and o["thumb_url"].endswith(".png")
+    thumb = api.get(o["thumb_url"])
+    assert thumb.status_code == 200 and thumb.headers["content-type"] == "image/png"
+    assert Image.open(io.BytesIO(thumb.content)).getchannel("A").getextrema() == (0, 255)
+    f = film(pid, tmp_path, "title.mp4")
+    img, before = frame(f, 0.9), frame(f, 0.1)
+    h, w, _ = img.shape
+    assert img[h // 2, w // 2].min() > 200 and before[h // 2, w // 2].max() < 90           # harf
+    assert abs(int(img[h // 2, w // 8].max()) - int(before[h // 2, w // 8].max())) < 12     # zemin: alttaki sahne
+    empty = tmp_path / "bos.png"
+    Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(empty)
+    assert upload(api, f"/api/sequences/{q}/overlays?filename=bos.png&lane=2&start_s=0", empty).status_code == 422
     assert ledger(pid) == [] and calls == []
 
 

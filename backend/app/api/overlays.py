@@ -16,6 +16,7 @@ from app.api.methods import IMAGE_EXTS, STILL_SECONDS, VISUAL_EXTS, _visual_clip
 from app.api.sequences import reassemble
 from app.api.uploads import extension, receive
 from app.config import settings
+from app.core.chain import sha_of
 from app.core.hashing import stable_hash
 from app.curation import curated
 from app.db import get_session, session_scope
@@ -94,13 +95,41 @@ def list_overlays(project_id: ProjectId, s: Session = Depends(get_session)):
     return [overlay_out(o) for o in rows]
 
 
+def _cutout(tmp: str, path: str) -> str | None:
+    """Saydam zeminli görsel (kitap adı, logo): saydamlığı korunmuş PNG; görselde saydam yer yoksa None (sabit klip olur)."""
+    from PIL import Image, UnidentifiedImageError
+    try:
+        with Image.open(path) as im:
+            im = im.convert("RGBA")
+    except (UnidentifiedImageError, OSError):
+        return None                                         # hatayı _visual_clip söyler
+    low, high = im.getchannel("A").getextrema()
+    if low > 250:
+        return None
+    if high < 8:
+        raise HTTPException(422, "Görüntü izi: görsel bütünüyle saydam, görünecek bir şey yok.")
+    im.thumbnail((3840, 3840))
+    out = os.path.join(tmp, "cutout.png")
+    im.save(out, "PNG")
+    return out
+
+
+def _small(png: str) -> str:
+    from PIL import Image
+    with Image.open(png) as im:
+        im.thumbnail((960, 960))
+        out = png[:-4] + "_small.png"
+        im.save(out, "PNG")
+    return out
+
+
 @router.post("/sequences/{sequence_id}/overlays", status_code=201)
 @curated("overlay_add")
 async def add_overlay(sequence_id: SequenceId, request: Request,
                       filename: str = Query(..., min_length=1, max_length=200),
                       lane: int = Query(2, ge=2, le=9), start_s: float = Query(0.0, ge=0, le=36000),
                       seconds: float = Query(STILL_SECONDS, ge=0.5, le=600)):
-    """Üst ize klip (ham gövde): video (kendi süresi) ya da görsel (`seconds` süren sabit klip). `start_s` sekansın
+    """Üst ize klip (ham gövde): video (kendi süresi) ya da görsel (`seconds` süren sabit klip; saydam zeminli görsel saydam kalır). `start_s` sekansın
     başına göredir; `lane` 2 = V2. Klip kalite kontrolünden geçer; kusurluysa hiçbir şey eklenmez."""
     ext = extension(filename, VISUAL_EXTS, "Görüntü izi")
 
@@ -117,13 +146,18 @@ async def add_overlay(sequence_id: SequenceId, request: Request,
         await receive(request, path)
 
         def store():
-            clip, clip_ext, sha, duration = _visual_clip(tmp, path, ext, seconds, "Görüntü izi")
+            cutout = _cutout(tmp, path) if ext in IMAGE_EXTS else None
+            clip, clip_ext, sha, duration = (cutout, ".png", sha_of(cutout), seconds) if cutout else \
+                _visual_clip(tmp, path, ext, seconds, "Görüntü izi")
             key = f"external/overlays/{project_id}/{sha}{clip_ext}"
             if not storage.exists(key):
-                storage.put_file(clip, key)
-            thumb = f"thumbs/overlays/{project_id}/{sha}.jpg"
+                storage.put_file(clip, key, "image/png" if cutout else "video/mp4")
+            thumb = f"thumbs/overlays/{project_id}/{sha}{'.png' if cutout else '.jpg'}"
             if not storage.exists(thumb):
-                thumb = make_thumb(clip, thumb)
+                if cutout:                                  # izleyicideki önizleme de saydam dursun
+                    storage.put_file(_small(cutout), thumb, "image/png")
+                else:
+                    thumb = make_thumb(clip, thumb)
             with session_scope() as s:
                 o = TimelineOverlay(project_id=project_id, sequence_id=sequence_id, lane=lane, file_key=key,
                                     thumb_key=thumb, start_s=start_s, duration_s=duration,
