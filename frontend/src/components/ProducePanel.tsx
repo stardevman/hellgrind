@@ -70,7 +70,7 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
 
   return (
     <div className="prod" data-tour="produce">
-      <div className="prod-h"><p>{sc.description}</p>{!(sc.status === "blocked" && st.enabled) && <StatusDot status={sc.status} />}</div>
+      <div className="prod-h">{!(sc.status === "blocked" && st.enabled) && <StatusDot status={sc.status} />}<p>{sc.description}</p></div>
 
       {framed && <>
         <button type="button" className={`prod-img${over ? " over" : ""}${sc.keyframe_url ? "" : " none"}`} disabled={busy || working} data-tour="first-frame"
@@ -79,17 +79,18 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
           <span><Icon.plus />{sc.keyframe_url ? "Görseli değiştir" : "Görsel yükle"}</span>
         </button>
         <input ref={input} type="file" accept={IMAGES} hidden aria-hidden="true" tabIndex={-1} onChange={(e) => upload(e.target.files?.[0])} />
-
-        <div className="prod-move" role="group" aria-label="Hareket" data-tour="end-frame">
-          <button type="button" aria-pressed={still} disabled={busy || working} onClick={() => choose(true)}>
-            <b>Durağan</b><small>Kamera sabit, video aynı görselde biter</small></button>
-          <button type="button" aria-pressed={!still} disabled={busy || working} onClick={() => choose(false)}>
-            <b>Hareketli</b><small>{!still && cam ? `Serbest ilerler, kamera: ${MOVE_TR[cam] ?? cam}` : "Serbest ilerler, kamera hareket eder"}</small></button>
-        </div>
       </>}
 
       {sc.more_candidates?.ask && <MoreCandidates key={sc.id} sc={sc} />}
       <div className="prod-foot">
+        {framed && (
+          <div className="prod-move" role="group" aria-label="Hareket" data-tour="end-frame">
+            <button type="button" aria-pressed={still} disabled={busy || working} onClick={() => choose(true)}>
+              <b>Durağan</b><small>Kamera sabit, video aynı görselde biter</small></button>
+            <button type="button" aria-pressed={!still} disabled={busy || working} onClick={() => choose(false)}>
+              <b>Hareketli</b><small>{!still && cam ? `Serbest ilerler, kamera: ${MOVE_TR[cam] ?? cam}` : "Serbest ilerler, kamera hareket eder"}</small></button>
+          </div>
+        )}
         <NoteBox id="inspector" />
         {error && !working && <p className="warn small prod-err">{error}</p>}
         {st.text && <p className="prod-why">{(st.stop === "still" || st.stop === "asset") && <>{missing(sc.missing)} </>}{st.text}</p>}
