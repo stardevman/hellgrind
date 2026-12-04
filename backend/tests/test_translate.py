@@ -169,6 +169,22 @@ def test_worker_tasks_carry_their_project_as_the_payer():
     assert translate._bill.get() is None
 
 
+def test_every_stage_of_a_production_chain_pays_for_its_missing_translations():
+    """Üretim zinciri projeyi adıyla gönderir (project_id=...): eskiden fatura açılmıyor, değişen metin modele Türkçe gidiyordu."""
+    from app.core.rerender import Stage
+    from app.worker import celery_app
+    from app.worker.dispatch import build_chain
+    pid, sid = "0f0e0d0c-0b0a-4908-8706-050403020100", "1f0e0d0c-0b0a-4908-8706-050403020100"
+    steps = build_chain(pid, sid, Stage.STORYBOARD | Stage.VISUAL | Stage.LIPSYNC | Stage.GRADE | Stage.MUX).tasks
+    assert len(steps) == 5
+    for step in steps:
+        celery_app._translation_billing(args=step.args, kwargs=step.kwargs)
+        try:
+            assert translate._bill.get() is not None and translate._bill.get().project_id == pid, step.task
+        finally:
+            celery_app._translation_billing_end()
+
+
 # ---------- API ----------
 
 def test_the_panel_looks_up_for_free_and_translates_on_request(api, api_project, claude):

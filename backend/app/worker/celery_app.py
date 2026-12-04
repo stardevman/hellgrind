@@ -62,11 +62,13 @@ def _refresh_config(**_):
 
 
 @task_prerun.connect
-def _translation_billing(args=None, **_):
-    # İlk argümanı proje olan görevlerde eksik çeviriler o projenin bütçesinden yapılır (hermes/translate.py).
+def _translation_billing(args=None, kwargs=None, **_):
+    # Projesi belli görevlerde eksik çeviriler o projenin bütçesinden yapılır (hermes/translate.py). Üretim zincirleri
+    # projeyi adıyla (project_id=...), tek görevler ilk argüman olarak gönderir: ikisine de bakılır.
     from app.hermes import translate
-    if args and isinstance(args[0], str) and len(args[0]) == 36:
-        translate.begin(args[0])
+    project = (kwargs or {}).get("project_id") or (args[0] if args else None)
+    if isinstance(project, str) and len(project) == 36:
+        translate.begin(project)
 
 
 @task_postrun.connect

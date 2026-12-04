@@ -182,17 +182,25 @@ STATE_TEXT = {"dark": "dark and unlit, emitting no light", "unlit": "unlit, emit
               "lifeless": "lifeless and inactive, emitting no light", "lit": "lit and glowing", "glowing": "lit and glowing"}
 STATE_WORDS = "|".join(re.escape(w).replace(r"\ ", r"\s+") for w in sorted(STATES, key=len, reverse=True))
 # "with its eyes dark", "the lamp is off", "Bolt is still switched off", "eyes dark and unlit": isim + (is/are/...) +
-# durum (+ "and" + durum); "a broken lamp": durum + isim
-STATE_AFTER = re.compile(rf"\b(?:(?:its|his|her|their|the|a|an)\s+)?([a-z-]{{3,}})\s+(?:(?:is|are|stay|stays|remain|"
-                         rf"remains|still|now|all|completely)\s+)*({STATE_WORDS})(?:\s+and\s+({STATE_WORDS}))?\b",
-                         re.IGNORECASE)
-STATE_BEFORE = re.compile(rf"\b({STATE_WORDS})\s+([a-z-]{{3,}})\b", re.IGNORECASE)
+# durum (+ "and" + durum); "a broken lamp": durum + isim ("half-open door" durum değildir)
+STATE_AFTER = re.compile(rf"\b(?P<with>with\s+)?(?:(?:its|his|her|their|the|a|an)\s+)?(?P<noun>[a-z-]{{3,}})\s+"
+                         rf"(?P<verb>(?:(?:is|are|stay|stays|remain|remains|still|now|all|completely)\s+)*)"
+                         rf"(?P<one>{STATE_WORDS})(?:\s+and\s+(?P<two>{STATE_WORDS}))?\b", re.IGNORECASE)
+STATE_BEFORE = re.compile(rf"(?<![\w-])({STATE_WORDS})\s+([a-z-]{{3,}})\b", re.IGNORECASE)
+# Yalın "off" çoğu zaman edattır ("shakes the water off itself", "jumps off the rock"): yalnızca fiille ("the lamp is off"),
+# "with ... off" kalıbında ya da açılıp kapanan bir şeyde ("lamp off") ve ardından nesne gelmiyorsa durumdur
+OFF_OBJECT = re.compile(r"\s+(?:the|a|an|its|his|her|their|of|to|from|into|onto|it|him|them|\w+sel(?:f|ves))\b", re.IGNORECASE)
+SWITCHABLE = {"eyes", "lamp", "lamps", "lantern", "lanterns", "screen", "screens", "headlights", "bulb", "bulbs", "torch",
+              "monitor", "engine", "machine", "robot"}
 STOP = {"with", "and", "the", "its", "his", "her", "while", "into", "from", "that", "this", "light", "shot", "but",
         # fiiller ("falls off", "sits lifeless", "jumps off"): isim değil
         "falls", "turns", "switches", "runs", "jumps", "gets", "comes", "goes", "takes", "puts", "steps", "walks", "sits",
         "stands", "looks", "flips", "pulls", "pushes", "drops", "knocks", "slides", "tips", "kicks", "rolls", "breaks",
         "cuts", "sets", "lays", "lies", "keeps", "stays", "remains", "was", "were", "has", "have", "had", "been", "being",
-        "seems", "appears", "becomes", "fades", "dies", "shuts", "lights", "glows", "blinks", "flickers"}
+        "seems", "appears", "becomes", "fades", "dies", "shuts", "lights", "glows", "blinks", "flickers",
+        # sıfatlar ("a small broken tooth", "an open wooden door"): durum onlara değil isme aittir
+        "small", "little", "tiny", "big", "large", "huge", "old", "new", "long", "tall", "short", "wooden", "metal", "stone",
+        "glass", "heavy", "thin", "thick"}
 
 
 def _noun_ok(noun: str) -> bool:
@@ -205,8 +213,11 @@ def state_list(text: str | None) -> list[tuple[str, str]]:
     [("bolt", "switched off"), ("eyes", "dark"), ("eyes", "unlit")]."""
     found = []
     for m in STATE_AFTER.finditer(text or ""):
-        found += [(m.group(1), s) for s in (m.group(2), m.group(3)) if s]
-    found += [(m.group(2), m.group(1)) for m in STATE_BEFORE.finditer(text or "")]
+        if m["one"].lower() == "off" and not m["two"] and (
+                OFF_OBJECT.match(text, m.end()) or not (m["with"] or m["verb"] or m["noun"].lower() in SWITCHABLE)):
+            continue
+        found += [(m["noun"], s) for s in (m["one"], m["two"]) if s]
+    found += [(m.group(2), m.group(1)) for m in STATE_BEFORE.finditer(text or "") if m.group(1).lower() != "off"]
     out = []
     for noun, state in found:
         state_l = " ".join(state.lower().split())
