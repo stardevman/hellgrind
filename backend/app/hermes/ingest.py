@@ -136,8 +136,8 @@ def _board_approval_default(s, project) -> None:
     from app.engine import fal_plan, scene_parts
     if scene_parts.reference_mode() and fal_plan.is_fal(fal_plan.draft_engine(project_settings(raw))):
         return                                  # referans modu: kare yok; onay planın kendisidir (require_plan_approval)
-    chained = s.scalar(select(Scene.id).where(Scene.project_id == project.id,
-                                              Scene.transition_auto.in_(("continuous", "cut"))).limit(1))
+    chained = s.scalar(select(Scene.id).where(Scene.project_id == project.id, Scene.script_text.is_not(None), Scene.script_text != "",
+                                              Scene.transition_auto.in_(("continuous", "cut"))).limit(1))   # eklenen hazır klip zincir kurmaz
     if chained is not None:
         project.settings = {**raw, "require_board_approval": True}
 

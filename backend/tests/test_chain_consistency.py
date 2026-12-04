@@ -532,6 +532,28 @@ def test_a_chained_paid_project_requires_board_approval_by_default(chained, api)
     assert api.get(f"/api/projects/{pid}/overview").json()["project"]["settings"]["require_board_approval"] is True
 
 
+def test_an_added_clip_does_not_make_board_approval_required(mk_project, monkeypatch):
+    """Kurgu'dan eklenen hazır klip (logo) kesmeyle gelir; senaryo yeniden işlenince kare onayı kendiliğinden açılmamalı."""
+    from app.config import settings
+    from app.hermes import ingest as ing
+    from app.models import Project
+    monkeypatch.setattr(settings, "dry_run", False)
+    monkeypatch.setattr("app.engine.storyboard.chain_enabled", lambda: True)
+    monkeypatch.setattr("app.engine.scene_parts.reference_mode", lambda: False)
+    pid = mk_project(5.0)
+    with session_scope() as s:
+        s.add(Scene(project_id=pid, scene_code="S001_SH99", seq_order=1, description="logo", transition_auto="cut", duration_s=5.0))
+        s.flush()
+        project = s.get(Project, pid)
+        ing._board_approval_default(s, project)
+        assert "require_board_approval" not in (project.settings or {})
+        s.add(Scene(project_id=pid, scene_code="S001_SH02", seq_order=2, script_text="DIŞ.\nYürür.", description="Yürür.",
+                    transition_auto="cut", duration_s=5.0))
+        s.flush()
+        ing._board_approval_default(s, project)
+        assert project.settings["require_board_approval"] is True
+
+
 # ---------- (5) kadraj çeşitliliği ----------
 
 def test_a_cut_frame_asks_for_its_scale_and_lens():
