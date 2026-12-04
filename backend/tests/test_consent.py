@@ -170,6 +170,30 @@ def test_a_standalone_task_is_sent_again_with_the_same_arguments(asks, mk_projec
                                                                                               "scene_id": "s"}
 
 
+def test_an_approved_upscale_really_runs_and_a_denied_one_leaves_the_finished_shot(asks, mk_project, mk_scene, monkeypatch):
+    from app.worker import tasks
+    from app.worker.celery_app import celery
+    pid = mk_project()
+    yes, no = mk_scene(pid, status="done"), mk_scene(pid, status="done")
+    sent, ran = [], []
+    monkeypatch.setattr(celery, "send_task", lambda name, args, kwargs: sent.append((name, args)))
+
+    def job(sid):
+        def work():
+            consent.require(pid, "upscale:1080p", 0.04, scene_id=sid)
+            ran.append(sid)
+            return "upscaled"
+        return work
+    for sid in (yes, no):
+        assert tasks._guard(fake_task("hg.upscale_clip", [pid, sid, "v"]), pid, sid, job(sid)) == "awaiting_consent"
+    by_scene = {r["scene_id"]: r["id"] for r in consent.pending(pid)}
+    consent.grant([by_scene[yes]], "once")
+    consent.deny([by_scene[no]])
+    assert sent == [("hg.upscale_clip", [pid, yes, "v"])]
+    assert status_of(yes) == ("done", None) and status_of(no) == ("done", None)      # bekleme kalktı; bitmiş çekim bitmiş kalır
+    assert tasks._guard(fake_task("hg.upscale_clip", [pid, yes, "v"]), pid, yes, job(yes)) == "upscaled" and ran == [yes]
+
+
 def test_denied_lipsync_finishes_unsynced_and_other_kinds_fail_the_shot(asks, mk_project, mk_scene, monkeypatch):
     from app.api import plan
     from app.worker import tasks

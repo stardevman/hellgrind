@@ -69,7 +69,8 @@ def _guard(task, project_id: str, scene_id: str, work):
     if killswitch.is_frozen(project_id):
         _set_status(scene_id, "frozen")
         return "frozen"
-    if _status(scene_id) == "awaiting_consent":        # izin bekleyen çekimde zincirin sonraki aşamaları çalışmaz
+    before = _status(scene_id)
+    if before == "awaiting_consent":                    # izin bekleyen çekimde zincirin sonraki aşamaları çalışmaz
         return "skip (izin bekleniyor)"
     if _delivery(task, project_id, scene_id) > MAX_DELIVERIES:      # süreç her seferinde öldürülüyor: döngüyü kes
         note = (f"Görev {MAX_DELIVERIES} kez yarıda kesildi (worker süreci sonlandı; bellek yetersiz olabilir). Döngüyü "
@@ -81,7 +82,7 @@ def _guard(task, project_id: str, scene_id: str, work):
     try:
         return work()
     except consent.ConsentRequired as e:                 # ücretli ek işlem izin bekliyor: çağrı yapılmadı
-        consent.set_resume(e.request["id"], consent.resume_for_task(task, scene_id))
+        consent.set_resume(e.request["id"], consent.resume_for_task(task, scene_id), before)
         _set_status(scene_id, "awaiting_consent", str(e))
         return "awaiting_consent"
     except killswitch.ProjectFrozen:

@@ -211,12 +211,12 @@ def pending(project_id: str | None = None) -> list[dict]:
     return sorted(out, key=lambda x: x["created_at"])
 
 
-def set_resume(request_id: str, resume: dict | None) -> None:
+def set_resume(request_id: str, resume: dict | None, status: str | None = None) -> None:
     """İsteği yakalayan yer (görev sarmalayıcısı) izin verilince nasıl sürüleceğini yazar:
-    {"type": "scene", "scene_id"} ya da {"type": "task", "name", "args", "kwargs"}."""
+    {"type": "scene", "scene_id"} ya da {"type": "task", "name", "args", "kwargs"}. status: sahnenin beklemeden önceki durumu."""
     req = get(request_id)
     if req is not None and req.get("resume") is None:
-        req["resume"] = resume
+        req["resume"], req["status"] = resume, status
         _save(req)
 
 
@@ -315,10 +315,24 @@ def _fail_scene(req: dict) -> None:
     from app.models import Scene
     with session_scope() as s:
         sc = s.get(Scene, req["scene_id"])
-        if sc is not None and sc.status == "awaiting_consent":
+        if sc is not None and sc.status == "awaiting_consent" and req.get("status") == "done":
+            sc.status, sc.last_error = "done", None          # bitmiş çekimin ek işlemi (upscale) reddedildi: klibi filmde kalır
+        elif sc is not None and sc.status == "awaiting_consent":
             sc.status = "failed"
             sc.last_error = (f"İzin verilmedi: {req['kind_tr']} (yaklaşık {req['usd']:.2f} $). Çekimi yeniden üretirsen "
                              "izin yeniden sorulur.")
+
+
+def _unwait(req: dict) -> None:
+    """İzin verildi: yeniden kuyruğa verilen görev, sahneyi hâlâ "izin bekliyor" görüp kendini atlamasın."""
+    if not req.get("scene_id"):
+        return
+    from app.db import session_scope
+    from app.models import Scene
+    with session_scope() as s:
+        sc = s.get(Scene, req["scene_id"])
+        if sc is not None and sc.status == "awaiting_consent":
+            sc.status, sc.last_error = req.get("status") or "pending", None
 
 
 def _resume(req: dict) -> str | None:
@@ -326,6 +340,7 @@ def _resume(req: dict) -> str | None:
     resume = req.get("resume") or {}
     if resume.get("type") == "task":
         from app.worker.celery_app import celery
+        _unwait(req)
         celery.send_task(resume["name"], args=resume.get("args") or [], kwargs=resume.get("kwargs") or {})
         return "task"
     if resume.get("type") == "scene":
