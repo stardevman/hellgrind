@@ -76,8 +76,9 @@ MAGI2_PROMPT_LIMIT = 15000
 KLING4_SECONDS = (3, 30)
 KLING4_RESOLUTIONS = ("720p", "1080p")
 # kuyruk + üretim; aşılınca bir kez daha beklenir. MAGI-2: hesap başına aynı anda tek üretim, fazlası kuyrukta bekler.
-# Kling 4.0: 6 sn'lik 720p klip 5 dakika sürdü (2026-12-04 denemesi).
-TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600, "magi2": 1200, "kling4": 1200}
+# Kling 4.0: 5 sn'lik 720p klip Higgsfield'de 15 dakika sürdü (2026-12-04); toplam bekleme, açık rezervasyonun iade edildiği
+# 60 dakikanın (killswitch.reap_stale_reservations) hemen altında.
+TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600, "magi2": 1200, "kling4": 1750}
 TYPE_ORDER = {"character": 0, "prop": 1, "location": 2}
 
 

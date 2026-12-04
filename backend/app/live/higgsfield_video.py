@@ -18,8 +18,9 @@ bütçe fal.ai motorlarıyla ortaktır, yalnızca kuyruk farklıdır:
   (app/live/fal_queue: iş kaydı ortak). Görev yeniden teslim edilirse aynı gövde yeniden gönderilmez.
 - **Hatalar:** 401 (anahtar), 402/403 (bakiye) ve 403 model_unavailable (model hesaba açık değil) -> PaidCallBlocked;
   diğer 4xx -> HiggsfieldRejected (yeniden denenmez, mesaj denetçide); 5xx ve ağ -> iş en çok bir kez yeniden gönderilir
-  (aynı Idempotency-Key). Zaman aşımında aynı iş bir süre daha beklenir, yine bitmezse iptal edilir (iptal yalnızca
-  kuyruktaki işte çalışır; başlamış iş biter ve ücretlenir). Kill-Switch dondurursa kuyruktaki iş iptal edilir.
+  (aynı Idempotency-Key). Zaman aşımında aynı iş bir süre daha beklenir, yine bitmezse iptal edilir. İptal yalnızca
+  kuyruktaki işte çalışır; başlamış iş biter ve ücretlenir: kaydı silinmez, çekim aynı istekle yeniden üretilince yeni iş
+  gönderilmez, o iş sürdürülür. Kill-Switch dondurursa da öyle: kuyruktaki iş iptal edilir, başlamış iş sürdürülür.
 - **Bedel:** istenen video saniyesi × çözünürlüğün saniye ücreti (pricing.yaml › higgsfield_video).
   Higgsfield yanıtı fatura tutarı döndürmez: kesin tutar Higgsfield konsolundadır.
 - **Çıktı:** CDN adresi 7 gün sonra silinir: sonuç gelir gelmez indirilir (çağıran nesne deposuna yazar).
@@ -79,6 +80,10 @@ class HiggsfieldRejected(HiggsfieldError):
 
 class HiggsfieldTimeout(HiggsfieldError):
     """İş, zaman aşımı ve bir bekleme penceresi daha geçtiği hâlde bitmedi; iptal denendi."""
+
+
+class FrozenButRunning(killswitch.ProjectFrozen):
+    """Kill-Switch dondurdu ama iş başlamıştı, iptal edilemedi: kaydı durur, üretime devam edilince sürdürülür."""
 
 
 class HTTPFailure(Exception):
@@ -293,7 +298,8 @@ def _wait(cl: Client, endpoint: str, request_id: str, timeout_s: float, project_
             raise HiggsfieldError(f"Higgsfield işi iptal edildi ({request_id})")
         if project_id and killswitch.is_frozen(project_id):
             if not _cancel(cl, request_id):
-                log.warning("Higgsfield işi başlamış, iptal edilemedi (biter ve ücretlenir): %s", request_id)
+                log.warning("Higgsfield işi başlamış, iptal edilemedi (biter ve ücretlenir; devam edince sürdürülür): %s", request_id)
+                raise FrozenButRunning(project_id)
             raise killswitch.ProjectFrozen(project_id)
         if _now() >= deadline:
             raise TimeoutError(f"{endpoint} {request_id}: {timeout_s:.0f} sn içinde bitmedi")
@@ -309,10 +315,19 @@ def _cancel(cl: Client, request_id: str) -> bool:
         return False
 
 
+def _job(endpoint: str, args: dict) -> str:
+    """İş kimliği dosyaların içeriğinden: aynı kare bir saat sonra yeniden yüklenip yeni adres alsa da aynı iş sayılır."""
+    sha_of = {url: sha for sha, url in _local_uploads.items()}
+
+    def content(v):
+        return [content(x) for x in v] if isinstance(v, list) else sha_of.get(v, v) if isinstance(v, str) else v
+    return fal_queue.job_key(endpoint, {k: content(v) for k, v in args.items()})
+
+
 def run(cl: Client, endpoint: str, args: dict, *, timeout_s: float, scene_id: str | None = None,
         project_id: str | None = None, info: dict | None = None) -> Outcome:
     """İşi gönderir (ya da bekleyen aynı işi sürdürür), bitmesini bekler ve son durumu döndürür."""
-    job = fal_queue.job_key(endpoint, args)
+    job = _job(endpoint, args)
     started = _now()
     entry = fal_queue.pending(job, scene_id)
     resumed = entry is not None
@@ -337,13 +352,16 @@ def run(cl: Client, endpoint: str, args: dict, *, timeout_s: float, scene_id: st
                 try:
                     result = _wait(cl, endpoint, request_id, timeout_s, project_id)
                 except TimeoutError as e:
-                    canceled = _cancel(cl, request_id)
-                    fal_queue.forget(job)
-                    fal_queue._scene_request(scene_id, status="failed", error=str(e))
-                    raise HiggsfieldTimeout(
-                        f"Higgsfield işi zaman aşımına uğradı ({request_id}): {e}. " +
-                        ("Kuyruktaki iş iptal edildi." if canceled else
-                         "İş başlamıştı, iptal edilemedi: biterse Higgsfield yine ücretlendirir.")) from e
+                    if _cancel(cl, request_id):
+                        fal_queue.forget(job)
+                        fal_queue._scene_request(scene_id, status="failed", error=str(e))
+                        raise HiggsfieldTimeout(f"Higgsfield işi zaman aşımına uğradı ({request_id}): {e}. "
+                                                "Kuyruktaki iş iptal edildi.") from e
+                    raise HiggsfieldTimeout(          # iş kaydı durur (status submitted): yeniden üretim aynı işi sürdürür
+                        f"Video Higgsfield'de hâlâ üretiliyor ({request_id}), {2 * timeout_s / 60:.0f} dakikada bitmedi. Bir süre "
+                        "sonra \"Bu sahneyi baştan üret\"e basın: aynı video beklenir, ikinci kez ödenmez.") from e
+        except (HiggsfieldTimeout, FrozenButRunning):    # başlamış iş: kaydı durur; iptal edilenin kaydı yukarıda silindi
+            raise
         except killswitch.ProjectFrozen:
             fal_queue.forget(job)
             fal_queue._scene_request(scene_id, status="failed", error="Kill-Switch: Higgsfield işi durduruldu")

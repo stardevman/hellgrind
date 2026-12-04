@@ -928,7 +928,9 @@ ayrıdır ve Higgsfield konsolundan yüklenir.
   tohum ve negatif istem alanı yoktur; model her zaman sesli üretir, "Model sesi: Kapalı" iken ses indirilirken silinir.
 - **Çözünürlük:** çekimin kendi seçimi, yoksa proje ayarı `kling4_resolution`, yoksa 720p.
 - **Maliyet:** 720p 0,1257 $, 1080p 0,1879 $ / video saniyesi (`pricing.yaml › higgsfield_video.kling4`): 10 sn'lik çekim
-  1,26 $ / 1,88 $. 6 sn'lik bir klibin üretimi yaklaşık 5 dakika sürdü.
+  1,26 $ / 1,88 $.
+- **Süre:** Higgsfield'de 5 sn'lik 720p klip 15 dakika sürdü. Panel bir işi en çok 58 dakika bekler; başlamış iş o zaman da
+  kaybolmaz: "Bu sahneyi baştan üret" aynı videoyu beklemeyi sürdürür, ikinci kez ödenmez.
 
 ### MAGI-2
 
@@ -947,7 +949,8 @@ Model her hesaba açık değildir: kapalıysa Higgsfield 403 `model_unavailable`
   üretimi çalışır; kuyruk doluysa (429) `Retry-After` kadar beklenip yeniden gönderilir. Gönderilen iş Redis'e ve çekime
   yazılır: worker yeniden başlarsa iş yeniden gönderilmez, sürdürülür. 401 (anahtar), 402/403 (bakiye) ve
   `model_unavailable` üretimi durdurur; diğer 4xx ve içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir.
-  Zaman aşımında (20 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch kuyruktaki işi iptal eder.
+  Zaman aşımında (MAGI-2 20 dk, Kling 4.0 29 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch de
+  kuyruktaki işi iptal eder. Başlamış iş iptal edilemez; kaydı durur ve aynı istek yeniden üretilince sürdürülür.
 - **Maliyet:** istenen video saniyesi × 0,08 $ (`pricing.yaml › higgsfield_video.magi2`; üretilen ses dahil). 10 sn'lik
   sahne 0,80 $. İki motorda da Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
   "Higgsfield" satırı olarak görünür.

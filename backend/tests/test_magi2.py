@@ -298,6 +298,47 @@ def test_a_timed_out_job_waits_once_more_then_is_canceled(hf, monkeypatch):
     assert hf.cancels == ["req-1"] and len(hf.submits) == 1
 
 
+def test_a_started_job_that_times_out_is_resumed_by_the_next_try_not_paid_twice(hf, monkeypatch):
+    from app.live import higgsfield_video
+    args = {"prompt": f"slow {uuid.uuid4().hex}", "duration": 15, "resolution": "720p"}
+    clock = iter(range(0, 10 ** 6, 50))
+    with monkeypatch.context() as m:
+        m.setattr(higgsfield_video, "_now", lambda: next(clock))
+        hf.states, hf.cancel_status = ["in_progress"], 400                    # başlamış iş iptal edilemez
+        with pytest.raises(higgsfield_video.HiggsfieldTimeout, match="ikinci kez ödenmez"):
+            _run(args=args, timeout_s=100)
+    hf.states, hf.status_by_id["req-1"] = ["completed"], ["completed"]
+    out = _run(args=args)
+    assert out.resumed and out.request_id == "req-1" and len(hf.submits) == 1
+    assert not _run(args=args).resumed and len(hf.submits) == 2               # biten iş unutulur: yeni istek yeni videodur
+
+
+def test_a_kill_switch_drops_a_queued_job_but_keeps_a_started_one(hf, monkeypatch):
+    from app.budget import killswitch
+    args = {"prompt": f"frozen {uuid.uuid4().hex}", "duration": 5, "resolution": "720p"}
+    hf.states = ["in_progress", "completed"]
+    for cancel_status, submits in ((202, 2), (400, 2)):                       # iptal edildi: yeniden gönderilir; başlamış: sürdürülür
+        hf.cancel_status = cancel_status
+        with monkeypatch.context() as m:
+            m.setattr(killswitch, "is_frozen", lambda pid: True)
+            with pytest.raises(killswitch.ProjectFrozen):
+                _run(args=args, project_id="p")
+        if cancel_status == 400:
+            assert _run(args=args).resumed
+        assert len(hf.submits) == (1 if cancel_status == 202 else submits)
+
+
+def test_the_same_file_under_a_new_address_is_the_same_job(hf, tmp_path):
+    from app.live import higgsfield_video
+    page = tmp_path / "page.png"
+    page.write_bytes(b"\x89PNG page")
+    sha = higgsfield_video.upload_cached(higgsfield_video.client(), str(page))[1]
+    first = higgsfield_video._job(REF, {"prompt": "p", "image_url": higgsfield_video._local_uploads[sha], "duration": 5})
+    higgsfield_video._local_uploads[sha] = "https://cdn.test/uploaded-again"
+    assert higgsfield_video._job(REF, {"prompt": "p", "image_url": "https://cdn.test/uploaded-again", "duration": 5}) == first
+    assert higgsfield_video._job(REF, {"prompt": "q", "image_url": "https://cdn.test/uploaded-again", "duration": 5}) != first
+
+
 def test_a_pending_job_is_resumed_not_resubmitted(hf):
     from app.live import fal_queue
     args = {"prompt": "resume", "duration": 4, "resolution": "1080p"}
