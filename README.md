@@ -155,7 +155,7 @@ aynı görünüm açılır.
    kilitlenir (`LOCAL_MOTION_TEST=1` eski siluet testini geri açar).
    İsterseniz önce **Stil** sayfasında **Örnekle doldur** (altın saat ışığı, çizgi film hareketi, suluboya mekân + temiz 3D
    nesneler) ile ilk sürümü kaydedip etkinleştirin; hareket testleri de bu stille üretilir.
-4. Hepsi kilitlenince **Engellenen çekimleri yeniden dene**'ye basın. Üretim başlar.
+4. Hepsi kilitlenince **Varlıklar** sayfasında **Engellenen çekimleri yeniden dene**'ye basın. Üretim başlar.
 5. **Kurgu** sayfası bir kurgu yazılımı gibidir:
    - Solda **çekim havuzu** (sekanslara göre, durum ve harcamayla) ve **olay akışı**.
    - Ortada **izleyici**: zaman kodu (24 kare/sn), kare kare ilerleme, döngü; *Çekim*, *Film* ve *Kaba kurgu* kaynakları.
@@ -798,7 +798,7 @@ referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak iç
 - **Taslağı 1080p'ye tamamla:** taslağın `draft_id`'si ve 7 günlük geçerliliği sahneye yazılır, panelde kalan süre görünür.
   Onay ekranı tahmini (ör. "≈ 11,6 $") ve daha ucuz seçeneği ("Upscale ile 1080p (≈ 0,07 $)") gösterir; bütçeyi aşan ya da
   süresi dolmuş tamamlama reddedilir. Tamamlanan parça klibi yeniden çekimlere kesilir; taslak kesimleri varyasyon kalır.
-- **Upscale (1080p):** klip, çekim ya da son montajdan önce bütün film; `UPSCALE_ENDPOINT` (varsayılan
+- **Upscale (1080p):** panelde klip ve çekim bazında; bütün film yalnızca API'den (Çekimler sekmesindeki düğme kaldırıldı); `UPSCALE_ENDPOINT` (varsayılan
   `fal-ai/bytedance-upscaler/upscale/video`: 30 fps'e kadar 1080p 0,0072 $/sn, 2K 0,0144, 4K 0,0288; 60 fps'te 2 kat, pro 10
   kat). Seçenekler: `fal-ai/kandinsky6-vsr` (0,00036 $ / çıktı MP / kare; en çok ~5 sn), `fal-ai/seedvr/upscale/video`
   (0,001 $ / MP), `fal-ai/flashvsr/upscale/video` (0,0005 $ / MP), `blackforestlabs/flux-video-upscale` (precise 1080p
@@ -1309,7 +1309,7 @@ backend/
 ## Sorun giderme
 
 - **Panel boş ya da "Sunucuya ulaşılamıyor" diyor:** `docker compose ps` ile servisleri, `docker compose logs api worker` ile günlükleri kontrol edin.
-- **Sahneler "Engellendi" diyor:** çekimdeki bir varlık henüz kilitli değil. Satırdaki eksik referans bağlantısına tıklayıp varlığı onay akışından geçirin, sonra *Engellenen çekimleri yeniden dene*'ye basın. Referans kontrolünü bir proje için kapatmak isterseniz proje ayarlarında `lint_strictness: "off"` verin.
+- **Sahneler "Engellendi" diyor:** çekimdeki bir varlık henüz kilitli değil. Satırdaki eksik referans bağlantısına tıklayıp varlığı onay akışından geçirin, sonra Varlıklar sayfasında *Engellenen çekimleri yeniden dene*'ye basın. Referans kontrolünü bir proje için kapatmak isterseniz proje ayarlarında `lint_strictness: "off"` verin.
 - **Üretim başlamıyor:** worker çalışıyor mu? Proje dondurulmuş olabilir (bütçe rayındaki uyarı bandı); *Üretime devam et*'e basın.
 - **Sıfırdan başlamak:** `make reset` veritabanı ve MinIO dahil **her şeyi siler**; çalıştırmadan önce emin olun.
 - **`/panel/` "Panel derlenmemiş" diyor:** imaj panelsiz derlenmiş (ör. `docker build backend` ile, compose'un `frontend` bağlamı olmadan). `docker compose up -d --build` paneli imajın ilk aşamasında derler.

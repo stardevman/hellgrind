@@ -8,19 +8,17 @@ import {
 import { api } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
-import { ENGINE_TR } from "@/lib/i18n";
 import { resolutionBadge } from "@/lib/finishing";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
 import { reviewMark } from "@/lib/review";
-import { clock, dispatchText, eventText, tileSpec, usd, usdTr } from "@/lib/text";
+import { clock, eventText, tileSpec, usd } from "@/lib/text";
 import { FPS, filmToTimeline, layout, sameFrame, shotWindow, timecode, timelineToFilm, type ShotClip } from "@/lib/timeline";
 import { toggleCut, useShotMenu } from "./ShotMenu";
-import type { CutClip, DispatchAll, PromoteResult, RenderPlan, Scene, Variation } from "@/lib/types";
+import type { CutClip, PromoteResult, Scene, Variation } from "@/lib/types";
 import { SafeAreas, SafeToggle } from "./Broadcast";
 import { ClipReview } from "./ClipReview";
 import { Icon } from "./icons";
-import { UpscaleConfirm } from "./Finishing";
 import { Inspector } from "./Inspector";
 import { TL_NOTE } from "./MediaAdd";
 import { StatusDot, shortcutTarget } from "./ui";
@@ -87,49 +85,6 @@ type Player = ReturnType<typeof usePlayer>;
 
 /* ---------- çekim havuzu ---------- */
 
-/** Projenin kuru çalıştırma toplamı (GET render-plan?dry_run=true): taslak motoruyla bütün çekimler ve final motoruna
-    yükseltme. Yüklenecek dosyaların SHA-256'sını hesapladığı için yoklanmaz; "Hesapla" ile elle okunur. */
-function PlanTotal({ projectId }: { projectId: string }) {
-  const { busy, frozen } = usePanel();
-  const [plan, setPlan] = useState<RenderPlan | null>(null);
-  const [up, setUp] = useState(false);
-  const [state, setState] = useState<"" | "busy" | string>("");
-  const run = () => {
-    setState("busy");
-    api.get<RenderPlan>(`/projects/${projectId}/render-plan?dry_run=true`)
-      .then((r) => { setPlan(r); setState(""); })
-      .catch((e: Error) => setState(e.message));
-  };
-  const off = plan ? plan.scenes.filter((r) => r.disabled).length : 0;
-  const requests = plan ? plan.requests ?? plan.scenes.filter((r) => r.cost).length : null;
-  const over = plan?.remaining_usd != null && plan.total_usd > plan.remaining_usd;
-  return (
-    <div className="pad stack" style={{ borderBottom: "1px solid var(--line)", gap: 4 }}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <span className="small">Tahmini toplam (taslak{requests != null ? `, ${requests} istek` : ""}) <b className="mono">{plan ? usdTr(plan.total_usd) : "—"}</b></span>
-        <button className="btn ghost" type="button" disabled={state === "busy"} onClick={run}
-          title={plan?.input_mode === "reference"
-            ? "Her sahnenin fal.ai isteği gönderilmeden hesaplanır (kuru çalıştırma); bir parça (aynı sahnenin çekimleri) tek istektir"
-            : "Her çekimin fal.ai isteği gönderilmeden hesaplanır (kuru çalıştırma)"}>{state === "busy" ? "Hesaplanıyor…" : plan ? "Yeniden hesapla" : "Hesapla"}</button>
-      </div>
-      {plan?.remaining_usd != null && (
-        <span className={`small ${over ? "warn" : "dim"}`}>Kalan bütçe <b className="mono">{usdTr(plan.remaining_usd)}</b>
-          {over && " · taslak tahmini kalan bütçeyi aşıyor"}</span>
-      )}
-      {plan && (
-        <span className="small dim">Final'e yükseltme <b className="mono">{usdTr(plan.upgrade_total_usd)}</b>
-          <span className="faint"> · {ENGINE_TR[plan.engines.draft] ?? plan.engines.draft} → {ENGINE_TR[plan.engines.final] ?? plan.engines.final}</span></span>
-      )}
-      {off > 0 && <span className="warn small">{off} çekim kapalı motorda (MiniMax H3): denetçiden H3 Max'e geçin.</span>}
-      <button className="btn" type="button" aria-expanded={up} disabled={busy || frozen}
-        title={frozen ? "Üretim durduruldu, önce Üretime devam et" : "1080p altındaki bütün kazanan klipler; uç nokta, klip başına tahmin, toplam ve kalan bütçe gösterilir"}
-        onClick={() => setUp(!up)}>Bütün filmi 1080p'ye upscale et (son montajdan önce)</button>
-      {up && <UpscaleConfirm scope="project" id={projectId} onClose={() => setUp(false)} />}
-      {state && state !== "busy" && <span className="bad small">{state}</span>}
-    </div>
-  );
-}
-
 /** Müşteri notları: sürüm, zaman kodu, çekim ve metin; çözüldü / çözülmedi. Nota tıklamak çekimi seçer. */
 function ClientNotes() {
   const { ov, selectScene, busy, act, note } = usePanel();
@@ -156,7 +111,7 @@ function ClientNotes() {
 }
 
 function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fresh: boolean) => void }) {
-  const { ov, scene, selectScene, projectId, busy, frozen, act, note } = usePanel();
+  const { ov, scene, selectScene } = usePanel();
   const [tab, setTab] = useState<"shots" | "takes" | "events" | "notes">("takes");
   const [openMenu, menu] = useShotMenu();
   if (!ov) return null;
@@ -164,19 +119,6 @@ function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, f
   const groups = ov.sequences.map((q) => ({ q, scenes: ov.scenes.filter((s) => s.sequence_id === q.id) }))
     .concat([{ q: null as never, scenes: ov.scenes.filter((s) => !ov.sequences.some((q) => q.id === s.sequence_id)) }])
     .filter((g) => g.scenes.length);
-  const blocked = ov.scenes.filter((s) => s.status === "blocked").length;
-  // Klibi hazır ama "Sırada"da kalmış çekimler (ör. kare hazırlama ya da donma sonrası): görüntü üretmeden tamamlanır.
-  const stuck = ov.scenes.filter((s) => ["pending", "parsed", "storyboard", "frozen"].includes(s.status) && s.final_url).length;
-  const finish = () => act(async () => {
-    const r = await api.post<DispatchAll>(`/projects/${projectId}/finish-pending`);
-    const x = dispatchText(r);
-    note("inspector", x.text || "Bekleyen çekimler tamamlandı.", x.bad ? "err" : "ok");
-  }, "inspector");
-  const retry = () => act(async () => {
-    const r = await api.post<DispatchAll>(`/projects/${projectId}/render-all`);
-    const x = dispatchText(r);
-    note("inspector", x.text, x.bad ? "err" : "ok");
-  }, "inspector");
   return (
     <section className="pnl bin" data-tour="edit-bin">
       <div className="pnl-tabs" role="tablist" aria-label="Havuz">
@@ -199,21 +141,6 @@ function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, f
           </ol>
         ) : (
           <>
-            {projectId && <div className="adv"><PlanTotal key={projectId} projectId={projectId} /></div>}
-            {stuck > 0 && (
-              <div className="pad stack" style={{ borderBottom: "1px solid var(--line)", gap: 6 }}>
-                <span className="small dim">{stuck} çekimin klibi hazır ama durumu "Sırada": görüntü üretilmeden tamamlanabilir.</span>
-                <button className="btn primary" type="button" disabled={busy || frozen} onClick={finish}
-                  title={frozen ? "Üretim durduruldu, önce Üretime devam et" : "Klip korunur; eksik ses, renk ya da montaj varsa yalnızca onlar çalışır"}>
-                  Bekleyen {stuck} çekimi tamamla
-                </button>
-              </div>
-            )}
-            {blocked > 0 && (
-              <div className="pad" style={{ borderBottom: "1px solid var(--line)" }}>
-                <button className="btn" type="button" style={{ width: "100%" }} disabled={busy || frozen} onClick={retry} data-tour="retry-blocked">Engellenen çekimleri yeniden dene ({blocked})</button>
-              </div>
-            )}
             {groups.map((g) => (
               <div key={g.q?.id ?? "none"}>
                 <div className="bin-seq">
