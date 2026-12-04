@@ -454,7 +454,6 @@ body[data-admin="0"] .adv { display: none !important; }
 
 /* ---------- zaman çizelgesi ---------- */
 .tl-tools { display: flex; align-items: center; gap: 10px; }
-.tl-tools .tc { font-family: var(--mono); font-size: 13px; color: #f0f1f4; }
 .tl-tools input[type=range] { width: 110px; }
 .tl-grid { display: grid; grid-template-columns: 136px minmax(0, 1fr); min-height: 0; flex: 1; overflow-y: auto; align-items: start; }
 .tl-heads { background: var(--raised); border-right: 1px solid var(--line); }
@@ -515,7 +514,6 @@ body[data-admin="0"] .adv { display: none !important; }
 .tl-hint { white-space: nowrap; }
 .tl-add-pop { position: fixed; z-index: 60; display: grid; gap: 12px; width: 340px; padding: 12px; background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--r); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
 .tl-add-opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.lane-menu { position: fixed; z-index: 60; min-width: 200px; }
 @media (max-width: 1100px) { .tl-hint { display: none; } }
 .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--playhead); pointer-events: none; z-index: 3; }
 .playhead::before { content: ""; position: absolute; top: 0; left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--playhead); }
@@ -1046,17 +1044,22 @@ select.sc-chip option { background: var(--raised); }
 
 /* ---------- Kurgu: ayrıntılı zaman çizelgesi (taşı, kırp, böl, geçiş, izler, işaretçiler) ---------- */
 .tl-head { flex-wrap: wrap; row-gap: 4px; }
-.tl-edit { flex-wrap: wrap; gap: 6px; margin-left: auto; justify-content: flex-end; }
+.tl-edit { gap: 6px; margin-left: 6px; }
+.tl-view { gap: 6px; margin-left: auto; }
 .tl-edit .seg button { display: inline-grid; place-items: center; width: 30px; padding: 0; }
-.tl-edit .seg svg, .tl-edit .icon-btn svg { width: 16px; height: 16px; }
+.tl-edit .seg svg, .tl-tools .icon-btn svg { width: 16px; height: 16px; }
 .tl-edit .icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft, rgba(232, 120, 58, .14)); }
-.tl-edit input[type=range] { width: 90px; }
-.tl-sep { width: 1px; height: 20px; background: var(--line-2); }
+.tl-view input[type=range] { width: 90px; }
 .tl.razor .clip:not(.own) { cursor: crosshair; }
 
 .tl-heads > div { position: relative; }
 .tl-heads .h-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-heads .h-tools { margin-left: auto; display: inline-flex; gap: 1px; }
+/* Kanal düğmeleri üzerine gelince görünür; açık olan (kilitli, susturulmuş, gizli) hep durur. */
+@media (hover: hover) {
+  .tl-heads .h-btn { opacity: 0; }
+  .tl-heads > div:hover .h-btn, .tl-heads > div:focus-within .h-btn, .tl-heads .h-btn[aria-pressed="true"] { opacity: 1; }
+}
 .h-btn { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--text-3); font-size: 13px; line-height: 1; cursor: pointer; }
 .h-btn svg { width: 13px; height: 13px; }
 .h-btn:hover { background: var(--hover); color: var(--text); }
@@ -1137,7 +1140,8 @@ select.sc-chip option { background: var(--raised); }
 .trans-state.wait { color: var(--warn); }
 
 /* filmin kurguyla durumu: başlıkta rozet, gerekirse zaman çizelgesinin üstünde nedeni ve düğmesi */
-.film-st { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+.film-st { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r); background: none; font-size: 11.5px; color: var(--text-3); white-space: nowrap; cursor: pointer; }
+.film-st:hover { background: var(--hover); }
 .film-st.work { color: var(--work); }
 .film-st.work i { width: 7px; height: 7px; border-radius: 50%; background: var(--work); animation: pulse 1.4s ease-in-out infinite; }
 .film-st.bad { color: var(--bad); }

@@ -19,7 +19,9 @@ export function useDismiss(open: boolean, close: () => void, box: RefObject<HTML
 
 /** Panel başlığındaki ikincil eylemler için açılır menü ("Diğer"): başlık ekrana sığsın diye seyrek kullanılan düğmeler
     burada toplanır. `children` menüyü kapatma işleviyle çizer; dışarı tıklama ve Esc kapatır. Menü sağa yaslı, aşağı açılır. */
-export function ToolMenu({ label = "Diğer", title, tour, children }: { label?: string; title?: string; tour?: string; children: (close: () => void) => ReactNode }) {
+export function ToolMenu({ label = "Diğer", title, tour, primary, disabled, children }: {
+  label?: string; title?: string; tour?: string; primary?: boolean; disabled?: boolean; children: (close: () => void) => ReactNode;
+}) {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -37,10 +39,10 @@ export function ToolMenu({ label = "Diğer", title, tour, children }: { label?: 
   };
   return (
     <div className="tool-menu" ref={box}>
-      <button ref={btn} type="button" className="btn" aria-haspopup="menu" aria-expanded={pos !== null} title={title} data-tour={tour} onClick={toggle}>
+      <button ref={btn} type="button" className={`btn${primary ? " primary" : ""}`} disabled={disabled} aria-haspopup="menu" aria-expanded={pos !== null} title={title} data-tour={tour} onClick={toggle}>
         {label}<Icon.chevron />
       </button>
-      {pos && <div className="menu" role="menu" style={{ top: pos.top, right: pos.right }}>{children(close)}</div>}
+      {pos && <div className="menu" role="menu" style={{ top: pos.top, right: pos.right, maxHeight: `calc(100dvh - ${pos.top + 8}px)`, overflowY: "auto" }}>{children(close)}</div>}
     </div>
   );
 }

@@ -269,9 +269,10 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide }: {
         <div className="seg" role="group" aria-label="Kaynak">
           <button type="button" aria-pressed={mode === "shot"} onClick={() => setMode("shot")}>Çekim</button>
           <button type="button" aria-pressed={mode === "film" && filmKind === "final"} disabled={!ov?.timeline}
+            title={ov?.timeline ? undefined : "Film henüz yok: Teslim sayfasında birleştirilir"}
             onClick={() => { setFilmKind("final"); setMode("film"); }}>Film</button>
-          <button type="button" aria-pressed={mode === "film" && filmKind === "draft"} disabled={!ov?.draft_timeline}
-            onClick={() => { setFilmKind("draft"); setMode("film"); }}>Kaba kurgu</button>
+          {ov?.draft_timeline && <button type="button" aria-pressed={mode === "film" && filmKind === "draft"}
+            onClick={() => { setFilmKind("draft"); setMode("film"); }}>Kaba kurgu</button>}
         </div>
         <span className="grow" />
         <SafeToggle />
@@ -288,18 +289,17 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide }: {
       </div>
       <div className="transport">
         <div className="btns">
-          <button className="btn ghost icon-btn" type="button" aria-label="Başa sar" onClick={() => p.seek(0)} disabled={!src}><Icon.toStart /></button>
-          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare geri" onClick={() => p.step(-1 / FPS)} disabled={!src}><Icon.stepBack /></button>
-          <button className="btn icon-btn" type="button" aria-label={p.playing ? "Duraklat" : "Oynat"} onClick={p.toggle} disabled={!src}>
+          <button className="btn ghost icon-btn" type="button" aria-label="Başa sar" title="Başa sar (Home)" onClick={() => p.seek(0)} disabled={!src}><Icon.toStart /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare geri" title="Bir kare geri (←) · bir saniye: J" onClick={() => p.step(-1 / FPS)} disabled={!src}><Icon.stepBack /></button>
+          <button className="btn icon-btn" type="button" aria-label={p.playing ? "Duraklat" : "Oynat"} title={`${p.playing ? "Duraklat" : "Oynat"} (Boşluk)`} onClick={p.toggle} disabled={!src}>
             {p.playing ? <Icon.pause /> : <Icon.play />}
           </button>
-          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare ileri" onClick={() => p.step(1 / FPS)} disabled={!src}><Icon.stepFwd /></button>
-          <button className="btn ghost icon-btn" type="button" aria-label="Döngü" aria-pressed={p.loop} onClick={() => p.setLoop(!p.loop)}><Icon.loop /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare ileri" title="Bir kare ileri (→) · bir saniye: L" onClick={() => p.step(1 / FPS)} disabled={!src}><Icon.stepFwd /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label="Döngü" title="Döngü" aria-pressed={p.loop} onClick={() => p.setLoop(!p.loop)}><Icon.loop /></button>
         </div>
         <span className="tc" aria-label="Zaman kodu">{timecode(p.time)}<small>/ {timecode(p.duration)}</small></span>
         <input className="scrub" type="range" min={0} max={p.duration || 0} step={1 / FPS} value={Math.min(p.time, p.duration || 0)}
           aria-label="Konum" disabled={!src} onChange={(e) => { p.pause(); p.seek(Number(e.target.value)); }} />
-        <span className="keys faint tiny"><kbd>Boşluk</kbd> <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd><kbd>↓</kbd></span>
       </div>
     </section>
   );
@@ -401,7 +401,7 @@ function Takes({ onPick }: { onPick: () => void }) {
             : usable(chosen) ? <button className="btn primary" type="button" disabled={busy} onClick={() => promote(chosen)}
               title="Bu adayı çekimin filmdeki klibi yapar; görüntü motoru çağrılmaz, yalnızca ses ve montaj yeniden çalışır">Filmde kullan</button>
               : <span className="faint tiny">{playable(chosen) ? "Filme konamaz: kapıdan geçmedi, karar değiştirilemez." : "İzlenebilir videosu yok."}</span>
-        ) : <span className="faint tiny">Aynı çekimin klipleri. Tıkla: izle. Beğenirsen <b>Filmde kullan</b> ya da zaman çizelgesine sürükle.</span>}
+        ) : shown.some(usable) && <span className="faint tiny">Aynı çekimin klipleri. Tıkla: izle. Beğenirsen <b>Filmde kullan</b> ya da zaman çizelgesine sürükle.</span>}
       </div>
       <div className="strip" aria-label={`${sc.scene_code} adayları`}>
         {shown.length

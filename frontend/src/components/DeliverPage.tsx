@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import useSWR from "swr";
 import { api, fetcher } from "@/lib/api";
 import { EMOTION_COLOR, KIND_TR, PURGE_TR } from "@/lib/i18n";
+import { assembleQuery } from "@/lib/filmState";
 import { POLL_MS, usePanel } from "@/lib/panel";
 import { pct, ratio, usd } from "@/lib/text";
 import { timecode } from "@/lib/timeline";
@@ -48,10 +49,11 @@ export function DeliverPage() {
   const [side, setSide] = useState<"client" | "delivery" | "report">("client");
   const draft = filmKind === "draft";
   const film = (draft ? ov?.draft_timeline : ov?.timeline) ?? null;
-  const waiting = useFilmLine()?.tone === "work";
+  const line = useFilmLine();
+  const waiting = line?.tone === "work";
   if (!ov) return null;
 
-  const done = draft ? ov.scenes.filter((s) => s.draft_url || s.status === "done").length : ov.scenes.filter((s) => s.status === "done").length;
+  const done = ov.scenes.filter((s) => s.in_cut !== false && (s.status === "done" || (draft && s.draft_url))).length;
   const clips = film?.cut?.clips ?? [];
   const bands = film?.cut?.sequences ?? [];
   const jumpsTo = new Set((ov.project.continuity?.pairs ?? []).filter((x) => x.jump).map((x) => x.to));
@@ -59,8 +61,7 @@ export function DeliverPage() {
   const length = clips.length ? clips[clips.length - 1].out_s : 0;
   const assemble = () => {
     void act(async () => {
-      if (draft) await api.post(`/projects/${projectId}/assemble?kind=draft`);
-      else await api.post(`/projects/${projectId}/assemble`);
+      await api.post(`/projects/${projectId}/assemble${assembleQuery(filmKind, line, Boolean(film))}`);
       note("deliver", draft ? "Kaba kurgu birleştirmeye alındı." : "Film birleştirmeye alındı.", "ok");
     }, "deliver");
   };
@@ -78,7 +79,7 @@ export function DeliverPage() {
           <button className="btn primary lg" type="button" disabled={done === 0 || waiting || busy} onClick={assemble} data-tour="assemble">
             {waiting ? "Birleştiriliyor…" : draft ? `Kaba kurguyu birleştir (${done} sahne)` : `Tamamlanan ${done} sahneyi birleştir`}
           </button>
-          <FilmAlert noteKey="deliver" />
+          <FilmAlert />
           <NoteBox id="deliver" />
         </div>
         <div className="side-h">Profesyonel dışa aktarma</div>

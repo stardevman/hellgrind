@@ -1,10 +1,8 @@
 "use client";
-/* Filmin kurguyla durumu (lib/filmState): başlıkta kısa rozet, birleşemediğinde ya da çekim beklediğinde zaman çizelgesinin
-   üstünde nedeni ve elle birleştirme düğmesi. Film güncelse yalnızca uzunluğu yazar. */
-import { api } from "@/lib/api";
-import { filmLine } from "@/lib/filmState";
+/* Filmin kurguyla durumu (lib/filmState): Kurgu başlığında kısa bir yazı (tıklamak Teslim'i açar), Teslim'de nedeni.
+   Birleştirme düğmesi yalnızca Teslim sayfasındadır (yönetmen kararı 2026-12-04). */
+import { filmBadge, filmLine } from "@/lib/filmState";
 import { usePanel } from "@/lib/panel";
-import { timecode } from "@/lib/timeline";
 
 /** İzleyicide seçili filmin (final ya da kaba kurgu) durumu. */
 export function useFilmLine() {
@@ -13,27 +11,25 @@ export function useFilmLine() {
 }
 
 export function FilmBadge() {
-  const { ov, filmKind } = usePanel();
+  const { ov, filmKind, setPage } = usePanel();
   const line = useFilmLine();
-  if (line?.tone === "work") return <span className="film-st work" role="status"><i aria-hidden="true" />{line.text} <span className="mono">{line.detail}</span></span>;
   const film = filmKind === "draft" ? ov?.draft_timeline : ov?.timeline;
-  const name = filmKind === "draft" ? "kaba kurgu" : "film";
-  return <span className={`film-st${line ? ` ${line.tone}` : ""}`}>{film ? `${name} ${timecode(film.cut?.clips?.at(-1)?.out_s ?? 0)}${line ? " (eski)" : ""}` : `${name} yok`}</span>;
+  const b = filmBadge(line, filmKind, film ? film.cut?.clips?.at(-1)?.out_s ?? 0 : null);
+  const why = line && line.tone !== "work" ? `${line.text}${line.detail ? ` (${line.detail})` : ""}. ` : "";
+  return (
+    <button type="button" className={`film-st ${b.tone}`} title={`${why}Teslim sayfasını aç: film orada birleştirilir ve indirilir`} onClick={() => setPage("deliver")}>
+      {b.tone === "work" && <i aria-hidden="true" />}{b.text}{b.tone === "work" && <span className="mono">{line?.detail}</span>}
+    </button>
+  );
 }
 
-/** Son değişiklik filme girmediyse nedeni ve çaresi; değilse hiçbir şey. */
-export function FilmAlert({ noteKey }: { noteKey: string }) {
-  const { projectId, filmKind, busy, act, note } = usePanel();
+/** Teslim: son değişiklik filme girmediyse nedeni; değilse hiçbir şey. Çaresi üstündeki birleştirme düğmesidir. */
+export function FilmAlert() {
   const line = useFilmLine();
-  if (!line?.action) return null;
-  const retry = () => void act(async () => {
-    await api.post(`/projects/${projectId}/assemble?rematch=false${filmKind === "draft" ? "&kind=draft" : ""}`);
-    note(noteKey, `${filmKind === "draft" ? "Kaba kurgu" : "Film"} birleştirmeye alındı.`, "ok");
-  }, noteKey);
+  if (!line || line.tone === "work") return null;
   return (
     <div className={`film-alert ${line.tone}`} role={line.tone === "bad" ? "alert" : "status"}>
       <span><b>{line.text}.</b>{line.detail && <> <span className="dim">{line.detail}</span></>}</span>
-      <button type="button" className="btn" disabled={busy} onClick={retry}>{line.action}</button>
     </div>
   );
 }

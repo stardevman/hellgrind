@@ -67,6 +67,15 @@ describe("new project form", () => {
   });
 });
 
+describe("edit page", () => {
+  it("has no button that assembles the film: that lives on the Teslim page", () => {
+    for (const f of ["EditPage.tsx", "ShotMenu.tsx", "timeline/Timeline.tsx", "timeline/FilmStatus.tsx"]) {
+      expect(readFileSync(join(root, "components", f), "utf8"), f).not.toContain("/assemble");
+    }
+    expect(readFileSync(join(root, "components", "DeliverPage.tsx"), "utf8")).toContain("/assemble");
+  });
+});
+
 describe("documented Turkish texts", () => {
   it.each([
     // Faz 9

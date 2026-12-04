@@ -2,10 +2,11 @@
 /* Kurgu ekranında zaman çizelgesine dosya ekleme. İki yol aynı yükleyiciyi kullanır:
    - Sürükle-bırak: dosya hangi ize ve ana bırakılırsa oraya (lib/timelineDrop: V1'de klibin ortası = yerine, kenarı =
      araya; V2+ üst iz = görüntünün üstüne; ses izleri = o andan başlayan ses).
-   - "Ekle" düğmesi: dosyayı seç, tek tıkla yerini seç (seçili çekimin yerine / ondan sonra / başa / sona, bir üst ize ya
-     da yeni bir ize; sesler oynatma kafasında bir ses izine ya da yeni bir ses izine).
+   - "Ekle" menüsü › Dosya: dosyayı seç, tek tıkla yerini seç (seçili çekimin yerine / ondan sonra / başa / sona, bir üst
+     ize ya da yeni bir ize; sesler oynatma kafasında bir ses izine ya da yeni bir ses izine). Metin, işaretçi ve yeni
+     kanal da aynı menüdedir: zaman çizelgesine bir şey eklemenin tek yeri.
    Görüntü üretilmez, para harcanmaz: klip dış çekim ya da üst iz klibi olur, ses sekans kanalı olur. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { usePanel } from "@/lib/panel";
 import { timecode, type Layout, type Overlay } from "@/lib/timeline";
@@ -17,6 +18,7 @@ import { compose, type Command } from "@/lib/history";
 import type { Scene, StageResult } from "@/lib/types";
 import { created } from "./timeline/commands";
 import { Icon } from "./icons";
+import { ToolMenu } from "./ui";
 
 export { TL_NOTE } from "./timeline/editing";
 import { TL_NOTE } from "./timeline/editing";
@@ -77,7 +79,7 @@ export function useMediaPlacer(lay: Layout, remember?: (cmd: Command) => void): 
       if (remember && cmds.length) remember(cmds.length === 1 ? cmds[0] : compose(`${cmds.length} dosya eklendi`, cmds));
       const parts = [
         done.length ? `${done.join(" · ")}.` : "",
-        visuals ? "Görüntü üretilmedi, para harcanmadı; filmde görmek için \"birleştir\"." : "",
+        visuals ? "Görüntü üretilmedi, para harcanmadı." : "",
         skipped.length ? `Atlandı: ${skipped.join(" · ")}.` : "",
       ].filter(Boolean);
       note(TL_NOTE, parts.join(" "), done.length ? "ok" : "err");
@@ -90,14 +92,18 @@ export function useMediaPlacer(lay: Layout, remember?: (cmd: Command) => void): 
 /** Yeni iz: izin kendisi ve onu proje ayarına yazan işlem. */
 export type NewLane = (what: "video" | TrackKind) => { lane: LaneInfo; save: () => Promise<unknown> };
 
-/** "Ekle" düğmesi: dosya seçilir, sonra tek tıkla yeri seçilir. Seçenekler seçilen dosyaların türüne göre. */
-export function AddMedia({ lay, scene, pos, place, lanes, newLane }: {
+/** "Ekle" menüsü: dosya, metin, işaretçi ya da yeni kanal. Dosya seçilince tek tıkla yeri seçilir; seçenekler seçilen
+    dosyaların türüne göredir. */
+export function AddMedia({ lay, scene, pos, place, lanes, newLane, next, onText, onMarker, onLane }: {
   lay: Layout; scene: Scene | null; pos: number | null; place: Place;
   lanes: { video: LaneInfo[]; audio: LaneInfo[] }; newLane: NewLane;
+  /** Açılacak kanalların adları (V2, A4 …). */
+  next: { video: string; audio: string };
+  onText: () => void; onMarker: () => void; onLane: (what: "video" | TrackKind) => void;
 }) {
   const { busy } = usePanel();
   const input = useRef<HTMLInputElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
+  const btn = useRef<HTMLSpanElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const [files, setFiles] = useState<File[] | null>(null);
   const [anchor, setAnchor] = useState<{ right: number; bottom: number } | null>(null);
@@ -151,11 +157,21 @@ export function AddMedia({ lay, scene, pos, place, lanes, newLane }: {
 
   return (
     <>
-      <button ref={btn} className="btn primary" type="button" disabled={busy} aria-haspopup="dialog" aria-expanded={Boolean(files)}
-        title="Video, görsel ya da ses ekle (dosyaları izlere sürükleyip de bırakabilirsin)"
-        onClick={() => input.current?.click()} data-tour="timeline-add">
-        <Icon.plus />Ekle
-      </button>
+      <span ref={btn} className="tl-add">
+        <ToolMenu label="Ekle" primary disabled={busy} title="Dosya, metin, işaretçi ya da kanal ekle (dosyaları izlere sürükleyip de bırakabilirsin)" tour="timeline-add">{(shut) => {
+          const item = (label: string, hint: string, run: () => void, title?: string) => (
+            <button type="button" role="menuitem" title={title} onClick={() => { shut(); run(); }}><span className="mi-t">{label}</span>{hint && <kbd className="ctx-k">{hint}</kbd>}</button>
+          );
+          return <>
+            {item("Video, görsel ya da ses dosyası…", "", () => input.current?.click())}
+            {item("Metin", "T", onText, "Oynatma kafasına metin ekler")}
+            {item("İşaretçi", "M", onMarker, "Oynatma kafasına işaretçi ekler")}
+            <div className="menu-sep" />
+            {item("Yeni görüntü kanalı", next.video, () => onLane("video"))}
+            {(["music", "sfx", "dialogue"] as TrackKind[]).map((k) => <Fragment key={k}>{item(`Yeni ${lower(k)} kanalı`, next.audio, () => onLane(k))}</Fragment>)}
+          </>;
+        }}</ToolMenu>
+      </span>
       <input ref={input} type="file" multiple accept={ACCEPT} hidden aria-hidden="true" tabIndex={-1}
         onChange={(e) => { const list = Array.from(e.target.files ?? []); if (list.length) setFiles(list); }} />
       {files && anchor && (

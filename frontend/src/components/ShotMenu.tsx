@@ -50,7 +50,7 @@ export function useShotMenu(): [(e: ReactMouseEvent, sc: Scene) => void, React.R
 }
 
 function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number; close: () => void }) {
-  const { ov, projectId, selectScene, setPage, act, note, busy, frozen } = usePanel();
+  const { ov, selectScene, setPage, act, note, busy, frozen } = usePanel();
   const sc = ov?.scenes.find((s) => s.id === stale.id) ?? stale;
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -90,12 +90,7 @@ function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number;
         .then(() => note("inspector", `${sc.scene_code} panoya kopyalandı.`, "ok"), () => undefined) },
     { label: "Storyboard karesine git", sep: true, run: () => go("board") },
     { label: "Renk ayarına git", run: () => go("color") },
-    { label: "Filmi yeniden birleştir", sep: true, disabled: busy || !ov?.scenes.some((s) => s.status === "done" && s.in_cut !== false),
-      run: () => void act(async () => {
-        await api.post(`/projects/${projectId}/assemble`);
-        note("inspector", "Film birleştirmeye alındı.", "ok");
-      }, "inspector") },
-    { label: "Bu sahneyi baştan üret…", danger: true, disabled: busy || frozen,
+    { label: "Bu sahneyi baştan üret…", sep: true, danger: true, disabled: busy || frozen,
       run: () => {
         if (!window.confirm(`${sc.scene_code} baştan üretilsin mi? Ücretli modda para harcar; kuru çalıştırma planı onay isteyebilir.`)) return;
         void act(async () => {

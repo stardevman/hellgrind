@@ -33,7 +33,7 @@ import { removeShot, useShotMenu } from "../ShotMenu";
 import { NoteBox, useDismiss } from "../ui";
 import { copyClip, created, cutShot, deleteClip, patchClip, patchShot, reorder } from "./commands";
 import { TL_NOTE, useEditing, type Marker } from "./editing";
-import { FilmAlert, FilmBadge } from "./FilmStatus";
+import { FilmBadge } from "./FilmStatus";
 import { TransitionMenu, transitionLabel } from "./TransitionMenu";
 import { Waveform } from "./Waveform";
 
@@ -51,38 +51,6 @@ const typing = (e: KeyboardEvent) => {
   const box = typeof el?.closest === "function" ? el.closest("input, select, textarea, [contenteditable]") : null;
   return Boolean(box) && !(box instanceof HTMLInputElement && ["range", "checkbox", "color"].includes(box.type));
 };
-
-/** "+ Yeni kanal ekle": yeni görüntü (V2 …) ya da ses kanalı (A4 …); menü sayfanın en üst katmanında açılır. */
-function LaneAdd({ onAdd, next }: { onAdd: (what: "video" | TrackKind) => void; next: { video: string; audio: string } }) {
-  const { busy } = usePanel();
-  const btn = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ right: number; top: number } | null>(null);
-  useDismiss(Boolean(at), () => setAt(null), box);
-  const open = () => {
-    const r = btn.current?.getBoundingClientRect();
-    if (r) setAt({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 4 });
-  };
-  const pick = (what: "video" | TrackKind) => { setAt(null); onAdd(what); };
-  return (
-    <>
-      <button ref={btn} type="button" className="btn" disabled={busy} aria-haspopup="menu" aria-expanded={Boolean(at)}
-        title="Yeni görüntü ya da ses kanalı aç; sonra dosyaları o kanala sürükleyip bırak"
-        onClick={() => (at ? setAt(null) : open())} data-tour="timeline-lane-add">
-        <Icon.plus />Yeni kanal ekle
-      </button>
-      {at && createPortal(
-        <div ref={box} className="menu ctx lane-menu" role="menu" aria-label="Yeni kanal" style={{ right: at.right, top: at.top }}
-          onKeyDown={(e) => { if (e.key === "Escape") setAt(null); }}>
-          <div role="none"><button type="button" role="menuitem" onClick={() => pick("video")}><span className="mi-t">Görüntü kanalı</span><kbd className="ctx-k">{next.video}</kbd></button></div>
-          <hr className="ctx-sep" />
-          {(["music", "sfx", "dialogue"] as TrackKind[]).map((k) => (
-            <div key={k} role="none"><button type="button" role="menuitem" onClick={() => pick(k)}><span className="mi-t">{TRACK_TR[k]} kanalı</span><kbd className="ctx-k">{next.audio}</kbd></button></div>
-          ))}
-        </div>, document.body)}
-    </>
-  );
-}
 
 /** İşaretçinin adı ve rengi (çift tıkla açılır). */
 function MarkerMenu({ marker, at, onSave, onRemove, onClose }: {
@@ -579,11 +547,6 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
 
   if (!ov) return null;
   const jumps = new Set((ov.project.continuity?.pairs ?? []).filter((p) => p.jump).map((p) => p.to));
-  const done = ov.scenes.filter((s) => s.status === "done" && s.in_cut !== false).length;
-  const assemble = () => act(async () => {
-    await api.post(`/projects/${projectId}/assemble`);
-    note(TL_NOTE, "Film birleştirmeye alındı.", "ok");
-  }, TL_NOTE);
   const rulerAt = (el: HTMLElement, clientX: number) => {
     const r = el.getBoundingClientRect();
     onRuler(Math.max(0, Math.min(lay.duration, (clientX - r.left) / pps)));
@@ -707,8 +670,6 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
     <section className={`pnl tl${ed.tool === "razor" ? " razor" : ""}`} aria-label="Zaman çizelgesi" data-tour="timeline">
       <header className="pnl-h tl-head">
         <h2>Zaman çizelgesi</h2>
-        <span className="meta" title="Çekimler, sekanslar ve film">{ov.sequences.length} sekans · {ov.scenes.length} çekim</span>
-        <FilmBadge />
         <div className="tl-tools tl-edit" role="toolbar" aria-label="Kurgu araçları">
           <div className="seg" role="group" aria-label="Araç">
             <button type="button" aria-pressed={ed.tool === "select"} title="Seçim (V): sürükle = taşı, kenar = kırp, Alt+sürükle = kopyala" onClick={() => ed.setTool("select")}><Icon.pointer /></button>
@@ -718,20 +679,17 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
           <button type="button" className="btn ghost icon-btn" disabled={!ed.canUndo || busy} title={ed.nextUndo ? `Geri al: ${ed.nextUndo} (Cmd/Ctrl+Z)` : "Geri al (Cmd/Ctrl+Z)"} aria-label="Geri al" onClick={ed.undo}><Icon.undo /></button>
           <button type="button" className="btn ghost icon-btn" disabled={!ed.canRedo || busy} title={ed.nextRedo ? `Yinele: ${ed.nextRedo} (Cmd/Ctrl+Shift+Z)` : "Yinele (Cmd/Ctrl+Shift+Z)"} aria-label="Yinele" onClick={ed.redo}><Icon.redo /></button>
           <button type="button" className="btn ghost icon-btn" disabled={!selClips.length || busy} title="Seçili klipleri oynatma kafasında böl (Cmd/Ctrl+K)" aria-label="Böl" onClick={() => splitClips(selClips, pos ?? 0)}><Icon.split /></button>
-          <button type="button" className="btn ghost icon-btn" disabled={busy} title="Oynatma kafasına metin ekle (T)" aria-label="Metin ekle" onClick={addText}><Icon.text /></button>
-          <button type="button" className="btn ghost icon-btn" disabled={busy} title="Oynatma kafasına işaretçi ekle (M)" aria-label="İşaretçi ekle" onClick={addMarker}><Icon.marker /></button>
-          <span className="tl-sep" aria-hidden="true" />
-          <LaneAdd onAdd={openLane} next={nextLane} />
-          <AddMedia lay={lay} scene={scene ?? null} pos={pos} place={place} lanes={lanes} newLane={newLane} />
-          <span className="tc" title="Oynatma kafası">{timecode(pos ?? 0)}</span>
+        </div>
+        <div className="tl-tools tl-view">
+          <FilmBadge />
+          {zoom > 1 && <button className="btn ghost" type="button" title="Bütün filmi sığdır (\)" onClick={() => setZoom(1)}>Sığdır</button>}
           <button type="button" className="btn ghost icon-btn" title="Uzaklaştır (-)" aria-label="Uzaklaştır" onClick={() => zoomBy(1 / 1.4)}><Icon.zoomOut /></button>
           <input type="range" min={1} max={60} step={0.25} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zaman çizelgesi ölçeği" title="Ölçek (Cmd/Ctrl+tekerlek)" />
           <button type="button" className="btn ghost icon-btn" title="Yakınlaştır (=)" aria-label="Yakınlaştır" onClick={() => zoomBy(1.4)}><Icon.zoomIn /></button>
-          <button className="btn ghost" type="button" title="Bütün filmi sığdır (\)" onClick={() => setZoom(1)}>Sığdır</button>
-          <button className="btn" type="button" disabled={!done || busy} onClick={assemble}>Tamamlanan {done} sahneyi birleştir</button>
+          <AddMedia lay={lay} scene={scene ?? null} pos={pos} place={place} lanes={lanes} newLane={newLane} next={nextLane}
+            onText={addText} onMarker={addMarker} onLane={openLane} />
         </div>
       </header>
-      <FilmAlert noteKey={TL_NOTE} />
       <NoteBox id={TL_NOTE} className="tl-note" />
       <div className="tl-grid">
         <div className="tl-heads">

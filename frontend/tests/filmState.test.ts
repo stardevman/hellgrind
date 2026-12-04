@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filmLine } from "@/lib/filmState";
+import { assembleQuery, filmBadge, filmLine } from "@/lib/filmState";
 import { sameFrame, shotLength, shotWindow } from "@/lib/timeline";
 import type { FilmState, Scene } from "@/lib/types";
 
@@ -17,19 +17,41 @@ describe("filmLine", () => {
     expect(filmLine({ ...idle, updating: true, since: 1000 }, "draft", shots, 999_000)).toMatchObject({ text: "Kaba kurgu güncelleniyor", detail: "0:00" });
   });
 
-  it("tells why the last change did not reach the film and how to retry", () => {
+  it("tells why the last change did not reach the film", () => {
     const x = filmLine({ ...idle, error: "FFmpeg: hata" }, "final", shots)!;
-    expect(x).toMatchObject({ tone: "bad", detail: "FFmpeg: hata", action: "Yeniden birleştir" });
+    expect(x).toMatchObject({ tone: "bad", detail: "FFmpeg: hata" });
     expect(x.text).toContain("filme girmedi");
   });
 
   it("names the unfinished shots the film is waiting for, a few of them", () => {
     const x = filmLine({ ...idle, waiting: true }, "final", shots)!;
-    expect(x).toMatchObject({ tone: "wait", detail: "S002_SH01", action: "Bitenlerle şimdi birleştir" });
+    expect(x).toMatchObject({ tone: "wait", detail: "S002_SH01" });
     expect(x.text).toContain("1 çekim bitmedi");
-    expect(filmLine({ ...idle, waiting: true }, "final", [shots[0]])).toMatchObject({ tone: "wait", action: "Şimdi birleştir" });
+    expect(filmLine({ ...idle, waiting: true }, "final", [shots[0]])).toEqual({ tone: "wait", text: "Son değişiklikler henüz filmde değil" });
     const many = Array.from({ length: 30 }, (_, i) => ({ scene_code: `S${i}`, status: "generating", in_cut: i !== 0 })) as unknown as Scene[];
     expect(filmLine({ ...idle, waiting: true }, "final", many)!.detail).toBe("S1, S2, S3, S4, S5, S6 ve 23 çekim daha");      // S0 filmde değil
+  });
+});
+
+describe("filmBadge", () => {
+  const at = (st: Partial<FilmState>) => filmLine({ ...idle, ...st }, "final", shots);
+  it("is one short line in the edit page's header", () => {
+    expect(filmBadge(null, "final", 12)).toEqual({ tone: "", text: "Film 00:00:12:00" });
+    expect(filmBadge(null, "final", null)).toEqual({ tone: "", text: "Film henüz yok" });
+    expect(filmBadge(at({ waiting: true }), "final", null)).toEqual({ tone: "", text: "Film henüz yok" });
+    expect(filmBadge(at({ waiting: true }), "final", 12)).toEqual({ tone: "wait", text: "Film eski" });
+    expect(filmBadge(at({ error: "FFmpeg: hata" }), "final", null)).toEqual({ tone: "bad", text: "Film birleştirilemedi" });
+    expect(filmBadge(at({ updating: true, since: 1 }), "final", 12)).toEqual({ tone: "work", text: "Film güncelleniyor" });
+  });
+});
+
+describe("assembleQuery", () => {
+  const wait = filmLine({ ...idle, waiting: true }, "final", shots);
+  it("does not re-grade the shots when a change is only being brought into the film that exists", () => {
+    expect(assembleQuery("final", wait, true)).toBe("?rematch=false");
+    expect(assembleQuery("final", wait, false)).toBe("");
+    expect(assembleQuery("final", null, true)).toBe("");
+    expect(assembleQuery("draft", wait, true)).toBe("?kind=draft");
   });
 });
 

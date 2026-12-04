@@ -169,9 +169,9 @@ aynı görünüm açılır.
      çizgili kalite kontrolünde elendi, soluk havuza giremedi, mor ve nefes alan üretiliyor. Kazanan klibin parça bölme
      ayrıntısı ve havuzdaki taslak toplamı da yönetici modundadır.
    - Altta **zaman çizelgesi** (Premiere / CapCut düzeni): sekans bandı, üst görüntü izleri (V2, V3 …: görsel, video,
-     metin), görüntü izi V1 (çekimler, film şeridiyle), A1 diyalog/anlatım, A2 müzik, A3 efekt ve **Yeni kanal ekle** ile
-     açılan izler (A4 …). Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir; bilgisayardan dosya (video, görsel,
-     ses) izlere sürüklenebilir ya da **Ekle** ile konur. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
+     metin), görüntü izi V1 (çekimler, film şeridiyle), A1 diyalog/anlatım, A2 müzik, A3 efekt ve **Ekle** menüsünden
+     açılan kanallar (A4 …). Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir; bilgisayardan dosya (video, görsel,
+     ses) izlere sürüklenebilir. **Ekle** menüsü dosya, metin, işaretçi ve yeni kanalı tek yerde toplar. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
      çekimler üzerinde ilerler ve denetçi o çekime geçer. Düzenleme (hiçbiri görüntü üretmez, para harcamaz; yalnızca film
      yeniden birleşir, hepsi <kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır):
      - **Seçim aracı** (<kbd>V</kbd>): klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =
@@ -187,12 +187,12 @@ aynı görünüm açılır.
        menünün altında geçişin filme girip girmediği yazar ve **Filmde izle** filmi o kesmeden oynatır. Denetçinin **Kurgu**
        sekmesi çekimin hızını (0,25×–4×), ses düzeyini/sessizliğini, kırpmasını ve giriş geçişini ayarlar.
      - **Film arka planda güncellenir:** kurguyu değiştiren her şeyden sonra (geçiş, kırpma, sıra, ses, metin; filmden
-       çıkarılan ya da eklenen çekim, seçilen başka aday, renk) film kendiliğinden yeniden birleşir; yalnızca ilk film elle
-       birleştirilir. Değişmeyen klipler yeniden kodlanmaz, art arda değişikliklerde yalnızca son kurgu birleşir. Başlıkta
-       *Film güncelleniyor* yazar, izleyicide izlenen kare yerinde kalır. Film birleşemezse ya da bitmemiş çekim varsa zaman
-       çizelgesinin üstünde nedeni ve **Yeniden birleştir** düğmesi çıkar; bitmemiş çekim yüzünden bekleyen değişiklik, son
-       çekim bitince kendiliğinden filme girer.
-     - İz başlığında **göz** (üst iz gizlenir, filme girmez), **hoparlör** (izdeki kanallar susar; çekimlerin kendi sesi
+       çıkarılan ya da eklenen çekim, seçilen başka aday, renk) film kendiliğinden yeniden birleşir; yalnızca ilk film elle,
+       **Teslim** sayfasında birleştirilir; Kurgu ekranında birleştirme düğmesi yoktur. Değişmeyen klipler yeniden kodlanmaz, art arda değişikliklerde yalnızca son kurgu birleşir. Başlıkta
+       filmin durumu kısa bir yazıyla durur (*Film güncelleniyor*, *Film eski*, *Film birleştirilemedi*); tıklayınca Teslim
+       açılır, nedeni orada birleştirme düğmesinin altında yazar. İzleyicide izlenen kare yerinde kalır. Bitmemiş çekim
+       yüzünden bekleyen değişiklik, son çekim bitince kendiliğinden filme girer.
+     - İz başlığında, üzerine gelince, **göz** (üst iz gizlenir, filme girmez), **hoparlör** (izdeki kanallar susar; çekimlerin kendi sesi
        değişmez) ve **kilit** (iz düzenlenmez). Ses kliplerinde dalga biçimi görünür.
      - Seçili klibin özellikleri sağdaki panelde: zaman, süre, aç/kapat; seste ses düzeyi ve solmalar; görsel/videoda
        opaklık, ölçek, konum, döndürme, sığdır/doldur, solmalar; metinde yazı, boyut, renk, kalınlık, hizalama, kutu,
