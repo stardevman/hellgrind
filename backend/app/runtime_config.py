@@ -135,6 +135,7 @@ FIELDS: tuple[Field, ...] = (
     Field("PROMPT_WRITER", "prompt_writer", "choice", "anthropic", "Sahne istemi yazıcı", ("llm", "rules")),
     Field("PROMPT_WRITER_MODEL", "prompt_writer_model", "model", "anthropic", "İstem yazıcı modeli (boşsa Hermes modeli)"),
     Field("TRANSLATION_MODEL", "translation_model", "model", "anthropic", "Çeviri modeli (boşsa Hermes modeli)"),
+    Field("REVIEW_MODEL", "review_model", "model", "anthropic", "Klip yorumu modeli (her yeni adayı kontrol eder)"),
 )
 BY_ENV = {f.env: f for f in FIELDS}
 _BOOL = TypeAdapter(bool)

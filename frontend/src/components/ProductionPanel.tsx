@@ -2,10 +2,12 @@
 /* Ayarlar › Üretim ayarları: açık projenin motorları, aday sayıları, kalite eşikleri ve geçişleri (PATCH /projects). Eskiden
    Senaryo sayfasının sağındaki "Yoğunluk" paneliydi; günlük işte gerekenler (bütçe, video motoru) Senaryo'daki Proje kutusunda. */
 import { Fragment, useState } from "react";
-import { api } from "@/lib/api";
+import useSWR from "swr";
+import { api, fetcher } from "@/lib/api";
 import { defaultResolution, engineChoices, resolutionsFor } from "@/lib/engines";
 import { ENGINE_TR } from "@/lib/i18n";
 import { usePanel } from "@/lib/panel";
+import { about } from "@/lib/review";
 import { NoteBox, Panel } from "./ui";
 
 const RESOLUTIONS = ["480p", "720p"];
@@ -14,7 +16,7 @@ export function ProductionPanel() {
   const { ov, busy, act, note, meta } = usePanel();
   const cfg = (ov?.project.settings ?? {}) as Record<string, unknown>;
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const fields: { group: string; key: string; label: string; kind: "int" | "res" | "num" | "edit" | "bool" | "seam" | "cand" | "engine" | "vres" | "sdraft"; engine?: string; min?: number; max?: number; step?: string }[] = [
+  const fields: { group: string; key: string; label: string; kind: "int" | "res" | "num" | "edit" | "bool" | "seam" | "cand" | "engine" | "vres" | "sdraft" | "review"; engine?: string; min?: number; max?: number; step?: string }[] = [
     { group: "Video motoru", key: "draft_engine", label: "Taslak motoru (yeni çekimler)", kind: "engine" },
     { group: "Video motoru", key: "final_engine", label: "Final motoru (yükseltme)", kind: "engine" },
     { group: "Video motoru", key: "h3max_resolution", label: "H3 Max çözünürlüğü", kind: "vres", engine: "h3max" },
@@ -29,6 +31,7 @@ export function ProductionPanel() {
     { group: "Adaylar", key: "wave_size", label: "Tam tur dalga büyüklüğü", kind: "int", min: 1, max: 200 },
     { group: "Adaylar", key: "full_resolution", label: "Tam tur çözünürlüğü", kind: "res" },
     { group: "Adaylar", key: "refined_k", label: "Rafine havuz", kind: "int", min: 1, max: 3 },
+    { group: "Claude'un klip yorumu", key: "clip_review", label: "Yeni klipleri Claude kontrol etsin", kind: "review" },
     { group: "Kalite eşikleri", key: "identity_threshold", label: "Kimlik eşiği (insan: yüz)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "look_threshold", label: "Benzerlik eşiği (robot, hayvan: görsel)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "arrival_review_threshold", label: "Varış eşiği (altı: inceleme önerilir)", kind: "num", min: 0, max: 1, step: "0.01" },
@@ -45,7 +48,7 @@ export function ProductionPanel() {
   const dirty = fields.filter((f) => draft[f.key] != null && draft[f.key] !== String(cfg[f.key] ?? ""));
   const save = () => act(async () => {
     const settings = Object.fromEntries(dirty.map((f) => [f.key, f.kind === "res" || f.kind === "seam" || f.kind === "cand" ? value(f.key)
-      : f.kind === "bool" ? value(f.key) === "true" : f.kind === "sdraft" ? (value(f.key) === "" ? null : value(f.key) === "true")
+      : f.kind === "bool" || f.kind === "review" ? value(f.key) === "true" : f.kind === "sdraft" ? (value(f.key) === "" ? null : value(f.key) === "true")
       : f.kind === "edit" || f.kind === "engine" || f.kind === "vres" ? (value(f.key) || null) : Number(value(f.key))]));
     await api.patch(`/projects/${ov!.project.id}`, { settings });
     setDraft({});
@@ -87,6 +90,11 @@ export function ProductionPanel() {
                       <option value="true">Açık: video kendi eylemiyle biter (~0,007 $ / çekim)</option>
                       <option value="false">Kapalı: son kare serbest</option>
                     </select>
+                  ) : f.kind === "review" ? (
+                    <select value={value(f.key) || "true"} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
+                      <option value="true">Açık: her yeni adaya bakar, yorum yazar ({about(ov.project.claude_review?.clip_usd ?? 0.05)} / klip)</option>
+                      <option value="false">Kapalı: yalnızca istenince</option>
+                    </select>
                   ) : f.kind === "seam" ? (
                     <select value={value(f.key) || "keyframe"} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
                       <option value="keyframe">Anahtar kare: çekimler paralel, son kare = sonraki çekimin karesi</option>
@@ -120,6 +128,7 @@ export function ProductionPanel() {
             ))}
           </tbody>
         </table>
+        <FilmReview key={ov.project.id} projectId={ov.project.id} />
         <p className="faint small">Taslak motoru yeni çekimlerin motorudur (kaba kurgu); final motoru çekimin denetçisindeki
           "ile yükselt" düğmesinin motorudur. Var olan çekimlerin motoru denetçiden değişir. Varsayılanlar en ucuzudur: H3 Max
           480P ve Seedance 2.5 taslağı (480p önizleme); seçilen çekimler sonra denetçinin Bitirme bölümünden 1080p'ye tamamlanır
@@ -135,5 +144,23 @@ export function ProductionPanel() {
         <NoteBox id="settings" />
       </div>
     </Panel>
+  );
+}
+
+/** Filmde oynayan, yorumu olmayan klipler: hepsini tek düğmeyle, fiyatıyla (üretim yapmaz). */
+function FilmReview({ projectId }: { projectId: string }) {
+  const { busy, frozen, act, note } = usePanel();
+  const { data, mutate } = useSWR<{ pending: number; estimate_usd: number; reason: string | null }>(`/projects/${projectId}/claude-review`, fetcher);
+  if (!data || (!data.pending && !data.reason)) return null;
+  if (data.reason) return <p className="faint small">Claude'un klip yorumu: {data.reason}</p>;
+  const run = () => act(async () => {
+    const r = await api.post<{ queued: number }>(`/projects/${projectId}/claude-review`);
+    await mutate();
+    note("settings", `Claude ${r.queued} klibe bakıyor; yorumlar Kurgu'da adayların altında görünür.`, "ok");
+  }, "settings");
+  return (
+    <div className="row">
+      <button type="button" className="btn" disabled={busy || frozen} onClick={run}>Yorumu olmayan {data.pending} klibi kontrol ettir ({about(data.estimate_usd)})</button>
+    </div>
   );
 }

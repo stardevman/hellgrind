@@ -422,6 +422,14 @@ body[data-admin="0"] .adv { display: none !important; }
 .takes .pnl-b { display: flex; flex-direction: column; overflow: hidden; }
 .takes-bar { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); font-size: 12px; flex: none; }
 .takes-bar .btn { width: 100%; }
+.cr { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); flex: 0 1 auto; max-height: 55%; min-height: 0; overflow-y: auto; align-content: start; font-size: 12px; line-height: 1.45; }
+.cr h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
+.cr p, .cr ul { margin: 0; }
+.cr ul { display: grid; gap: 2px; padding: 0; list-style: none; }
+.cr li button { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 3px; background: var(--field); color: inherit; text-align: left; }
+.cr li button:hover { background: var(--hover); }
+.cr li time { color: var(--accent); font-family: var(--mono); font-size: 11px; line-height: 17px; }
+.cr .btn { justify-self: start; }
 .takes-foot { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); flex: none; }
 .takes-foot .legend { flex-direction: column; gap: 3px; }
 .strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; align-content: flex-start; flex: 1; min-height: 0; overflow-y: auto; }
@@ -433,6 +441,9 @@ body[data-admin="0"] .adv { display: none !important; }
 .tile .rev { position: absolute; left: 0; top: 0; padding: 0 4px; font-family: var(--mono); font-size: 10px; font-weight: 700; line-height: 14px; background: var(--accent); color: #fff; }
 .tile .cmp { position: absolute; right: 0; bottom: 0; padding: 0 4px; font-size: 10px; font-weight: 700; line-height: 14px; background: var(--warn); color: #2a1d00; }
 .tile .res { position: absolute; right: 0; top: 16px; padding: 0 4px; font-family: var(--mono); font-size: 10px; font-weight: 700; line-height: 14px; background: var(--work); color: #1a1030; }
+.tile .cl { position: absolute; left: 4px; top: 4px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(0, 0, 0, .65); background: var(--ok); }
+.tile .rev ~ .cl { top: 18px; }
+.tile .cl.warn { background: var(--warn); } .tile .cl.bad { background: var(--bad); } .tile .cl.work { background: var(--work); }
 .tile.refined { border: 2px solid var(--ok); }
 .tile.rejected img { filter: grayscale(1) brightness(.6); }
 .tile.rejected::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top right, transparent calc(50% - 1px), var(--bad) calc(50% - 1px), var(--bad) calc(50% + 1px), transparent calc(50% + 1px)); }

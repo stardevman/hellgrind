@@ -23,6 +23,7 @@ from app.engine.providers import route_engine
 from app.engine.references import EXTENSIONS, sha_of, streams
 from app.engine.scene_parts import heading_key
 from app.models import Project, Revision, Scene, Sequence, Variation
+from app.quality import clip_review
 from app.quality.anomaly import detect_anomalies, detect_frame_anomalies, probe_duration
 from app.schemas import CameraIn, MethodIn, PromptSpecIn, RevisionActiveIn
 
@@ -358,6 +359,7 @@ async def upload_revision(variation_id: VariationId, request: Request,
                                                        (note or "").strip() or None)
             except ValueError as e:
                 raise HTTPException(422, str(e))
+            clip_review.changed(variation_id)          # düzeltilmiş klibe de Claude bakar (proje ayarı açıksa)
             return _after_revision(scene_id, rev, winner)
         return await run_in_threadpool(store)
 

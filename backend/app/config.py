@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     prompt_writer_model: str = "claude-opus-5-5"     # boşsa HERMES_MODEL
     # Senaryo çevirisi: ücretli modda görüntü modellerine giden Türkçe metinleri Claude İngilizceye çevirir (ANTHROPIC_API_KEY)
     translation_model: str = "claude-opus-5-5"       # boşsa HERMES_MODEL
+    # Klip yorumu: ücretli modda üretilen her adayın karelerine Claude bakar ve panelde kısa bir yorum yazar
+    # (quality/clip_review.py; proje ayarı clip_review ile kapanır). Ücretli (ANTHROPIC_API_KEY), bütçe rezervasyonundan geçer.
+    review_model: str = "claude-opus-5-5"
+    review_effort: str = "medium"                   # şüpheli anlara ikinci bakış: low | medium | high | xhigh | max
     # Panel asistanı (sağ alttaki Claude sohbeti): proje durumunu, skorları ve kareleri görür, istekle düzeltir. Ücretli
     # (ANTHROPIC_API_KEY); her çağrı bütçe rezervasyonundan geçer. Ücretli eylemleri (yeniden üretim, yeni aday) yalnızca
     # yönetmenin onayıyla başlatır.
@@ -186,6 +190,7 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "candidate_mode": "single",    # single: çekim başına TEK aday üretilir, kendiliğinden ek aday yok; skor düşükse panel
                                    # yönetmene "yeni aday üreteyim mi?" diye sorar (ek maliyet tahminiyle).
                                    # multi: eski davranış (probe_n/full_n dalgaları, fal_clip_attempts yeniden deneme)
+    "clip_review": True,           # ücretli modda her yeni adayı Claude kontrol eder ve yorum yazar (quality/clip_review.py)
     "fal_clip_attempts": 2,        # fal motorları (H3 Max, Seedance 2.5) çekim başına tek klip üretir; kalite kapısından
                                    # kalırsa en çok bu kadar klip (her biri ayrı ücretli)
 }

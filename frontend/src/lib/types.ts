@@ -248,6 +248,8 @@ export interface Project {
   style_version: number | null; lut: boolean;
   /** Etkin stil kılavuzunun çizim türü (kılavuz yoksa 3d: eski davranış). */
   style_medium?: Medium;
+  /** Claude'un klip yorumu: reason doluysa yapılamaz (ücretsiz mod, anahtar yok); clip_usd: 10 sn'lik bir klibin yaklaşık bedeli. */
+  claude_review?: { reason: string | null; clip_usd: number };
   /** Dudak senkronunun bu projedeki durumu (ücretsiz modda atlanır). */
   lipsync?: { mode: "free" | "off" | "no_key" | "paid"; text: string };
   continuity: { pairs: ContinuityPair[] } | null;
@@ -269,6 +271,14 @@ export interface VideoGates {
   face_counts?: number[] | null; passed: boolean; anomalies: string[];
 }
 
+/** Claude'un klip yorumu (backend quality/clip_review.view): yalnızca yorum, adayın durumunu değiştirmez. outdated: sahnenin
+    metni yorumdan sonra değişti. */
+export interface ClaudeReview {
+  id: string; status: "running" | "done" | "failed" | "skipped"; verdict: "good" | "minor" | "bad" | null;
+  summary: string | null; findings: { at_s: number; severity: "minor" | "major"; text: string }[];
+  suggestion: string | null; usd: number; error: string | null; outdated: boolean;
+}
+
 export interface Variation {
   id: string; tier: "probe" | "full"; wave_no: number; status: string; seed: number;
   score: number | null; rank: number | null; cost_usd: number; anomalies: string[];
@@ -284,6 +294,7 @@ export interface Variation {
   gates?: VideoGates | null; part?: string[] | null; segment?: [number, number] | null;
   /** Klibin çözünürlüğü ("480P", "720p", "1080p"); upscale edilmiş ya da taslaktan tamamlanmışsa kaynak varyasyon. */
   resolution?: string | null; upscaled_from?: string | null; completed_from?: string | null;
+  claude?: ClaudeReview | null;
 }
 
 export interface Track {

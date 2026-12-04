@@ -38,7 +38,7 @@ SERVICES = {
     "elevenlabs": {"name": "ElevenLabs", "purpose": "Türkçe diyalog seslendirme", "key": "ELEVENLABS_API_KEY",
                    "console": "https://elevenlabs.io/app",
                    "used_by": ["Ses: diyalog kanalları (konuşma motoru elevenlabs iken)"]},
-    "anthropic": {"name": "Anthropic (Claude)", "purpose": "Senaryoyu İngilizceye çevirme, istem yazma, asistan", "key": "ANTHROPIC_API_KEY",
+    "anthropic": {"name": "Anthropic (Claude)", "purpose": "Senaryoyu İngilizceye çevirme, klip yorumu, istem yazma, asistan", "key": "ANTHROPIC_API_KEY",
                   "console": "https://console.anthropic.com",
                   "used_by": ["Senaryo: Türkçe metinler görüntü modellerine İngilizce gider (çeviri)",
                               "Kurgu: sahne istemi yazıcı, panel asistanı", "Senaryo: ayrıştırma (Hermes llm modundayken)"]},

@@ -616,8 +616,8 @@ denetim bütçe rezervasyonunun girişinde, `killswitch.spend`). İzin yokken ç
 - **Reddet:** çağrı yapılmaz. Reddedilen dudak senkronunda çekim senkronsuz biter; diğer türlerde çekim "İzin verilmedi"
   hatasıyla durur ve **Bu sahneyi baştan üret** izni yeniden sorar.
 
-Video üretimi (H3 Max, Seedance, previs aktarımı, hareket testi) izin istemez; ücretsiz modda hiçbir
-şey sorulmaz. İzin beklerken çekim **İzin bekliyor** durumunda kalır ve zincirin sonraki aşamaları çalışmaz; izin verilince
+Video üretimi (H3 Max, Seedance, previs aktarımı, hareket testi), senaryo çevirisi ve Claude'un klip yorumu izin istemez;
+ücretsiz modda hiçbir şey sorulmaz. İzin beklerken çekim **İzin bekliyor** durumunda kalır ve zincirin sonraki aşamaları çalışmaz; izin verilince
 çekim kaldığı yerden sürer. Kararlar kürasyon kaydına yazılır. API: `GET /api/consent`, `POST /api/consent/{id}/grant`
 (`scope: once|session`), `POST /api/consent/{id}/deny`, `POST /api/consent/allow` (bekleyen istek olmadan önceden izin),
 `POST /api/consent/session/revoke`. İstek içinde yapılan ücretli çağrı izin beklerse uç nokta 428 döner; panel izni alınca
@@ -721,6 +721,26 @@ Senaryoyu Türkçe yazar ve Türkçe görürsünüz; görüntü ve video modelle
 - Ücretsiz modda Claude çağrılmaz; yerel çizici Türkçe tarifi olduğu gibi kullanır. API: `POST /api/translations/lookup`
   (yalnızca saklananlar), `POST /api/projects/{id}/translations` (eksikleri çevirir). Gönderilen istem varyasyonun kaydında
   (`params.prompt`) durur.
+
+### Claude'un klip yorumu
+
+Ücretli modda üretilen her adaya **Claude** bakar: klipten saniyede bir kare alır (en az 6, en çok 16), bunları klibin başladığı
+görselle (ör. kitap sayfası), karakterlerin onaylı görselleriyle ve sahnenin metniyle karşılaştırır. Bir kusurdan şüphelenirse o
+bölgeye büyütülmüş ve daha sık karelerle **ikinci kez** bakar, yorum bu ikinci bakışın kararıdır. Yorum Kurgu'da solda,
+**Adaylar** sütununda seçili klibin altında görünür.
+
+- **Ne yazar:** sonuç (**Uygun**, **Küçük kusur**, **Sorunlu**), bir iki cümlelik özet, kusurlar saniyeleriyle ve bir öneri (ör.
+  "Durağan'ı seçip yeniden üretin"). Kusura basınca izleyici o saniyeyi gösterir. Küçük resmin köşesindeki nokta sonucun rengidir.
+- **Yalnızca yorumdur:** adayın durumu, film ve kalite kapısı değişmez, yeni aday üretilmez. Kapının ölçümleri çizim tarzında ve
+  karede küçük kalan karakterde yanılabildiği için ikinci bir gözdür.
+- **Ne zaman:** yeni aday oluşunca ve elle düzeltilmiş klip yüklenince kendiliğinden; çok adaylı modda yalnızca rafine havuz.
+  Klip başına tek yorum ödenir. Sahnenin metni sonradan değişirse yorumun altında **Yeniden kontrol ettir** çıkar.
+- **Eski klipler:** klibin altındaki **Claude'a kontrol ettir** ya da Ayarlar › Üretim ayarları'ndaki **Yorumu olmayan N klibi
+  kontrol ettir** (ikisi de fiyatıyla). Kendiliğinden kontrol aynı sayfadan kapanır (proje ayarı `clip_review`).
+- **Bedel:** klip başına yaklaşık 0,05-0,11 $ (süreye ve ikinci bakış gerekip gerekmediğine göre). Filmin bütçesinden düşer, izin penceresi sormaz ve Geçmiş'te
+  "Klip yorumu" olarak görünür. Kalan bütçe yetmiyorsa yorum atlanır, üretim durmaz.
+- Model `REVIEW_MODEL` (Ayarlar › Anthropic), ikinci bakışın çabası `REVIEW_EFFORT`. Ücretsiz modda Claude çağrılmaz. API:
+  `GET` ve `POST /api/projects/{id}/claude-review`, `POST /api/scenes/{id}/claude-review?variation_id=`.
 
 Proje ücretli moda geçmeden önce oluşturulursa çekimler hemen yerel motorla üretilir ve sonradan geçişte yeniden üretilmez;
 o durumda Kurgu'da **Bu sahneyi baştan üret** kullanın. Sanal bütçe tavanı ücretli modda gerçek harcamanın da sınırıdır:
@@ -1227,6 +1247,7 @@ Bilinmesi gerekenler:
 | `QUALITY_SCORER` | `auto` | `auto`: ücretsiz modda sahte, ücretli modda gerçek skor; `dry`: her zaman sahte (ücretli modda üretim başlamaz); `real`: her zaman gerçek (ücretsiz modda da denenebilir) |
 | `SCORE_FACE_WEIGHT` | `0.4` | Birleşik skorda yüz kimliğinin payı (karede yüz görünüyorsa) |
 | `TRANSLATION_MODEL` | `claude-opus-5-5` | Türkçe senaryoyu görüntü modelleri için İngilizceye çeviren Claude modeli |
+| `REVIEW_MODEL`, `REVIEW_EFFORT` | `claude-opus-5-5`, `medium` | Üretilen her adaya yorum yazan Claude modeli ve şüpheli anlara ikinci bakışın çabası (low, medium, high, xhigh, max) |
 | `FAL_KEY`, `HIGGSFIELD_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir) |
 | `KEYFRAME_CHARACTER_PROVIDER` | `qwen_edit` | Karakterli çekimin ilk karesi: `qwen_edit` (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da `qwen` (Qwen-Image, yalnızca metinden; kimlik kayabilir) |
 | `QWEN_EDIT_ANGLES` | `off` | Multiple Angles LoRA (kesmede açı değişimi); fal.ai'de `QWEN_EDIT_ANGLES_LORA_URL` adresinden yüklenir |
@@ -1244,7 +1265,7 @@ Bilinmesi gerekenler:
 | `PROMPT_WRITER` | `llm` | Sahne istemi: `llm` (Hermes modeli yönetmen tarzı istem yazar; ücretli, anahtar yoksa ya da ücretsiz modda kurallara düşer) ya da `rules` |
 | `CONFIG_ENV_FILE` | `/config/.env` (docker-compose) | Panelin yazdığı ayar dosyası; boşsa panelden düzenleme kapalıdır |
 
-Proje ayarları (proje oluştururken verilir; Ayarlar › Üretim ayarları'ndan aday sayıları, çözünürlükler ve kimlik eşiği değiştirilir): `clip_threshold` 0,85 · `identity_threshold` 0,60 (insan karakterde 0-1 yüz kimliği — SFace kosinüsünün aynı kişi eşiği 0,363 çevresinde — bunun altında kalan ya da yüzü hiç görünmeyen aday rafine havuza giremez; kısa kenarı 80 px'ten küçük yüzde kimlik ölçülmez, eleme olmaz) · `look_threshold` 0,80 ve `look_dino_threshold` 0,84 (insan olmayan karakter — robot, hayvan, yaratık —: kare/klip ile referans arasındaki OpenCLIP görüntü benzerliği ve karenin kırpımlarıyla DINOv2 benzerliği; ikisi de geçmeli; yüz aranmaz) · `continuity_threshold` 0,80 · `cut_continuity_threshold` 0,60 · `transition_threshold` 0,80 · `qwen_edit_mode` boş (Ayarlar'daki QWEN_EDIT_MODE; full / medium / lightning) · `excellent_threshold` 0,92 · `min_pass_rate` 0,3 · `probe_n` 10 · `full_n` 50 · `wave_size` 10 · `refined_k` 3 · `max_correction_rounds` 2 · `probe_resolution` 480p · `full_resolution` 720p · `soft_budget_ratio` 0,8 · `max_spend_per_10min` 20 · `loudness_lufs` −23 · `lint_strictness` block (`off`: kontrol yok, `warn`: olay yazılır ama üretilir, `block`: engellenir) · `asset_min_status` locked (ya da `still_approved`, `motion_tested`).
+Proje ayarları (proje oluştururken verilir; Ayarlar › Üretim ayarları'ndan aday sayıları, çözünürlükler ve kimlik eşiği değiştirilir): `clip_threshold` 0,85 · `identity_threshold` 0,60 (insan karakterde 0-1 yüz kimliği — SFace kosinüsünün aynı kişi eşiği 0,363 çevresinde — bunun altında kalan ya da yüzü hiç görünmeyen aday rafine havuza giremez; kısa kenarı 80 px'ten küçük yüzde kimlik ölçülmez, eleme olmaz) · `look_threshold` 0,80 ve `look_dino_threshold` 0,84 (insan olmayan karakter — robot, hayvan, yaratık —: kare/klip ile referans arasındaki OpenCLIP görüntü benzerliği ve karenin kırpımlarıyla DINOv2 benzerliği; ikisi de geçmeli; yüz aranmaz) · `continuity_threshold` 0,80 · `cut_continuity_threshold` 0,60 · `transition_threshold` 0,80 · `qwen_edit_mode` boş (Ayarlar'daki QWEN_EDIT_MODE; full / medium / lightning) · `excellent_threshold` 0,92 · `min_pass_rate` 0,3 · `probe_n` 10 · `full_n` 50 · `wave_size` 10 · `refined_k` 3 · `max_correction_rounds` 2 · `probe_resolution` 480p · `full_resolution` 720p · `soft_budget_ratio` 0,8 · `max_spend_per_10min` 20 · `loudness_lufs` −23 · `lint_strictness` block (`off`: kontrol yok, `warn`: olay yazılır ama üretilir, `block`: engellenir) · `asset_min_status` locked (ya da `still_approved`, `motion_tested`) · `clip_review` açık (ücretli modda her yeni adaya Claude yorum yazar).
 
 ## Depo yapısı
 

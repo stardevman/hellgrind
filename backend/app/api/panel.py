@@ -37,9 +37,10 @@ from app.core.chain import camera_of
 from app.engine.storyboard import chain_enabled, clean_key, parent_token
 from app.hermes import lint
 from app.style import bible
-from app.models import Asset, AudioTrack, Character, Revision, Scene, SceneAsset, SceneCharacter, Variation
+from app.models import Asset, AudioTrack, Character, ClipReview, Revision, Scene, SceneAsset, SceneCharacter, Variation
 from app.post import delivery, film_state, voice
 from app.post.edit import shot_edit
+from app.quality import clip_review
 from app.schemas import EstimateIn, ScriptIn
 
 router = APIRouter(tags=["panel"])
@@ -257,6 +258,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
     carried = defaultdict(list)                       # sahne -> zincirden gelen karakterler
     scaled: set = set()                               # gerçek boyutu yazılı karakter ya da nesnesi olan sahneler
     revisions = defaultdict(dict)                     # varyasyon -> {revizyon: sürüm}
+    fixed: dict = {}                                  # revizyon -> düzeltilmiş videonun anahtarı
     names = dict(s.execute(series.episode_characters_q(project_id).with_only_columns(Character.id, Character.name)).all())
     if ids:
         for v in s.scalars(select(Variation).where(Variation.scene_id.in_(ids))
@@ -266,6 +268,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
         if all_vids:
             for r in s.scalars(select(Revision).where(Revision.variation_id.in_(all_vids))):
                 revisions[r.variation_id][r.id] = r.version
+                fixed[r.id] = r.video_key
         for t in s.scalars(select(AudioTrack).where(AudioTrack.scene_id.in_(ids), AudioTrack.is_active)
                            .order_by(AudioTrack.start_offset_s, AudioTrack.kind)):
             tracks[t.scene_id].append(t)
@@ -293,6 +296,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
             if type_ == "location":                    # Qwen-Image-Edit karesinin mekân görseli
                 places[scene_id].append(SimpleNamespace(id=aid, type=type_, name=name, status=status,
                                                         references=references or {}))
+    comments = {(r.variation_id, r.clip_key): r for r in s.scalars(select(ClipReview).where(ClipReview.project_id == project_id))}
     check = cfg["lint_strictness"] != "off"
 
     strict = strict_refs(cfg)
@@ -395,6 +399,8 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
             "video_url": _media(v.video_key or (v.params or {}).get("quarantine_key")),   # karantinadakiler de önizlenir
             "source": (v.params or {}).get("source", "generate"), "revisions": len(revisions[v.id]),
             "revision": revisions[v.id].get(v.revision_id) if v.revision_id else None,   # etkin revizyonun sürümü
+            "claude": clip_review.view(comments.get((v.id, fixed.get(v.revision_id) or v.video_key
+                                                     or (v.params or {}).get("quarantine_key"))), sc),
         } for v in variations[sc.id]],
     } for sc in scenes]
 
@@ -407,6 +413,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                     "budget_limit_usd": float(p.budget_limit_usd), "spent_usd": float(p.spent_usd),
                     "reserved_usd": float(p.reserved_usd), "frozen": killswitch.is_frozen(project_id),
                     "soft_limited": killswitch.is_soft_limited(project_id), "settings": cfg,
+                    "claude_review": {"reason": clip_review.unavailable(), "clip_usd": clip_review.estimate(10.0)},
                     "dry_run": settings.dry_run, "style_version": bible.active_version(s, project_id),
                     "style_medium": bible.medium_of(bible.active(s, project_id)),
                     "lipsync": voice.lipsync_state(cfg),

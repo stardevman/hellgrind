@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp
 
 from app import migrate, runtime_config, storage
-from app.api import (admin, assets, assistant, budget, consent as consent_api, delivery, editing, export, finishing, grade,
+from app.api import (admin, assets, assistant, budget, clip_reviews, consent as consent_api, delivery, editing, export, finishing, grade,
                      history, images, methods, overlays, panel, projects, render_plan, scenes, sequences, series, review,
                      services, storyboard, staging as staging_api, style, translations, voice)
 from app.api.deps import translation_billing
@@ -71,8 +71,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Hell Grind — Kontrol Düzlemi", lifespan=lifespan)
-for module in (projects, scenes, render_plan, finishing, methods, grade, sequences, storyboard, assets, images, style, budget, export, services,
-               history, panel, admin, voice, review, delivery, series, consent_api, assistant, staging_api, overlays, editing, translations):
+for module in (projects, scenes, render_plan, finishing, methods, grade, sequences, storyboard, assets, images, style, budget,
+               clip_reviews, export, services, history, panel, admin, voice, review, delivery, series, consent_api, assistant,
+               staging_api, overlays, editing, translations):
     app.include_router(module.router, prefix="/api", dependencies=[Depends(translation_billing)])
 app.include_router(review.public_router, prefix="/api")     # müşterinin belirteçli uçları (dışarıya app.review_main açar)
 app.mount("/panel", panel_app(pathlib.Path(settings.panel_web_dir)), name="panel")

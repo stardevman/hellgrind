@@ -181,7 +181,8 @@ def project_overview(s, ctx: Ctx, inp: dict):
 
 
 def shot_details(s, ctx: Ctx, inp: dict):
-    from app.models import AudioTrack, Character, SceneCharacter
+    from app.models import AudioTrack, Character, ClipReview, SceneCharacter
+    from app.quality import clip_review
     sc = find_scene(s, ctx.project_id, inp.get("shot"))
     cast = [{"name": name, "role": role, "position": pos} for name, role, pos in s.execute(
         select(Character.name, SceneCharacter.role, SceneCharacter.screen_position)
@@ -190,10 +191,17 @@ def shot_details(s, ctx: Ctx, inp: dict):
         select(AudioTrack).where(AudioTrack.scene_id == sc.id, AudioTrack.kind == "dialogue",
                                  AudioTrack.is_active.is_(True)))]
     spec = dict(sc.prompt_spec or {})
+    comments = {(r.variation_id, r.clip_key): r for r in s.scalars(select(ClipReview).where(ClipReview.scene_id == sc.id))
+                if r.status == "done"}
+
+    def comment(v):
+        r = comments.get((v.id, clip_review.clip_of(s, v)))
+        return {"verdict": r.verdict, "summary": r.summary, "findings": r.findings, "suggestion": r.suggestion} if r else None
     variations = [{"id": str(v.id)[:8], "tier": v.tier, "status": v.status, "rank": v.refined_rank,
                    "score": _num(v.composite_score), "clip": _num(v.clip_score), "face": _num(v.face_score),
                    "anomalies": v.anomalies or None, "purge_reason": (v.params or {}).get("purge_reason"),
-                   "cost_usd": _num(v.cost_usd), "has_video": bool(v.video_key)} for v in _variations(s, sc)]
+                   "cost_usd": _num(v.cost_usd), "has_video": bool(v.video_key),
+                   "clip_review": comment(v)} for v in _variations(s, sc)]
     return _text({"shot": sc.scene_code, "status": sc.status, "method": sc.method, "engine": sc.engine,
                   "duration_s": sc.duration_s, "emotion": sc.emotion, "camera": sc.camera,
                   "script_text": _cut(sc.script_text), "description": _cut(sc.description),
@@ -202,28 +210,6 @@ def shot_details(s, ctx: Ctx, inp: dict):
                   "board_status": sc.board_status, "board_note": sc.board_note, "in_cut": sc.in_cut,
                   "spent_usd": _num(sc.spent_usd), "error": _cut(sc.last_error, 1200) or None,
                   "candidates": variations})
-
-
-def _duration(path: str) -> float:
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
-                         capture_output=True, text=True, timeout=60)
-    try:
-        return float(out.stdout.strip())
-    except ValueError:
-        return 0.0
-
-
-def extract_frames(video: str, n: int, out_dir: str) -> list[tuple[str, float]]:
-    """Videonun eşit aralıklı n karesi (JPEG, FRAME_WIDTH genişliğinde): [(dosya, saniye)]."""
-    length = _duration(video)
-    frames = []
-    for i in range(n):
-        t = round(length * (i + 0.5) / n, 2) if length else 0.0
-        path = os.path.join(out_dir, f"f{i}.jpg")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), "-i", video, "-frames:v", "1",
-                        "-vf", f"scale={FRAME_WIDTH}:-2", "-q:v", "4", path], check=True, timeout=120)
-        frames.append((path, t))
-    return frames
 
 
 def _image_block(path: str, session_id: str) -> dict:
@@ -241,6 +227,7 @@ def _image_block(path: str, session_id: str) -> dict:
 
 def view_shot(s, ctx: Ctx, inp: dict):
     from app import storage
+    from app.quality.clip_review import sample_frames
     sc = find_scene(s, ctx.project_id, inp.get("shot"))
     n = max(1, min(MAX_FRAMES, int(inp.get("frames") or 4)))
     if inp.get("variation_id"):
@@ -253,7 +240,7 @@ def view_shot(s, ctx: Ctx, inp: dict):
     with tempfile.TemporaryDirectory(dir=settings.work_dir if os.path.isdir(settings.work_dir) else None) as tmp:
         if key:
             video = storage.download(key, os.path.join(tmp, "v.mp4"))
-            frames = extract_frames(video, n, tmp)
+            frames = sample_frames(video, n, tmp, FRAME_WIDTH)
             blocks = [{"type": "text", "text": f"{sc.scene_code} — {what}, {n} kare:"}]
             for i, (path, t) in enumerate(frames, start=1):
                 blocks += [{"type": "text", "text": f"Kare {i} ({t:g} sn)"}, _image_block(path, ctx.session_id)]

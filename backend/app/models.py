@@ -278,6 +278,27 @@ class Translation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ClipReview(Base):
+    """Claude'un bir klip için yorumu (quality/clip_review.py). Klip başına tek satır: adayın videosu ya da etkin düzeltmesi."""
+    __tablename__ = "clip_reviews"
+    id: Mapped[uuid.UUID] = PK()
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id"))
+    scene_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("scenes.id"))
+    variation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("variations.id"))
+    clip_key: Mapped[str] = mapped_column(Text)
+    text_hash: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="running")            # running | done | failed | skipped
+    verdict: Mapped[str | None] = mapped_column(Text)                       # good | minor | bad
+    summary: Mapped[str | None] = mapped_column(Text)
+    findings: Mapped[list] = mapped_column(JSONB, default=list)             # [{"at_s", "severity", "text"}]
+    suggestion: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Variation(Base):
     __tablename__ = "variations"
     id: Mapped[uuid.UUID] = PK()

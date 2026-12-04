@@ -12,11 +12,13 @@ import { ENGINE_TR } from "@/lib/i18n";
 import { resolutionBadge } from "@/lib/finishing";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
+import { reviewMark } from "@/lib/review";
 import { clock, dispatchText, eventText, tileSpec, usd, usdTr } from "@/lib/text";
 import { FPS, filmToTimeline, layout, sameFrame, shotWindow, timecode, timelineToFilm, type ShotClip } from "@/lib/timeline";
 import { toggleCut, useShotMenu } from "./ShotMenu";
 import type { CutClip, DispatchAll, PromoteResult, RenderPlan, Scene, Variation } from "@/lib/types";
 import { SafeAreas, SafeToggle } from "./Broadcast";
+import { ClipReview } from "./ClipReview";
 import { Icon } from "./icons";
 import { UpscaleConfirm } from "./Finishing";
 import { Inspector } from "./Inspector";
@@ -153,7 +155,7 @@ function ClientNotes() {
   );
 }
 
-function ShotBin({ onPick }: { onPick: () => void }) {
+function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fresh: boolean) => void }) {
   const { ov, scene, selectScene, projectId, busy, frozen, act, note } = usePanel();
   const [tab, setTab] = useState<"shots" | "takes" | "events" | "notes">("takes");
   const [openMenu, menu] = useShotMenu();
@@ -188,7 +190,7 @@ function ShotBin({ onPick }: { onPick: () => void }) {
         )}
       </div>
       <div className={`pnl-b${tab === "takes" ? " takes" : ""}`}>
-        {tab === "notes" ? <ClientNotes /> : tab === "takes" ? <Takes onPick={onPick} /> : tab === "events" ? (
+        {tab === "notes" ? <ClientNotes /> : tab === "takes" ? <Takes onPick={onPick} onSeek={onSeek} /> : tab === "events" ? (
           <ol className="ev">
             {ov.events.length ? ov.events.map((e, i) => {
               const x = eventText(e, codes);
@@ -317,7 +319,8 @@ const Tile = memo(function Tile({ v, prev, selected, picked, onPick, sceneId, on
   const t = tileSpec(v, prev);
   const badge = resolutionBadge(v);
   const cls = ["tile", t.state === "passed" ? "" : t.state, selected ? "selected" : "", picked ? "compare-pick" : ""].filter(Boolean).join(" ");
-  const label = t.label + (badge ? ` · ${badge.long}` : "") + (picked ? " · karşılaştırmada" : "") + (usable(v) ? " · zaman çizelgesine sürükleyerek filme koy" : "");
+  const mark = reviewMark(v.claude);
+  const label = t.label + (badge ? ` · ${badge.long}` : "") + (mark ? ` · ${mark.title}` : "") + (picked ? " · karşılaştırmada" : "") + (usable(v) ? " · zaman çizelgesine sürükleyerek filme koy" : "");
   const drag = (e: DragEvent<HTMLButtonElement>) => {
     e.dataTransfer.setData("text/x-hg-variation", JSON.stringify({ scene: sceneId, variation: v.id }));
     e.dataTransfer.effectAllowed = "move";
@@ -335,6 +338,7 @@ const Tile = memo(function Tile({ v, prev, selected, picked, onPick, sceneId, on
         {badge ? <span className="res" aria-hidden="true">{badge.short}</span> : null}
         {picked ? <span className="cmp">K</span> : null}
         {v.rank ? <span className="rank">{v.rank === 1 ? "filmde" : v.rank}</span> : null}
+        {mark ? <i className={`cl ${mark.tone}`} aria-hidden="true" /> : null}
       </button>
     </>
   );
@@ -354,6 +358,7 @@ function TakePop({ v, prev, top, left }: { v: Variation; prev?: Variation; top: 
         {!t.label.includes(t.fate) && <span className="dim">{t.fate}</span>}
         <span className="mono tiny dim">{v.score != null ? `skor ${v.score.toFixed(3)}` : "skor yok"}{badge ? ` · ${badge.long}` : v.resolution ? ` · ${v.resolution}` : ""}{v.seed != null ? ` · seed ${v.seed}` : ""}</span>
         {v.anomalies?.length ? <span className="warn tiny">{v.anomalies.join(", ")}</span> : null}
+        {v.claude?.status === "done" && <span className="tiny">Claude: {v.claude.summary}</span>}
       </div>
     </div>
   );
@@ -370,7 +375,8 @@ function usePromote(sc: Scene) {
   }, "inspector"), [act, note, setVar, sc.id]);
 }
 
-function Takes({ onPick }: { onPick: () => void }) {
+/** onSeek(saniye, fresh): klibin o anını göster; fresh: izleyicideki video değişiyor. */
+function Takes({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fresh: boolean) => void }) {
   const { scene: sc, varId, setVar, compareRaw, setCompare, openCompare, admin, busy } = usePanel();
   const [showAll, setShowAll] = useState(false);
   const [hover, setHover] = useState<{ v: Variation; top: number; left: number } | null>(null);
@@ -392,6 +398,12 @@ function Takes({ onPick }: { onPick: () => void }) {
   const chosen = varId ? sc.variations.find((v) => v.id === varId) : undefined;
   const hidden = admin || showAll ? [] : sc.variations.filter((v) => !playable(v) && !["queued", "running", "generated"].includes(v.status));
   const shown = hidden.length ? sc.variations.filter((v) => !hidden.includes(v)) : sc.variations;
+  const judged = chosen ?? winner ?? sc.variations.find(playable);      // Claude'un yorumu görünen aday
+  const showAt = (t: number) => {
+    const fresh = Boolean(judged) && (varId ? varId !== judged!.id : judged!.rank !== 1);
+    if (fresh) setVar(judged!.id);
+    onSeek(t, fresh);
+  };
   return (
     <>
       <div className="takes-bar">
@@ -408,6 +420,7 @@ function Takes({ onPick }: { onPick: () => void }) {
           ? shown.map((v, i) => <Tile key={v.id} v={v} prev={shown[i - 1]} selected={varId === v.id} picked={picked.includes(v.id)} onPick={pick} sceneId={sc.id} onHover={onHover} />)
           : <span className="faint">Henüz klip yok</span>}
       </div>
+      {judged && <ClipReview key={judged.id} sc={sc} v={judged} onSeek={showAt} />}
       {hover && <TakePop v={hover.v} prev={sc.variations[sc.variations.indexOf(hover.v) - 1]} top={hover.top} left={hover.left} />}
       <div className="takes-foot">
         {hidden.length > 0 && <button className="btn ghost" type="button" onClick={() => setShowAll(true)}>{hidden.length} elenen adayı göster</button>}
@@ -491,6 +504,13 @@ function EditWorkspace() {
     else { player.seek(f); player.play(); }
   }, [film, cut, lay.shots, mode, player]);
 
+  /** Seçili çekimin klibinden bir an (Claude'un bulgusu): video değişiyorsa yüklenince, değişmiyorsa hemen. */
+  const showAt = useCallback((t: number, fresh: boolean) => {
+    if (fresh || mode === "film") player.carry(t, false);
+    else { player.pause(); player.seek(t); }
+    setMode("shot");
+  }, [mode, player]);
+
   const onClip = useCallback((sc: Scene) => {
     const s = lay.shots.find((y) => y.scene.id === sc.id);
     if (filmMode && s && cut.some((c) => c.scene_code === sc.scene_code)) goTo(s.start);
@@ -545,7 +565,7 @@ function EditWorkspace() {
     : filmLine?.tone === "work" ? "güncelleniyor: son değişiklik birazdan burada" : filmLine ? "eski kurgu: son değişiklik yok" : "";
   return (
     <div className={`page edit${inspOpen || ed.sel.length === 1 ? "" : " insp-closed"}`}>
-      <ShotBin onPick={() => setMode("shot")} />
+      <ShotBin onPick={() => setMode("shot")} onSeek={showAt} />
       <Viewer mode={filmMode ? "film" : "shot"} setMode={setMode} player={player} src={src} poster={filmMode ? null : media?.poster ?? null}
         label={label} right={right}
         guide={(screen) => <ViewerGuide screen={screen} pos={pos} lay={lay} />} />

@@ -135,7 +135,9 @@ def generate_scene(self, project_id: str, scene_id: str, mode: str = "full", bat
 
     def work():
         from app.engine.iteration import run_tiered_generation
-        return run_tiered_generation(project_id, scene_id, mode)
+        from app.quality.clip_review import watch
+        with watch(project_id):                  # oluşan adaylar görev bitince Claude'un yorumu için sıraya girer
+            return run_tiered_generation(project_id, scene_id, mode)
     ok = False
     try:
         result = _guard(self, project_id, scene_id, work)
@@ -154,7 +156,9 @@ def override_full(self, project_id: str, scene_id: str, variation_id: str):
 
     def work():
         from app.engine.iteration import run_override_full
-        return run_override_full(project_id, scene_id, variation_id)
+        from app.quality.clip_review import watch
+        with watch(project_id):
+            return run_override_full(project_id, scene_id, variation_id)
     return _guard(self, project_id, scene_id, work)
 
 
@@ -165,8 +169,17 @@ def more_candidates(self, project_id: str, scene_id: str, n: int):
 
     def work():
         from app.engine.candidates import run_more
-        return run_more(project_id, scene_id, n)
+        from app.quality.clip_review import watch
+        with watch(project_id):
+            return run_more(project_id, scene_id, n)
     return _guard(self, project_id, scene_id, work)
+
+
+@celery.task(name="hg.review_clips")
+def review_clips(project_id: str, review_ids: list[str]):
+    """Claude'un klip yorumları (quality/clip_review): çekimin durumuna ve üretime dokunmaz."""
+    from app.quality import clip_review
+    return clip_review.run(project_id, review_ids)
 
 
 @celery.task(bind=True, name="hg.complete_draft")
@@ -174,7 +187,9 @@ def complete_draft(self, project_id: str, scene_id: str):
     """Seedance 2.5 taslağını 1080p'ye tamamlar (engine/finishing.run_complete)."""
     def work():
         from app.engine.finishing import run_complete
-        return run_complete(project_id, scene_id)
+        from app.quality.clip_review import watch
+        with watch(project_id):
+            return run_complete(project_id, scene_id)
     return _guard(self, project_id, scene_id, work)
 
 

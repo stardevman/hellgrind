@@ -12,7 +12,8 @@ gösterir ve yönetmen seçer:
 İzin verilince bekleyen iş kendiliğinden sürer: sahne aşaması sahnenin yeniden planlanmasıyla (yalnızca eksik aşamalar
 çalışır), tek başına görev aynı argümanlarla yeniden kuyruğa verilerek; istek içindeki (eşzamanlı) çağrıyı panel 428
 yanıtından sonra yineler. Ücretsiz modda hiçbir şey sorulmaz (sanal maliyet). Video üretimi (motor:çözünürlük etiketli
-çağrılar), makinenin boşta bedeli ve senaryonun İngilizceye çevirisi (yönetmenin kalıcı kararı) izin istemez: video yönetmenin açık üretim isteğiyle ve plan onayıyla başlar.
+çağrılar), makinenin boşta bedeli, senaryonun İngilizceye çevirisi ve Claude'un klip yorumu (yönetmenin kalıcı kararları)
+izin istemez: video yönetmenin açık üretim isteğiyle ve plan onayıyla başlar.
 
 `ConsentRequired`, `ProjectFrozen`'dan türer: donmayı yukarı ileten her yol (ör. "except ProjectFrozen: raise") izin
 beklemesini de durdurmadan yukarı iletir; onu yakalayan yerler (görev sarmalayıcısı, API) önce bu sınıfa bakar.
@@ -62,7 +63,7 @@ class ConsentRequired(killswitch.ProjectFrozen):
 def kind_of(label: str | None) -> str | None:
     """Defter etiketinden izin türü; None: izin gerekmez (video üretimi, makinenin boşta bedeli)."""
     low = (label or "").lower()
-    if low.startswith("h3:idle") or low == "anthropic:translate":
+    if low.startswith("h3:idle") or low in ("anthropic:translate", "anthropic:clip_review"):
         return None
     if low.startswith("upscale"):
         return "upscale"
