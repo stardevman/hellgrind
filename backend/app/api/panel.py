@@ -205,7 +205,7 @@ def _film(key: str | None) -> dict | None:
         cut = json.loads(storage.read_bytes(key.rsplit(".", 1)[0] + ".json"))
     except Exception:                                 # kesme listesi henüz yok ya da okunamıyor
         cut = None
-    return {"url": _media(key), "cut": cut}
+    return {"url": _media(key), "cut": cut, "clean_url": _media((cut or {}).get("clean_key"))}    # clean: üst izsiz görüntü
 
 
 def chain_info(scenes: list, enabled: bool = True, scaled: set | None = None) -> dict:

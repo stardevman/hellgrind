@@ -193,7 +193,8 @@ aynı görünüm açılır.
        çıkarılan ya da eklenen çekim, seçilen başka aday, renk) film kendiliğinden yeniden birleşir; yalnızca ilk film elle,
        **Teslim** sayfasında birleştirilir; Kurgu ekranında birleştirme düğmesi yoktur. Değişmeyen klipler yeniden kodlanmaz, art arda değişikliklerde yalnızca son kurgu birleşir. Başlıkta
        filmin durumu kısa bir yazıyla durur (*Film güncelleniyor*, *Film eski*, *Film birleştirilemedi*); tıklayınca Teslim
-       açılır, nedeni orada birleştirme düğmesinin altında yazar. İzleyicide izlenen kare yerinde kalır. Bitmemiş çekim
+       açılır, nedeni orada birleştirme düğmesinin altında yazar. İzleyicide izlenen kare yerinde kalır. Film yenilenirken
+       beklenmez: sesler, yazılar ve üst izdeki görseller izleyicide hemen son hâlleriyle çalınır ve görünür. Bitmemiş çekim
        yüzünden bekleyen değişiklik, son çekim bitince kendiliğinden filme girer.
      - İz başlığında, üzerine gelince, **göz** (üst iz gizlenir, filme girmez), **hoparlör** (izdeki kanallar susar; çekimlerin kendi sesi
        değişmez) ve **kilit** (iz düzenlenmez). Ses kliplerinde dalga biçimi görünür.

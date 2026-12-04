@@ -246,7 +246,10 @@ def assemble(project_id: str, kind: str = "final") -> dict:
     basis.append({"join": JOIN_VERSION})             # birleştirme değişince film yenilenir
     digest = stable_hash(basis)
     key, cutlist_key = f"timeline/{project_id}/{digest}.mp4", f"timeline/{project_id}/{digest}.json"
-    if not (storage.exists(key) and storage.exists(cutlist_key)):          # yarım kalmış yüklemeyi de tamamlar
+    # Üst izsiz görüntü (yalnızca V1): Kurgu'da film yenilenirken üst izler tarayıcıda bunun üstüne çizilir.
+    picture = stable_hash([frame, [clip for _, clip, *_ in items], [fade, seams] if fade else None, specs, JOIN_VERSION])
+    clean_key = f"timeline/{project_id}/{picture}_v1.mp4" if overlays else None
+    if not all(storage.exists(k) for k in (key, cutlist_key, clean_key) if k):          # yarım kalmış yüklemeyi de tamamlar
         os.makedirs(settings.work_dir, exist_ok=True)
         cache = ClipCache()                        # değişmeyen klip, geçiş ve gövde yeniden kodlanmaz
         with tempfile.TemporaryDirectory(dir=settings.work_dir) as work:
@@ -295,8 +298,12 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                     spans.setdefault(seq, [start, start + duration])[1] = start + duration
             t = starts[-1] + durations[-1]
             on_top = place_overlays(overlays, {k: tuple(v) for k, v in spans.items()}, t)
+            if clean_key and not storage.exists(clean_key):
+                storage.put_file(film, clean_key)
             if on_top:                                                  # V2+ klipleri alttaki görüntüyü örter
-                film = composite(film, on_top, work, rate_text)
+                below = film                                            # yalnızca ses değişince görüntü yeniden kodlanmaz
+                film = cache.get(["overlays", picture, [[o["spec"], o["at"], o["length"]] for o in on_top]],
+                                 lambda dst: os.replace(composite(below, on_top, work, rate_text), dst))
             placed = place_tracks(tracks, {k: tuple(v) for k, v in spans.items()}, t)
             if placed:                                                  # sekans müziği: diyalog altında kısılır
                 inputs = [(p["kind"], placed_input(p, work)) for p in placed]
@@ -321,7 +328,8 @@ def assemble(project_id: str, kind: str = "final") -> dict:
                                       for p in placed],
                            **({"overlays": [{"id": o["id"], "sequence": o["sequence"], "lane": o["lane"], "in_s": o["at"],
                                              "out_s": round(o["at"] + o["length"], 3)} for o in on_top]}
-                              if on_top else {})},
+                              if on_top else {}),
+                           **({"clean_key": clean_key} if clean_key else {})},
                           f, ensure_ascii=False, indent=2)
             storage.put_file(film, key)
             storage.put_file(cutlist, cutlist_key, "application/json")      # kesme listesi, film yüklendikten sonra

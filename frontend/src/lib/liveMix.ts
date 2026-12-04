@@ -1,7 +1,7 @@
 /* Anında dinleme: film arka planda yeniden birleşirken zaman çizelgesindeki sesler tarayıcıda son yerlerinde çalınır. Burada
    hangi sesin filmin hangi anında, nereden, ne düzeyde çalınacağı hesaplanır (montajla aynı yer: app/post/timeline.py,
    place_tracks). Saf fonksiyonlar (tests/liveMix.test.ts); çalan taraf components/timeline/useLiveMix.ts. */
-import { filmToTimeline, shotWindow, type AudioClip, type Layout } from "./timeline";
+import { filmToTimeline, overlayClips, shotWindow, type AudioClip, type Layout, type Overlay } from "./timeline";
 import type { Film } from "./types";
 
 export interface LiveSound {
@@ -60,6 +60,32 @@ export function livePlan(lay: Layout, film: Film | null, muted: ReadonlySet<stri
   return { sounds, clock: exact ? (t) => t : (t) => filmToTimeline(t, cut, lay.shots) ?? t };
 }
 
+/** Filmin üst izsiz görüntüsü: filmde üst iz yoksa filmin kendisi; eski montajda saklanmadıysa null (klipler iki kez görünürdü). */
+export const cleanUrl = (film: Film | null): string | null =>
+  !film ? null : film.clean_url ?? (film.cut?.overlays?.length ? null : film.url);
+
+/** Saatin saniyesinde (livePlan().clock) üst iz klibi. */
+export interface LiveOverlay { overlay: Overlay; start: number; end: number }
+
+/** Filme girecek üst iz klipleri, alttan üste, saatteki yerleriyle (montajla aynı kural: app/post/overlays.py, place_overlays). */
+export function liveOverlays(lay: Layout, film: Film | null, overlays: Overlay[], hidden: ReadonlySet<string>): LiveOverlay[] {
+  const exact = sameShots(lay, film);
+  return overlayClips(overlays.filter((o) => o.enabled !== false && !hidden.has(`V${o.lane}`)), lay).map((c) => {
+    const band = lay.bands.find((b) => b.id === c.overlay.sequence_id);
+    const real = exact && band ? film?.cut?.sequences?.find((q) => q.code === band.code) : undefined;
+    const shift = real && band ? real.in_s - band.start : 0;
+    return { overlay: c.overlay, start: c.start + shift, end: c.start + shift + Number(c.overlay.duration_s || 0) };
+  }).sort((a, b) => a.overlay.lane - b.overlay.lane || a.start - b.start);
+}
+
+/** Klibin `t` anındaki opaklığı; o anda görünmüyorsa null. steady: solmasız (durmuş karede düzenlenirken kaybolmasın). */
+export function overlayLevel(c: LiveOverlay, t: number, steady = false): number | null {
+  if (t < c.start - 1e-3 || t >= c.end) return null;
+  const p = c.overlay.props, full = Number(p?.opacity ?? 1);
+  if (steady) return Math.max(0.15, full);
+  return full * fadeAt({ start: c.start, end: c.end, fadeIn: Number(p?.fade_in_s) || 0, fadeOut: Number(p?.fade_out_s) || 0 }, t);
+}
+
 /** Aynı seslerin aynı yerde olduğunu söyleyen özet: değişince çalan sesler yeniden dizilir. */
 export const planKey = (p: LivePlan) =>
   p.sounds.map((s) => [s.key, s.url, s.start.toFixed(3), s.end.toFixed(3), s.inS, s.rate, s.gainDb, s.fadeIn, s.fadeOut].join("|")).join("\n");
@@ -71,8 +97,8 @@ export function slice(s: LiveSound, at: number): { wait: number; offset: number;
   return { wait: Math.max(0, s.start - at), offset: s.inS + late * s.rate, length: s.end - s.start - late };
 }
 
-/** Sesin `t` anındaki düzeyi (0–1, yalnızca açılma ve kapanma). */
-export function fadeAt(s: LiveSound, t: number): number {
+/** Sesin ya da üst iz klibinin `t` anındaki düzeyi (0–1, yalnızca açılma ve kapanma). */
+export function fadeAt(s: Pick<LiveSound, "start" | "end" | "fadeIn" | "fadeOut">, t: number): number {
   const up = s.fadeIn > 0 ? Math.min(1, Math.max(0, (t - s.start) / s.fadeIn)) : 1;
   const down = s.fadeOut > 0 ? Math.min(1, Math.max(0, (s.end - t) / s.fadeOut)) : 1;
   return up * down;

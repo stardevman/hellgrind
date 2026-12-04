@@ -234,6 +234,9 @@ def test_a_picture_without_background_lets_the_film_show_through(api, project, t
     h, w, _ = img.shape
     assert img[h // 2, w // 2].min() > 200 and before[h // 2, w // 2].max() < 90           # harf
     assert abs(int(img[h // 2, w // 8].max()) - int(before[h // 2, w // 8].max())) < 12     # zemin: alttaki sahne
+    shown = api.get(f"/api/projects/{pid}/overview").json()["timeline"]                      # izleyicinin üst izsiz görüntüsü
+    clean = storage.download(shown["clean_url"].split("key=")[1], str(tmp_path / "v1.mp4"))
+    assert frame(clean, 0.9)[h // 2, w // 2].max() < 90 and probe_duration(clean) == pytest.approx(probe_duration(f), abs=0.05)
     empty = tmp_path / "bos.png"
     Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(empty)
     assert upload(api, f"/api/sequences/{q}/overlays?filename=bos.png&lane=2&start_s=0", empty).status_code == 422

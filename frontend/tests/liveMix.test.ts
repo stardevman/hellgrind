@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fadeAt, livePlan, planKey, sameShots, slice } from "@/lib/liveMix";
-import { layout } from "@/lib/timeline";
+import { cleanUrl, fadeAt, liveOverlays, livePlan, overlayLevel, planKey, sameShots, slice } from "@/lib/liveMix";
+import { layout, type Overlay } from "@/lib/timeline";
 import type { Film, Scene, Sequence, TimelineTrack } from "@/lib/types";
 
 const shot = (code: string, duration_s: number, over = {}) => ({ id: code, scene_code: code, sequence_id: "q2", duration_s, tracks: [], final_url: `/${code}.mp4`,
@@ -60,5 +60,30 @@ describe("playing a part of a sound", () => {
   });
   it("fades in and out", () => {
     expect([10, 10.5, 11.5, 13, 14].map((t) => fadeAt(s, t))).toEqual([0, 0.5, 1, 0.5, 0]);
+  });
+});
+
+describe("upper lanes over the film", () => {
+  const clip = (id: string, over = {}) => ({ id, sequence_id: "q2", lane: 2, start_s: 1, duration_s: 2, filename: null, media: "image", url: "/a.png", thumb_url: null,
+    props: { opacity: 0.8, x: 0.5, y: 0.5, fade_in_s: 0.5, fade_out_s: 0 }, ...over } as Overlay);
+  it("puts a clip where the next film will have it, the higher lane on top", () => {
+    const items = liveOverlays(setup([]), film(), [clip("top", { lane: 3 }), clip("a"), clip("off", { enabled: false }), clip("gone", { lane: 4 })], new Set(["V4"]));
+    expect(items.map((i) => i.overlay.id)).toEqual(["a", "top"]);
+    expect(items[0].start).toBeCloseTo(7.042, 3);
+    expect(items[0].end).toBeCloseTo(9.042, 3);
+  });
+  it("fades like the film, but stays visible while edited on a still frame", () => {
+    const c = { overlay: clip("a"), start: 10, end: 12 };
+    expect(overlayLevel(c, 9.9)).toBeNull();
+    expect(overlayLevel(c, 10.25)).toBeCloseTo(0.4, 3);
+    expect(overlayLevel(c, 11)).toBeCloseTo(0.8, 3);
+    expect(overlayLevel(c, 10, true)).toBe(0.8);
+    expect(overlayLevel(c, 12)).toBeNull();
+  });
+  it("needs a picture without the old clips", () => {
+    const f = film(), old = { ...f, cut: { ...f.cut, overlays: [{ id: "a" }] } };
+    expect(cleanUrl(f)).toBe("/f.mp4");
+    expect(cleanUrl(old)).toBeNull();
+    expect(cleanUrl({ ...old, clean_url: "/v1.mp4" })).toBe("/v1.mp4");
   });
 });

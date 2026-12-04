@@ -9,14 +9,14 @@ import { api } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
 import { resolutionBadge } from "@/lib/finishing";
-import { livePlan } from "@/lib/liveMix";
+import { cleanUrl, liveOverlays, livePlan } from "@/lib/liveMix";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
 import { reviewMark } from "@/lib/review";
 import { clock, eventText, tileSpec, usd } from "@/lib/text";
-import { FPS, filmToTimeline, layout, sameFrame, shotWindow, timecode, timelineToFilm, type ShotClip } from "@/lib/timeline";
+import { FPS, filmToTimeline, layout, sameFrame, shotWindow, timecode, timelineToFilm, type Layout, type ShotClip } from "@/lib/timeline";
 import { toggleCut, useShotMenu } from "./ShotMenu";
-import type { CutClip, PromoteResult, Scene, Variation } from "@/lib/types";
+import type { CutClip, Film, PromoteResult, Scene, Variation } from "@/lib/types";
 import { SafeAreas, SafeToggle } from "./Broadcast";
 import { ClipReview } from "./ClipReview";
 import { Icon } from "./icons";
@@ -28,6 +28,7 @@ import { EditProvider, useEditing } from "./timeline/editing";
 import { useFilmLine } from "./timeline/FilmStatus";
 import { Timeline } from "./timeline/Timeline";
 import { useLiveMix } from "./timeline/useLiveMix";
+import { CleanFrame, HoldFrame, LiveOverlays, type Moved } from "./timeline/LiveOverlays";
 import { ViewerGuide } from "./timeline/ViewerGuide";
 
 type Mode = "shot" | "film";
@@ -43,6 +44,7 @@ function usePlayer() {
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
+  const [loaded, setLoaded] = useState<string | null>(null);    // karesi ekranda olan video
 
   const bind = useCallback((el: HTMLVideoElement | null) => { ref.current = el; }, []);
   const seek = useCallback((t: number) => {
@@ -75,13 +77,14 @@ function usePlayer() {
       else setPlaying(!v.paused);                         // önceki video oynarken değiştiyse düğme "duraklat"ta kalmasın
       resume.current = false;
     },
+    onLoadedData: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!e.currentTarget.seeking) setLoaded(e.currentTarget.getAttribute("src")); },
     onPlay: () => setPlaying(true),
     onPause: () => setPlaying(false),
     onEnded: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (loop) { e.currentTarget.currentTime = 0; void e.currentTarget.play(); } else setPlaying(false); },
     onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!playing) setTime(e.currentTarget.currentTime); },
-    onSeeked: (e: React.SyntheticEvent<HTMLVideoElement>) => setTime(e.currentTarget.currentTime),
+    onSeeked: (e: React.SyntheticEvent<HTMLVideoElement>) => { setTime(e.currentTarget.currentTime); setLoaded(e.currentTarget.getAttribute("src")); },
   };
-  return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, events, pending };
+  return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, loaded, events, pending };
 }
 type Player = ReturnType<typeof usePlayer>;
 
@@ -216,6 +219,7 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide, silen
           ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline muted={silent} {...p.events}
               onClick={p.toggle} />
           : <p className="none">{mode === "film" ? "Henüz film yok. Teslim sayfasından birleştirin." : "Henüz video yok."}</p>}
+        {src && <HoldFrame src={src} film={p.ref} loaded={p.loaded === src} />}
         {src && <SafeAreas box={screen} />}
         {guide?.(screen)}
         <div className="osd"><span>{label}</span>{right && <span className="mono">{right}</span>}</div>
@@ -378,6 +382,30 @@ function shotPos(s: ShotClip, t: number): number {
   return Math.min(s.end, Math.max(s.start, s.start + (t - w.from) / w.speed));
 }
 
+/** İzleyicinin üst iz katmanı: anında çizilen klipler ve seçili klibin kutusu. clean: filmin üst izsiz görüntüsü (yalnızca film
+    modunda); film günceldeyken klipler zaten içindedir, yalnızca sürüklerken temiz karenin üstüne çizilir. */
+function UpperLanes({ screen, pos, lay, film, player, clean, live, clock }: {
+  screen: RefObject<HTMLDivElement | null>; pos: number | null; lay: Layout; film: Film | null; player: Player; clean: string | null; live: boolean;
+  clock: (t: number) => number;
+}) {
+  const ed = useEditing();
+  const [moved, setMoved] = useState<Moved | null>(null);
+  const hidden = (ed.lanesCfg.hidden ?? []).join(",");
+  const items = useMemo(() => liveOverlays(lay, film, ed.overlays, new Set(hidden.split(","))), [lay, film, ed.overlays, hidden]);
+  const editing = ed.sel.length === 1 && ed.sel[0].kind === "overlay" ? ed.sel[0].id : null;
+  const ready = player.loaded === (live ? clean : film?.url);              // izleyicideki videonun doğru karesi ekranda
+  const [under, setUnder] = useState<string | null>(null);              // katmanın en son üstüne çizildiği video
+  useEffect(() => { if (live && clean) setUnder(clean); }, [live, clean]);
+  const drawn = under != null && player.loaded === under && under !== film?.url;      // yeni filmin karesi gelene dek katman kalır
+  return (
+    <>
+      {clean && editing && clean !== film?.url && <CleanFrame src={clean} film={player.ref} ready={ready} show={moved != null || !ready} />}
+      {clean && (live || drawn || editing) && <LiveOverlays ready={ready} show={live || drawn || moved != null} screen={screen} film={player.ref} items={items} clock={clock} moved={moved} editing={editing} />}
+      <ViewerGuide screen={screen} pos={pos} lay={lay} picture={!clean} moved={moved} setMoved={setMoved} />
+    </>
+  );
+}
+
 export function EditPage() {
   return <EditProvider><EditWorkspace /></EditProvider>;
 }
@@ -397,14 +425,15 @@ function EditWorkspace() {
   const media = scene ? pickMedia(scene, varId) : null;
   const shot = scene ? lay.shots.find((s) => s.scene.id === scene.id) : undefined;
 
-  // Film yenilenirken beklemeden dinlenir: görüntü eski filmden, sesler zaman çizelgesindeki son yerlerinden.
+  // Film yenilenirken beklemeden izlenir: sesler, yazılar ve diğer üst iz klipleri zaman çizelgesindeki son hâlleriyle.
   const live = filmMode && filmLine != null;
   const muted = (ed.lanesCfg.muted ?? []).join(",");
   const plan = useMemo(() => livePlan(lay, film, new Set(muted.split(","))), [lay, film, muted]);
   useLiveMix(player.ref, player.playing, live, plan);
 
   // Her kurgu değişikliğinde film arka planda yenilenir ve video değişir: izlenen kare yerinde kalır, oynuyorsa sürer.
-  const filmUrl = filmMode ? film!.url : null;
+  const clean = filmMode ? cleanUrl(film) : null;
+  const filmUrl = filmMode ? (live && clean) || film!.url : null;
   const shownFilm = useRef<{ url: string | null; time: number; cut: CutClip[]; playing: boolean }>({ url: null, time: 0, cut: [], playing: false });
   useLayoutEffect(() => {
     const was = shownFilm.current;
@@ -498,17 +527,17 @@ function EditWorkspace() {
   }, [note]);
 
   if (!ov) return null;
-  const src = filmMode ? film!.url : media?.src ?? null;
+  const src = filmUrl ?? media?.src ?? null;
   const label = filmMode ? (filmKind === "draft" ? "Kaba kurgu" : "Film") + (filmShot ? ` · ${filmShot.scene.scene_code}` : "")
     : scene ? `${scene.scene_code} · ${media?.label ?? "video yok"}` : "";
   const right = !filmMode ? (scene ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : "")
-    : filmLine ? "ses güncel · görüntü son filmden" : "";
+    : filmLine ? (clean ? "ses ve üst izler güncel" : "ses güncel · görüntü son filmden") : "";
   return (
     <div className={`page edit${inspOpen || ed.sel.length === 1 ? "" : " insp-closed"}`}>
       <ShotBin onPick={() => setMode("shot")} onSeek={showAt} />
       <Viewer mode={filmMode ? "film" : "shot"} setMode={setMode} player={player} src={src} poster={filmMode ? null : media?.poster ?? null}
         label={label} right={right} silent={live}
-        guide={(screen) => <ViewerGuide screen={screen} pos={pos} lay={lay} />} />
+        guide={(screen) => <UpperLanes screen={screen} pos={pos} lay={lay} film={film} player={player} clean={clean} live={live} clock={plan.clock} />} />
       {ed.sel.length === 1 ? <ClipPanel key={`${ed.sel[0].kind}:${ed.sel[0].id}`} refItem={ed.sel[0]} lay={lay} pos={pos} />
         : inspOpen ? <Inspector className="insp" onClose={() => toggleInsp(false)} />
         : <aside className="insp-rail" aria-label="Denetçi kapalı">

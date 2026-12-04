@@ -1185,6 +1185,13 @@ select.sc-chip option { background: var(--raised); }
 .vg-box.locked { cursor: not-allowed; outline-color: var(--text-3); }
 .vg-box img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .vg-box.text { padding: .1em .3em; white-space: pre; line-height: 1.18; font-family: "DejaVu Sans", Inter, system-ui, sans-serif; }
+.viewer .los { position: absolute; overflow: hidden; pointer-events: none; z-index: 3; }
+.viewer .lo { position: absolute; }
+.viewer .lo > img, .viewer .lo > video { position: static; width: 100%; height: 100%; object-fit: cover; }
+.viewer .lo.text { padding: .1em .3em; white-space: pre; line-height: 1.18; font-family: "DejaVu Sans", Inter, system-ui, sans-serif; }
+.viewer .screen { isolation: isolate; }
+.viewer canvas.hold { z-index: -1; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.viewer video.clean { z-index: 2; pointer-events: none; }
 .vg-h { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 2px; background: #101114; cursor: nwse-resize; }
 .vg-tag { position: absolute; left: 0; top: -18px; padding: 0 5px; border-radius: 3px; background: var(--accent); color: #1a1205; font-family: var(--mono); font-size: 10px; font-weight: 600; line-height: 16px; white-space: nowrap; pointer-events: none; }
 

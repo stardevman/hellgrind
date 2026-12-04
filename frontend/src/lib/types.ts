@@ -434,7 +434,11 @@ export interface StagingPreview { key: string; url: string; dummy: boolean; dura
 export interface CutSequence { code: string; title: string; in_s: number; out_s: number }
 export interface Film {
   url: string;
+  /** Aynı filmin üst izsiz (yalnızca V1) görüntüsü; filmde üst iz yoksa yok. */
+  clean_url?: string | null;
   cut: { clips?: CutClip[]; sequences?: CutSequence[]; duration_s?: number; voiced?: number; boards?: number;
+    /** Filme işlenmiş üst iz klipleri. */
+    overlays?: { id: string }[];
     motion?: number; errors?: Record<string, string> } | null;
 }
 
