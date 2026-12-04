@@ -32,6 +32,7 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
   const cam = (sc.camera_effective || sc.camera || {}).movement;
   const working = sending || st.label === "Üretiliyor…";
   const framed = !refMode && sc.method === "generate";
+  const ready = sc.method === "external";                           // yüklenmiş hazır klip: üretim düğmesi yok
   const engine = sc.engine ?? meta?.video?.draft_engine ?? "h3max";
   const projectRes = (cfg as unknown as Record<string, unknown> | undefined)?.[`${engine}_resolution`] as string | null | undefined;
   const resolution = plan?.resolution ?? sc.video_opts?.resolution ?? (projectRes || defaultResolution(engine, meta?.video));
@@ -103,12 +104,12 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
           ? <button type="button" className="btn prod-go" disabled={busy} title="Proje ayarı: varlıklarda en az durum 'durağan onaylı' olur; üretim başlamaz" onClick={acceptStills}>Onaylı görselle devam et</button>
           : st.stop === "frozen"
             ? <button type="button" className="btn prod-go" disabled={busy || working} title="Donma yalnızca bu çekim için kaldırılır; işi bitince proje yeniden donar" onClick={() => produce(true)}>{working ? "Üretiliyor…" : `Yalnızca bu çekimi üret${price}`}</button>
-            : <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy || working} onClick={() => produce()} data-tour="produce-go">{working ? "Üretiliyor…" : st.label + price}</button>}
+            : ready ? null : <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy || working} onClick={() => produce()} data-tour="produce-go">{working ? "Üretiliyor…" : st.label + price}</button>}
         {st.stop === "detail" && <button type="button" className="btn" onClick={onDetail}>Ayrıntı'yı aç</button>}
-        <p className="prod-sum">
+        {!ready && <p className="prod-sum">
           <span>{engineShort(engine, sc.engine_label ?? undefined)} · {resolution} · {String(Number(sc.duration_s)).replace(".", ",")} sn</span>
           <button type="button" className="btn ghost" onClick={onDetail}>Değiştir</button>
-        </p>
+        </p>}
       </div>
     </div>
   );

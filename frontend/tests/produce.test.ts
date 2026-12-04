@@ -41,6 +41,7 @@ describe("produceState", () => {
     expect(produceState(shot({ missing: [asset("draft")] } as Partial<Scene>), { ...on, lint: "warn" }).enabled).toBe(true);
   });
   it("never offers the normal button while production is stopped or the engine is gone", () => {
+    expect(produceState(shot({ method: "external", final_url: "/x" } as Partial<Scene>), on)).toMatchObject({ enabled: false, stop: "detail", text: "Bu çekim yüklediğin hazır videoyu kullanıyor." });
     expect(produceState(shot(), { ...on, frozen: true })).toMatchObject({ enabled: false, stop: "frozen" });
     expect(produceState(shot({ engine_disabled: true } as Partial<Scene>), on)).toMatchObject({ enabled: false, stop: "detail" });
   });

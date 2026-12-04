@@ -37,6 +37,7 @@ export function produceState(sc: Pick<Scene, "status" | "missing" | "final_url" 
   x: { frozen: boolean; lint: string }): ProduceState {
   const label = sc.final_url ? "Bu sahneyi baştan üret" : "Videoyu üret";
   const no = (stop: ProduceState["stop"], text: string): ProduceState => ({ label, enabled: false, stop, text });
+  if (sc.method === "external") return no("detail", "Bu çekim yüklediğin hazır videoyu kullanıyor.");      // logo, kapanış kartı: üretilmez
   if (WORKING.has(sc.status) || sc.queued) return { label: "Üretiliyor…", enabled: false, stop: null, text: "" };
   if (sc.status === "awaiting_consent") return no(null, "Ücretli ek işlem için iznini bekliyor.");
   if (sc.engine_disabled) return no("detail", "Bu çekimin video motoru kaldırıldı: Ayrıntı'dan başka bir motor seç.");
@@ -48,6 +49,6 @@ export function produceState(sc: Pick<Scene, "status" | "missing" | "final_url" 
   if (x.frozen) return no("frozen", "Üretim durduruldu: alt banttan \"Üretime devam et\" de ya da yalnızca bu çekimi üret.");
   if (sc.status === "plan_review") return { label, enabled: true, stop: "detail", text: "Plan onayını bekliyor." };
   if (sc.status === "board_review") return { label, enabled: true, stop: "detail", text: "Çizilen kare onayını bekliyor. Kendi görselini de yükleyebilirsin." };
-  if (sc.method !== "generate") return { label, enabled: true, stop: "detail", text: sc.method === "external" ? "Bu çekim yüklediğin hazır videoyu kullanıyor." : "Bu çekim yüklediğin rehber videodan üretiliyor." };
+  if (sc.method !== "generate") return { label, enabled: true, stop: "detail", text: "Bu çekim yüklediğin rehber videodan üretiliyor." };
   return { label, enabled: true, stop: null, text: "" };
 }

@@ -91,7 +91,7 @@ function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number;
         .then(() => note("inspector", `${sc.scene_code} panoya kopyalandı.`, "ok"), () => undefined) },
     { label: "Storyboard karesine git", sep: true, run: () => go("board") },
     { label: "Renk ayarına git", run: () => go("color") },
-    { label: "Bu sahneyi baştan üret…", sep: true, danger: true, disabled: busy || frozen || WORKING.has(sc.status) || Boolean(sc.queued),
+    { label: "Bu sahneyi baştan üret…", sep: true, danger: true, disabled: busy || frozen || sc.method === "external" || WORKING.has(sc.status) || Boolean(sc.queued),
       run: () => {
         if (!window.confirm(`${sc.scene_code} baştan üretilsin mi? Ücretli modda para harcar; kuru çalıştırma planı onay isteyebilir.`)) return;
         void act(async () => {
