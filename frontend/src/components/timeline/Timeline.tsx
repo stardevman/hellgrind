@@ -723,7 +723,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
                       onContextMenu={(ev) => openMenu(ev, sc)}
                       onDragOver={(ev) => { if (ev.dataTransfer.types.includes("text/x-hg-variation")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; if (dropOn !== sc.id) setDropOn(sc.id); } }}
                       onDragLeave={() => { if (dropOn === sc.id) setDropOn(null); }} onDrop={(ev) => dropTake(sc, ev)}>
-                      <span className="lbl"><b>{sc.scene_code}</b><span>{sc.description}</span>{extra && <em>{extra}</em>}</span>
+                      <span className="lbl">{sc.scene_code}</span>
                       {!locked.has("V1") && <>
                         <span className="clip-h l" onPointerDown={shotDown(sc, start, end, "l")} aria-hidden="true" />
                         <span className="clip-h r" onPointerDown={shotDown(sc, start, end, "r")} aria-hidden="true" />

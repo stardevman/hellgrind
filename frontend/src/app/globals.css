@@ -492,9 +492,7 @@ body[data-admin="0"] .adv { display: none !important; }
 .clip:hover { border-color: rgba(255, 255, 255, .35); }
 .clip.vid { border-top: 3px solid var(--clip, #6b6f78); }
 .clip.vid img { height: 100%; width: auto; aspect-ratio: 16 / 9; object-fit: cover; flex: none; opacity: .9; }
-.clip.vid .lbl { display: grid; align-content: start; padding: 3px 6px; min-width: 0; }
-.clip.vid .lbl b { font-family: var(--mono); font-weight: 500; font-size: 11px; }
-.clip.vid .lbl span { font-size: 10.5px; color: rgba(233, 235, 240, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip.vid .lbl { position: absolute; top: 3px; left: 4px; z-index: 1; max-width: calc(100% - 8px); padding: 1px 5px; border-radius: 3px; background: rgba(18, 20, 26, .78); color: #f0f1f4; font-family: var(--mono); font-weight: 500; font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; }
 .clip.vid.blocked { background: repeating-linear-gradient(135deg, #3a2224 0 6px, #2a1c1e 6px 12px); }
 .clip.vid.work { animation: pulse 1.4s ease-in-out infinite; }
 .clip.vid[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
@@ -1098,8 +1096,6 @@ select.sc-chip option { background: var(--raised); }
 
 .clip.vid { background-color: #262a33; background-size: auto 100%; background-repeat: repeat-x; background-position: left center; cursor: grab; }
 .clip.vid.dragging { cursor: grabbing; }
-.clip.vid .lbl { position: relative; z-index: 1; height: 100%; background: linear-gradient(90deg, rgba(18, 20, 26, .88), rgba(18, 20, 26, .45) 70%, transparent); }
-.clip.vid .lbl em { font-style: normal; font-size: 10px; color: var(--warn); white-space: nowrap; }
 .clip.vid.fx { box-shadow: inset 0 -2px 0 var(--warn); }
 .tl-trans-band { position: absolute; left: 0; top: 0; bottom: 0; z-index: 2; pointer-events: none;
   background: repeating-linear-gradient(135deg, rgba(232, 120, 58, .45) 0 4px, rgba(232, 120, 58, .15) 4px 8px); border-right: 1px solid var(--accent); }
