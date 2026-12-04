@@ -44,6 +44,7 @@ function usePlayer() {
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
+  const [mute, setMute] = useState(false);                // yalnızca dinlemeyi susturur: filme yazılmaz, sayfa yenilenince açılır
   const [loaded, setLoaded] = useState<string | null>(null);    // karesi ekranda olan video
 
   const bind = useCallback((el: HTMLVideoElement | null) => { ref.current = el; }, []);
@@ -84,7 +85,7 @@ function usePlayer() {
     onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!playing) setTime(e.currentTarget.currentTime); },
     onSeeked: (e: React.SyntheticEvent<HTMLVideoElement>) => { setTime(e.currentTarget.currentTime); setLoaded(e.currentTarget.getAttribute("src")); },
   };
-  return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, loaded, events, pending };
+  return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, mute, setMute, loaded, events, pending };
 }
 type Player = ReturnType<typeof usePlayer>;
 
@@ -216,7 +217,7 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide, silen
       </header>
       <div className="screen" ref={screen}>
         {src
-          ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline muted={silent} {...p.events}
+          ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline muted={silent || p.mute} {...p.events}
               onClick={p.toggle} />
           : <p className="none">{mode === "film" ? "Henüz film yok. Teslim sayfasından birleştirin." : "Henüz video yok."}</p>}
         {src && <HoldFrame src={src} film={p.ref} loaded={p.loaded === src} />}
@@ -233,6 +234,8 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide, silen
           </button>
           <button className="btn ghost icon-btn" type="button" aria-label="Bir kare ileri" title="Bir kare ileri (→) · bir saniye: L" onClick={() => p.step(1 / FPS)} disabled={!src}><Icon.stepFwd /></button>
           <button className="btn ghost icon-btn" type="button" aria-label="Döngü" title="Döngü" aria-pressed={p.loop} onClick={() => p.setLoop(!p.loop)}><Icon.loop /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label={p.mute ? "Sesi aç" : "Sesi kapat"} aria-pressed={p.mute}
+            title={p.mute ? "Sesi aç" : "Sesi kapat (filmi etkilemez)"} onClick={() => p.setMute(!p.mute)}>{p.mute ? <Icon.speakerOff /> : <Icon.speaker />}</button>
         </div>
         <span className="tc" aria-label="Zaman kodu">{timecode(p.time)}<small>/ {timecode(p.duration)}</small></span>
         <input className="scrub" type="range" min={0} max={p.duration || 0} step={1 / FPS} value={Math.min(p.time, p.duration || 0)}
@@ -429,7 +432,7 @@ function EditWorkspace() {
   const live = filmMode && filmLine != null;
   const muted = (ed.lanesCfg.muted ?? []).join(",");
   const plan = useMemo(() => livePlan(lay, film, new Set(muted.split(","))), [lay, film, muted]);
-  useLiveMix(player.ref, player.playing, live, plan);
+  useLiveMix(player.ref, player.playing, live && !player.mute, plan);
 
   // Her kurgu değişikliğinde film arka planda yenilenir ve video değişir: izlenen kare yerinde kalır, oynuyorsa sürer.
   const clean = filmMode ? cleanUrl(film) : null;

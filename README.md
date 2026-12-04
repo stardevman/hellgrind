@@ -160,7 +160,7 @@ aynı görünüm açılır.
    - Solda **çekim havuzu** (sekanslara göre, durum ve harcamayla) ve **olay akışı**.
    - **Anında dinleme:** izleyici **Film** modundayken ses eklemek, taşımak ya da düzeyini değiştirmek beklemeden duyulur; film arka
      planda yenilenir. Önizlemede zamanlama filmle aynıdır, düzeyler yaklaşıktır; dosyası olmayan otomatik müzik çalmaz.
-   - Ortada **izleyici**: zaman kodu (24 kare/sn), kare kare ilerleme, döngü; *Çekim*, *Film* ve *Kaba kurgu* kaynakları.
+   - Ortada **izleyici**: zaman kodu (24 kare/sn), kare kare ilerleme, döngü, sesi kapatma (yalnızca izlerken, filmi etkilemez); *Çekim*, *Film* ve *Kaba kurgu* kaynakları.
      Kısayollar: <kbd>Boşluk</kbd>/<kbd>K</kbd> oynat-duraklat, <kbd>J</kbd>/<kbd>L</kbd> bir saniye, <kbd>←</kbd>/<kbd>→</kbd>
      bir kare, <kbd>↑</kbd>/<kbd>↓</kbd> önceki/sonraki çekim.
    - İzleyicinin sağında dar bir sütunda seçili çekimin **adayları**: aynı çekim için üretilen klipler; filmde yalnızca
