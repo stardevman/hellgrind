@@ -472,10 +472,14 @@ function EditWorkspace() {
   const clean = filmMode ? cleanUrl(film) : null;
   const filmUrl = filmMode ? (live && clean) || film!.url : null;
   const shownFilm = useRef<{ url: string | null; time: number; cut: CutClip[]; playing: boolean }>({ url: null, time: 0, cut: [], playing: false });
-  useLayoutEffect(() => {
+  // Çizim sırasında (efektte değil): canlı görünüm (LiveView) kendi efektinde, üstteki efektlerden ÖNCE açılır ve
+  // konumunu o an okur; aktarım efektte kalsaydı kurguda her taşımadan sonra film başa dönerdi.
+  const carried = useRef(filmUrl);
+  if (carried.current !== filmUrl) {
     const was = shownFilm.current;
     if (filmUrl && was.url && was.url !== filmUrl) player.carry(sameFrame(was.time, was.cut, cut), was.playing);
-  }, [filmUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+    carried.current = filmUrl;
+  }
   useEffect(() => { shownFilm.current = { url: filmUrl, time: player.time, cut, playing: player.playing }; });
 
   // Film oynarken oynatma kafasının üstündeki çekim denetçide seçili kalır.
