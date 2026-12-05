@@ -1087,8 +1087,8 @@ select.sc-chip option { background: var(--raised); }
 .clip.own { opacity: .72; }
 .clip .clip-t { position: relative; z-index: 1; padding: 0 2px; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
 .clip.dlg, .clip.mus, .clip.sfx { position: absolute; }
-.wave { position: absolute; inset: 1px 0; width: 100%; height: calc(100% - 2px); pointer-events: none; }
-.wave path { stroke: rgba(255, 255, 255, .38); stroke-width: 1; fill: none; }
+.clip .wave { position: absolute; inset: 1px 0; width: 100%; height: calc(100% - 2px); pointer-events: none; }
+.clip .wave path { stroke: rgba(255, 255, 255, .38); stroke-width: 1; fill: none; }
 .clip.ovl { background: #2a3440; border-color: #3d5266; align-items: center; gap: 6px; }
 .clip.ovl.txt { background: #3a2a46; border-color: #5c4270; }
 .txt-ico { display: inline-grid; place-items: center; width: 20px; flex: none; color: #d9c2ef; }
