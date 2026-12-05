@@ -49,9 +49,11 @@ def fit(path: str, width: int, height: int) -> str:
         ratio = int(out[0]) / int(out[1])
     except (ValueError, IndexError, ZeroDivisionError):
         ratio = 0.0
+    # setsar=1: ölçek yuvarlanınca (1890x1080 -> 1280x731) FFmpeg kare oranını korumak için pikseli 5117:5120 yapar; o zaman
+    # geçişler ve concat klipleri birleştiremiyordu (bütün film 1080p'ye büyütülünce, "Benim Evim Nerede" 2026-12-05).
     if abs(ratio / (width / height) - 1) <= FILL_TOLERANCE:
-        return f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
-    return f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+        return f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1"
+    return f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
 
 
 def frame_count(path: str) -> int:

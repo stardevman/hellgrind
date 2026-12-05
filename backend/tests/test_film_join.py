@@ -132,3 +132,15 @@ def test_the_film_is_decodable_from_start_to_end(tmp_path):
                                  "stream=nb_read_frames", "-of", "csv=p=0", out], capture_output=True, text=True).stdout)
     assert frames == 24 + 36 + 36 + 24 - 12 - 7                                                     # 0,3 sn = 7 kare
     assert probe(out)["video"][0]["avg_frame_rate"] == "24/1"
+
+
+def test_a_slightly_wide_upscaled_clip_joins_with_the_others(tmp_path):
+    """Büyütülmüş 1890x1080 klip 1280x720 filme (ve tersi) sığdırılınca piksel oranı 1 kalır, geçişle birleşir."""
+    for size, film in (("1890x1080", (1280, 720)), ("1344x768", (1920, 1080))):
+        odd = make_av(tmp_path / f"odd{size}.mp4", color="blue", freq=TONES["blue"], seconds=1.5, size=size, fps=FPS)
+        plain = make_av(tmp_path / f"plain{size}.mp4", color="red", freq=TONES["red"], seconds=1.5, fps=FPS)
+        paths = [normalize(x, str(tmp_path / f"n{size}{i}.mp4"), film, FPS) for i, x in enumerate((plain, odd))]
+        assert {probe(x)["video"][0]["sample_aspect_ratio"] for x in paths} <= {"1:1", "N/A"}
+        out = str(tmp_path / f"o{size}.mp4")
+        crossfade_join(paths, [None, ("fade", 0.5)], out)
+        assert lengths(out)[0] == pytest.approx(2.5, abs=0.06)

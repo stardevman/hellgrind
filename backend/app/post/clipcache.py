@@ -10,7 +10,7 @@ import time
 from app.config import settings
 from app.core.hashing import stable_hash
 
-VERSION = 2                         # kodlama ayarları değişince artırılır (eski klipler kullanılmaz)
+VERSION = 3                         # kodlama ayarları değişince artırılır (eski klipler kullanılmaz)
 LIMIT_BYTES = 3 << 30
 IDLE_S = 3600                       # yalnızca bu süredir kullanılmamış dosya silinir (çalışan bir montaj okuyor olabilir)
 
