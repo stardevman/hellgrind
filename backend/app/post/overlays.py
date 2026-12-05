@@ -85,7 +85,9 @@ def composite(film: str, placed: list[dict], work: str, fps) -> str:
     """Klipleri filmin üstüne bindirir (alttan üste). Görsel klipler kaynakları bitse de sürelerince durur (döngü);
     metin klipleri drawtext ile çizilir. Filmin sesi olduğu gibi kopyalanır."""
     width, height = _size(film)
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", film]
+    # -reinit_filter 0: filmin ortasında renk etiketi değişince (çekimler farklı etiketli; Ponpon 121. sn'de "unknown" ->
+    # "tv/bt709") ffmpeg 7 grafiği yeniden kurar; bindirilen girdi o sırada bittiyse kurulum hiç bitmez, süreç takılır.
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-reinit_filter", "0", "-i", film]
     chains, last, n = [], "[0:v]", 0
     for k, p in enumerate(placed, start=1):
         out = f"[v{k}]"
