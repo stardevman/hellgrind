@@ -4,6 +4,8 @@ doğrulanır."""
 import sys
 import time
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
@@ -217,6 +219,31 @@ def test_upscale_uses_the_corrected_clip_and_leaves_ready_1080p_clips_alone(seed
     monkeypatch.setattr(finishing, "scale_local", lambda src, dst, fps=None: used.append(finishing.probe(src)["duration_s"]) or scale(src, dst, fps))
     assert api.post(f"/api/scenes/{ids['S001_SH01']}/upscale").status_code == 200
     assert used == [pytest.approx(2.0, abs=0.1)]                     # elle düzeltilmiş klip, ilk üretim değil
+
+
+def test_chosen_sequences_are_upscaled_once(seedance_draft, api, monkeypatch):
+    from app.models import Sequence
+    from app.worker import tasks
+    pid, ids = seedance_draft
+    with session_scope() as s:
+        first = s.get(Scene, ids["S001_SH01"]).sequence_id
+        other = Sequence(project_id=pid, code="SEQ09", title="Öbür", seq_order=9, status="active", settings={})
+        s.add(other)
+        s.flush()
+        s.get(Scene, ids["S001_SH03"]).sequence_id, other_id = other.id, str(other.id)
+    sent = []
+    monkeypatch.setattr(tasks.upscale_clip, "delay", lambda *a: sent.append(a[1]))
+    plan = api.post(f"/api/projects/{pid}/upscale?dry_run=true").json()
+    assert {i["sequence_id"] for i in plan["items"]} == {str(first) if first else None, other_id}
+    one = api.post(f"/api/projects/{pid}/upscale?dry_run=true&sequences={other_id}").json()
+    assert [i["scene_code"] for i in one["items"]] == ["S001_SH03"] and one["running"] == []
+    assert api.post(f"/api/projects/{pid}/upscale?sequences={uuid.uuid4()}").status_code == 422
+    r = api.post(f"/api/projects/{pid}/upscale?sequences={other_id}&expected_usd={one['total_usd']}")
+    assert r.status_code == 200 and sent == [ids["S001_SH03"]]
+    again = api.post(f"/api/projects/{pid}/upscale?dry_run=true&sequences={other_id}").json()   # kuyruktaki ikinci kez ödenmez
+    assert again["items"] == [] and [x["scene_code"] for x in again["running"]] == ["S001_SH03"]
+    assert api.post(f"/api/projects/{pid}/upscale?sequences={other_id}").status_code == 409
+    finishing.clear_running(one["items"][0]["variation_id"])
 
 
 def test_whole_film_upscale_reassembles_only_after_the_last_mux(seedance_draft, api, monkeypatch):

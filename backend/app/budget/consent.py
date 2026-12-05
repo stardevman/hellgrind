@@ -282,6 +282,10 @@ def deny(request_ids: list[str], by: str = "panel") -> dict:
             continue
         _close(req)
         _record(req, "consent_deny", by)
+        resume = req.get("resume") or {}
+        if resume.get("name") == "hg.upscale_clip" and len(resume.get("args") or []) > 2:
+            from app.engine.finishing import clear_running        # reddedilen upscale yeniden istenebilsin
+            clear_running(resume["args"][2])
         if req["kind"] == "lipsync" and req.get("scene_id"):
             _r().set(DENY.format(req["scene_id"], "lipsync"), "1")
             out.append({"id": req["id"], "resumed": _resume(req)})

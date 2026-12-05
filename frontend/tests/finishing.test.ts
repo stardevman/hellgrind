@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheapestUpscale, completeResultText, draftState, needsUpscale, promptLengthText, remainingText, resolutionBadge, shortId, upscaleName, upscaleOptions, upscaleResultText, upscaleTotal } from "@/lib/finishing";
+import { cheapestUpscale, completeResultText, draftState, needsUpscale, promptLengthText, remainingText, resolutionBadge, shortId, upscaleName, upscaleOptions, upscaleResultText, upscaleTotal, sequenceUpscales } from "@/lib/finishing";
 import type { UpscaleItem } from "@/lib/types";
 
 const DAY = 86400, HOUR = 3600;
@@ -93,5 +93,17 @@ describe("plan ve tamamlama metinleri", () => {
   it("taslağı tamamlama sonucu parçayı ve ayrılan tutarı söyler", () => {
     expect(completeResultText({ queued: true, part: ["S001_SH01", "S001_SH02"], total_usd: 11.64, reserve_usd: 13.97, draft_id: "d" }))
       .toBe("S001_SH01 + S001_SH02 Seedance taslağı 1080p'ye tamamlanıyor (tahmini ~11,64 $, ayrılan ~13,97 $); taslak kesimleri varyasyon olarak kalır.");
+  });
+});
+
+describe("Teslim › 1080p: sekanslar", () => {
+  const seqs = [{ id: "b", code: "SEQ02", title: "Yolculuk", seq_order: 2 }, { id: "a", code: "SEQ01", title: "Yuva", seq_order: 1 }, { id: "c", code: "SEQ03", title: "Yeni Ev", seq_order: 3 }];
+  const item = (seq: string, usd: number) => ({ variation_id: "v", scene_id: "s", scene_code: "S", sequence_id: seq, seconds: 5, fps: 24, from: "768P",
+    cost: { endpoint: "e", seconds: 5, fps: 24, target: "1080p", tier: "standard", usd, reserve_usd: usd } }) as unknown as UpscaleItem;
+  it("counts what is left, sums the price and marks a finished sequence", () => {
+    const rows = sequenceUpscales(seqs, { items: [item("b", 0.1), item("b", 0.0504), item("c", 0.036)], running: [{ scene_id: "x", scene_code: "S9", sequence_id: "c" }] });
+    expect(rows.map((r) => [r.label, r.shots, r.usd, r.running, r.ready])).toEqual([
+      ["SEQ01 · Yuva", 0, 0, 0, true], ["SEQ02 · Yolculuk", 2, 0.1504, 0, false], ["SEQ03 · Yeni Ev", 1, 0.036, 1, false]]);
+    expect(sequenceUpscales(seqs, undefined).every((r) => !r.ready)).toBe(true);
   });
 });

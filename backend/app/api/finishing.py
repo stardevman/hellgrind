@@ -4,13 +4,14 @@ Hepsi tahmini tutarlı tek adımlı onaya dayanır: panel önce tahmini gösteri
 istek `expected_usd` ile gelir. Güncel tahmin ondan yüksekse ya da kalan bütçeyi aşarsa reddedilir (409).
 """
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import ProjectId, SceneId, VariationId, ensure_not_frozen, project_or_404, scene_or_404
 from app.curation import curated
 from app.db import get_session
 from app.engine import finishing
-from app.models import Scene, Variation
+from app.models import Scene, Sequence, Variation
 
 router = APIRouter(tags=["finishing"])
 
@@ -46,11 +47,11 @@ def complete(scene_id: SceneId, expected_usd: float | None = None, s: Session = 
 
 
 def _upscale(s: Session, scope: str, ref_id: str, endpoint: str | None, dry_run: bool, expected_usd: float | None,
-             project_id: str) -> dict:
+             project_id: str, sequences: set[str] | None = None) -> dict:
     from app.worker import tasks
     if endpoint is not None and endpoint not in finishing.UPSCALE_ENDPOINTS:
         raise HTTPException(422, f"Bilinmeyen upscale uç noktası: {endpoint}")
-    plan = finishing.upscale_plan(s, scope, ref_id, endpoint)
+    plan = finishing.upscale_plan(s, scope, ref_id, endpoint, sequences)
     if dry_run:
         return {"dry_run": True, "network": False, **plan}
     if not plan["items"]:
@@ -63,6 +64,7 @@ def _upscale(s: Session, scope: str, ref_id: str, endpoint: str | None, dry_run:
     batch = scope == "project"
     if batch:                                              # son çekimin montajından sonra film birleşir
         finishing.start_batch(project_id, [i["scene_id"] for i in plan["items"]])
+    finishing.mark_running([i["variation_id"] for i in plan["items"]])
     for item in plan["items"]:
         tasks.upscale_clip.delay(project_id, item["scene_id"], item["variation_id"], plan["endpoint"], batch)
     return {"queued": len(plan["items"]), **plan}
@@ -91,7 +93,14 @@ def upscale_scene(scene_id: SceneId, endpoint: str | None = None, dry_run: bool 
 @router.post("/projects/{project_id}/upscale")
 @curated(lambda kw, r: None if kw.get("dry_run") else "upscale")
 def upscale_project(project_id: ProjectId, endpoint: str | None = None, dry_run: bool = False,
-                    expected_usd: float | None = None, s: Session = Depends(get_session)):
-    """Bütün film (son montajdan önce): 1080p altındaki bütün kazanan klipler."""
+                    expected_usd: float | None = None, sequences: str | None = None, s: Session = Depends(get_session)):
+    """Bütün film (son montajdan önce): 1080p altındaki bütün kazanan klipler. sequences: virgülle sekans kimlikleri;
+    verilirse yalnızca o sekansların filmdeki çekimleri (Teslim › 1080p)."""
     project_or_404(s, project_id)
-    return _upscale(s, "project", project_id, endpoint, dry_run, expected_usd, project_id)
+    chosen = None
+    if sequences is not None:
+        chosen = {x.strip() for x in sequences.split(",") if x.strip()}
+        known = {str(q) for q in s.scalars(select(Sequence.id).where(Sequence.project_id == project_id))}
+        if not chosen or not chosen <= known:
+            raise HTTPException(422, "Sekans seçimi geçersiz.")
+    return _upscale(s, "project", project_id, endpoint, dry_run, expected_usd, project_id, chosen)

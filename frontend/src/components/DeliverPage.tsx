@@ -14,6 +14,7 @@ import { ClientPanel } from "./ClientPanel";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { Icon } from "./icons";
 import { FilmAlert, useFilmLine } from "./timeline/FilmStatus";
+import { UpscaleBatch } from "./UpscaleBatch";
 import { NoteBox, Panel, Section } from "./ui";
 
 function Share({ x, label }: { x: number | null; label: string }) {
@@ -82,6 +83,7 @@ export function DeliverPage() {
           <FilmAlert />
           <NoteBox id="deliver" />
         </div>
+        <UpscaleBatch />
         <div className="side-h">Profesyonel dışa aktarma</div>
         <ul className="queue" data-tour="exports">
           {EXPORTS.map(([f, label, name, about, ico]) => {

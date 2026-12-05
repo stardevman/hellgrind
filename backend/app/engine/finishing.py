@@ -11,6 +11,7 @@ FFmpeg ile 1920x1080'e ölçekler ve ücretli karşılığının fiyatıyla sana
   upscale'den SONRA (montaj ve film birleştirmeden sonraki süreklilik denetiminde) yeniden yapılır. Bütün film upscale'i
   bitince (son çekimin montajından sonra) film yeniden birleştirilir; süreklilik ve renk eşleme onu izler.
 """
+import functools
 import json
 import logging
 import os
@@ -35,6 +36,8 @@ UPSCALE_SIZE = (1920, 1080)
 UPSCALE_ENDPOINTS = ("fal-ai/bytedance-upscaler/upscale/video", "fal-ai/kandinsky6-vsr", "fal-ai/seedvr/upscale/video",
                      "fal-ai/flashvsr/upscale/video", "blackforestlabs/flux-video-upscale")
 PENDING = "hg:upscale_pending:{}"         # bütün film upscale'i: montajı bekleyen çekimler
+RUNNING = "hg:upscaling:{}"               # kuyruğa verilmiş, bitmemiş upscale (klip başına): ikinci kez ödenmesin
+RUNNING_TTL_S = 3 * 3600
 
 
 class FinishBlocked(Exception):
@@ -248,35 +251,64 @@ def _sharp(v: Variation) -> bool:
     known = str((v.params or {}).get("resolution") or "").lower()
     if known:
         return known == "1080p"
-    if not v.video_key.startswith("external/"):
-        return False
+    return v.video_key.startswith("external/") and _tall(v.video_key)
+
+
+@functools.lru_cache(maxsize=256)
+def _tall(key: str) -> bool:
+    """Yüklenen klibin yüksekliği 1080 ve üstü mü (anahtar içerik-adreslidir: sonuç değişmez, panelin yoklaması indirmesin)."""
     os.makedirs(settings.work_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
         try:
-            return probe(storage.download(v.video_key, os.path.join(tmp, "clip.mp4")))["height"] >= UPSCALE_TARGET_H
+            return probe(storage.download(key, os.path.join(tmp, "clip.mp4")))["height"] >= UPSCALE_TARGET_H
         except Exception:                                 # noqa: BLE001 — okunamayan klip plana girer, görev hatayı söyler
             return False
 
 
-def upscale_items(s, scope: str, ref_id: str) -> list[Variation]:
+def mark_running(variation_ids: list[str]) -> None:
+    for vid in variation_ids:
+        killswitch.r().set(RUNNING.format(vid), "1", ex=RUNNING_TTL_S)
+
+
+def clear_running(variation_id: str) -> None:
+    killswitch.r().delete(RUNNING.format(variation_id))
+
+
+def running(variation_ids: list[str]) -> set[str]:
+    ids = list(variation_ids)
+    if not ids:
+        return set()
+    return {vid for vid, v in zip(ids, killswitch.r().mget([RUNNING.format(x) for x in ids])) if v is not None}
+
+
+def upscale_items(s, scope: str, ref_id: str, sequences: set[str] | None = None) -> list[Variation]:
     """Upscale edilecek klipler: variation (tek klip), scene (çekimin kazananı), project (1080p altındaki bütün
-    kazananlar; son montajdan önce)."""
+    kazananlar; son montajdan önce; sequences verilirse yalnızca o sekansların çekimleri)."""
     if scope == "variation":
         v = s.get(Variation, ref_id)
         return [v] if v is not None and v.video_key else []
     q = select(Variation).join(Scene, Scene.id == Variation.scene_id).where(Variation.refined_rank == 1,
                                                                             Variation.video_key.is_not(None))
     q = q.where(Variation.scene_id == ref_id) if scope == "scene" else q.where(Scene.project_id == ref_id)
+    if sequences is not None:
+        q = q.where(Scene.sequence_id.in_(sequences), Scene.in_cut.is_not(False))
     return [v for v in s.scalars(q.order_by(Scene.seq_order)) if not _sharp(v)]
 
 
-def upscale_plan(s, scope: str, ref_id: str, endpoint: str | None = None) -> dict:
-    """Plan ve onay ekranı: uç nokta, örnek gövde, klip başına ve toplam tahmin, diğer seçeneklerin toplamı, bütçe."""
+def upscale_plan(s, scope: str, ref_id: str, endpoint: str | None = None, sequences: set[str] | None = None) -> dict:
+    """Plan ve onay ekranı: uç nokta, örnek gövde, klip başına ve toplam tahmin, diğer seçeneklerin toplamı, bütçe.
+    Kuyrukta bekleyen (bitmemiş) upscale plana girmez, `running` altında sahne koduyla bildirilir."""
     endpoint = endpoint or settings.upscale_endpoint
-    items, total, alts, warnings = [], 0.0, {e: 0.0 for e in UPSCALE_ENDPOINTS}, []
+    items, total, alts, warnings, busy = [], 0.0, {e: 0.0 for e in UPSCALE_ENDPOINTS}, [], []
     project_id = None
-    for v in upscale_items(s, scope, ref_id):
+    found = upscale_items(s, scope, ref_id, sequences)
+    held = running([str(v.id) for v in found])
+    for v in found:
         sc = s.get(Scene, v.scene_id)
+        if str(v.id) in held:
+            busy.append({"scene_id": str(sc.id), "scene_code": sc.scene_code,
+                         "sequence_id": str(sc.sequence_id) if sc.sequence_id else None})
+            continue
         project_id = sc.project_id
         seconds = float((v.params or {}).get("duration_s") or sc.duration_s or 5.0)
         fps = 24.0
@@ -286,14 +318,14 @@ def upscale_plan(s, scope: str, ref_id: str, endpoint: str | None = None) -> dic
         if cost.get("warning"):
             warnings.append(f"{sc.scene_code}: {cost['warning']}")
         items.append({"variation_id": str(v.id), "scene_id": str(sc.id), "scene_code": sc.scene_code,
-                      "seconds": seconds, "fps": fps, "from": (v.params or {}).get("resolution"), "cost": cost})
+                      "sequence_id": str(sc.sequence_id) if sc.sequence_id else None, "seconds": seconds, "fps": fps, "from": (v.params or {}).get("resolution"), "cost": cost})
         total += cost["reserve_usd"]
     remaining = remaining_budget(s, project_id) if project_id else None
     body = upscale_body(endpoint, "local:<klip>", 480, 24.0) if items else None
     return {"scope": scope, "endpoint": endpoint, "target": settings.upscale_target, "fps": "kaynakla aynı (24)",
             "items": items, "total_usd": round(total, 4), "alternatives": {e: round(u, 4) for e, u in alts.items()},
             "body": body, "remaining_usd": remaining, "budget_ok": remaining is None or total <= remaining,
-            "warnings": warnings}
+            "warnings": warnings, "running": busy}
 
 
 def run_upscale(project_id: str, variation_id: str, endpoint: str | None = None, batch: bool = False) -> str:
@@ -345,6 +377,7 @@ def run_upscale(project_id: str, variation_id: str, endpoint: str | None = None,
                                                "graded_video_key": None, "last_error": None})
         with session_scope() as s:
             _reset_auto_grade(s, s.get(Scene, sid))
+    clear_running(variation_id)
     killswitch.event(project_id, "upscaled", scene_id=sid, code=code, endpoint=endpoint, usd=round(actual, 4))
     if rank == 1:
         _dispatch_post(project_id, [sid])

@@ -65,12 +65,14 @@ export interface DraftPreview {
 /** POST /scenes/{id}/seedance/complete. */
 export interface CompleteResult { queued: boolean; part: string[]; total_usd: number; reserve_usd: number; draft_id: string }
 export type UpscaleScope = "variation" | "scene" | "project";
-export interface UpscaleItem { variation_id: string; scene_id: string; scene_code: string; seconds: number; fps: number; from: string | null; cost: UpscaleCost }
+export interface UpscaleItem { variation_id: string; scene_id: string; scene_code: string; sequence_id?: string | null; seconds: number; fps: number; from: string | null; cost: UpscaleCost }
 /** POST …/upscale (kuru ya da onaylı): klip başına ve toplam tahmin, diğer uç noktaların toplamı, kalan bütçe. */
 export interface UpscalePlan {
   scope: UpscaleScope; endpoint: string; target: string; fps: string | number; items: UpscaleItem[]; total_usd: number;
   alternatives: Record<string, number>; body: Record<string, unknown> | null; remaining_usd: number | null; budget_ok: boolean;
   warnings: string[]; queued?: number; network?: false;
+  /** Kuyruğa verilmiş, bitmemiş upscale: plana girmez (ikinci kez ödenmez). */
+  running?: { scene_id: string; scene_code: string; sequence_id: string | null }[];
 }
 
 /** Çekimin fal.ai işi (bekleyen ya da son): kimlik, uç nokta, durum, hata ve sonucun özeti. */
