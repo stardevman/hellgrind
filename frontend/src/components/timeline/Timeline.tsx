@@ -30,7 +30,7 @@ import type { PromoteResult, Scene, TimelineTrack, TransitionType } from "@/lib/
 import { Icon } from "../icons";
 import { AddMedia, useMediaPlacer, type NewLane } from "../MediaAdd";
 import { removeShot, useShotMenu } from "../ShotMenu";
-import { NoteBox, useDismiss } from "../ui";
+import { Toast, useDismiss } from "../ui";
 import { copyClip, created, cutShot, deleteClip, patchClip, patchShot, reorder } from "./commands";
 import { TL_NOTE, useEditing, type Marker } from "./editing";
 import { FilmBadge } from "./FilmStatus";
@@ -676,7 +676,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch, onTransition }: {
             onText={addText} onMarker={addMarker} onLane={openLane} />
         </div>
       </header>
-      <NoteBox id={TL_NOTE} className="tl-note" />
+      <Toast id={TL_NOTE} className="tl-note" />
       <div className="tl-grid">
         <div className="tl-heads">
           <div className="h-ruler" />

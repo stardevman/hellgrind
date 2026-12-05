@@ -100,6 +100,28 @@ export function NoteBox({ id, className = "" }: { id: string; className?: string
   );
 }
 
+/** Kendiliğinden kapanan bildirim (Kurgu'nun köşesindeki not): 3 sn sonra gider (hata 6 sn), üzerine gelince bekler;
+    köşesindeki çarpıyla hemen kapanır. Yeni bildirim süreyi baştan başlatır. */
+export const TOAST_MS = 3000;
+export function Toast({ id, className = "" }: { id: string; className?: string }) {
+  const { notes, note } = usePanel();
+  const n = notes[id];
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    if (!n?.text || hold) return;
+    const t = setTimeout(() => note(id, ""), n.kind === "err" ? 2 * TOAST_MS : TOAST_MS);
+    return () => clearTimeout(t);
+  }, [n, hold, id, note]);
+  useEffect(() => { if (!n?.text) setHold(false); }, [n?.text]);
+  return (
+    <div className={`note toast ${n?.kind || ""} ${className}`.trim()} role="status" aria-live="polite"
+      onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
+      {n?.text && <>{n.text}
+        <button type="button" className="toast-x" aria-label="Bildirimi kapat" onClick={() => note(id, "")}><Icon.close /></button></>}
+    </div>
+  );
+}
+
 /**
  * Sunucudan gelen değerle başlayan, kullanıcı yazarken yoklamanın ezmediği yerel durum. `sig` (ör. çekim kimliği +
  * sunucudaki değer) değişince yerel değer sunucudakine döner.
