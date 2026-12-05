@@ -845,6 +845,8 @@ select.sc-chip option { background: var(--raised); }
 .sc-tr > button:hover, .sc-tr > button[aria-expanded="true"] { color: var(--text); background: var(--hover); }
 .sc-tr svg { width: 15px; height: 15px; }
 .sc-row ~ .sc-tr { top: 37px; }
+.sc-tr.inline { position: static; display: inline-block; padding: 0 0 0 4px; vertical-align: -4px; }
+.sc-tr.inline .sc-tr-pop { top: 100%; left: 0; right: 0; width: auto; margin-top: 4px; }
 .sc-tr-pop { position: absolute; top: 100%; right: 0; z-index: 30; display: grid; gap: 6px; justify-items: start; width: min(460px, 78vw); padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raised); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); color: var(--text); font-size: 13.5px; }
 .sc-tr-pop i { font-style: normal; font-size: 12px; color: var(--text-2); }
 .sc-tr-pop i.warn { color: var(--bad); }
@@ -1201,6 +1203,7 @@ select.sc-chip option { background: var(--raised); }
 /* Seçim ve düğme her ekran yüksekliğinde görünür; görsel kalan boşluğu doldurur. */
 .prod-foot { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 8px; margin: auto -12px 0; padding: 10px 12px 6px; background: var(--panel); border-top: 1px solid var(--line); }
 .prod > * { min-width: 0; }
+.prod-h { position: relative; }
 .prod-h p { margin: 0; color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
 .prod-h .st { float: right; margin: 1px 0 4px 10px; }
 .prod-img { position: relative; display: block; flex: 1 0 120px; width: 100%; max-height: 190px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: #0b0b0c; overflow: hidden; cursor: pointer; }

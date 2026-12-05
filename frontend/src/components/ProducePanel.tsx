@@ -11,6 +11,7 @@ import { resultText, usdTr } from "@/lib/text";
 import type { FalPlan, Scene, SceneAssetRef, StageResult } from "@/lib/types";
 import { Icon } from "./icons";
 import { MoreCandidates } from "./MoreCandidates";
+import { TranslationMark } from "./TranslationMark";
 import { NoteBox, StatusDot } from "./ui";
 
 const IMAGES = "image/png,image/jpeg,image/webp";
@@ -84,7 +85,10 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
 
   return (
     <div className="prod" data-tour="produce">
-      <div className="prod-h">{!(sc.status === "blocked" && st.enabled) && <StatusDot status={sc.status} />}<p>{sc.description}</p></div>
+      <div className="prod-h">{!(sc.status === "blocked" && st.enabled) && <StatusDot status={sc.status} />}<p>{sc.description}
+        {sc.method === "generate" && sc.description?.trim() && (
+          <TranslationMark inline text={sc.description} source={{ projectId, texts: [sc.description], names: sc.characters ?? [], lang: sc.prompt_lang ?? "tr" }} />
+        )}</p></div>
 
       {framed && <>
         <button type="button" className={`prod-img${over ? " over" : ""}${sc.keyframe_url ? "" : " none"}`} disabled={busy || working} data-tour="first-frame"

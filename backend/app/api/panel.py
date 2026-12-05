@@ -363,6 +363,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
         # Renk önizleme adreslerinin önbellek anahtarı: kaynak video değişince (yeni kazanan, bölme) eski kare görünmesin
         "grade_rev": hashlib.sha1(sc.lipsync_video_key.encode()).hexdigest()[:10] if sc.lipsync_video_key else None,
         "heading": (sc.script_text or "").split("\n")[0], "description": sc.description, "emotion": sc.emotion,
+        "prompt_lang": (sc.prompt_spec or {}).get("lang"),
         "camera": sc.camera, "camera_plan": sc.camera_plan, "camera_effective": camera_of(sc), "entry_mode": sc.entry_mode,
         "entering": (seams.get(sc.id) or {}).get("entering") or [],
         "entry_options": ["cut", "walk_in"] if (seams.get(sc.id) or {}).get("entering") else None,

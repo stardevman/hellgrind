@@ -342,6 +342,8 @@ export interface Scene {
   /** Renk önizleme adreslerinin önbellek anahtarı (kaynak video değişince değişir). */
   grade_rev?: string | null;
   heading: string; description: string | null; emotion: string;
+  /** Çekim tarifinin dili; İngilizceye çeviri bunu esas alır. */
+  prompt_lang?: "tr" | "en" | null;
   camera: { shot?: string; movement?: string; angle?: string; lens_mm?: number; side?: number } | null;
   duration_s: number; action_complexity: number; spent_usd: number; last_error: string | null;
   /** Çekim süresinin kaynağı: script (senaryodan tahmin) ya da voice (sekans ses kilidinde ölçülen sesten). */

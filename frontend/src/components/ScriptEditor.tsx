@@ -12,8 +12,9 @@ import {
   type Block, type Edit, type MarkKind, type Of,
 } from "@/lib/screenplay";
 import { plain, revisionText, wordDiff, type Piece, type Revision } from "@/lib/revision";
-import { useTranslation, type Source } from "@/lib/translation";
+import { type Source } from "@/lib/translation";
 import { Icon } from "./icons";
+import { TranslationMark } from "./TranslationMark";
 
 export interface Names { characters: string[]; props: string[]; places: string[] }
 export interface Issue { id: number; text: string }
@@ -336,30 +337,6 @@ export function ScriptEditor({ value, initial, onChange, known, issue, projectId
         }} />
       </div>
     </div>
-  );
-}
-
-/** Paragrafın yanındaki çeviri simgesi: üstüne gelince video modeline gidecek İngilizce metin. */
-function TranslationMark({ text, source, onSave }: { text: string; source: Source; onSave: () => void }) {
-  const [open, setOpen] = useState(false);
-  const view = useTranslation(open, text, source);
-  return (
-    <span className="sc-tr" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
-      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" aria-label="İngilizce çevirisini göster" aria-expanded={open}><Icon.translate /></button>
-      {open && (
-        <span className="sc-tr-pop" role="status">
-          {view.kind === "loading" && <i>Çevriliyor…</i>}
-          {view.kind === "text" && <><i>Video modeline giden İngilizce</i>{view.english}</>}
-          {view.kind === "english" && <i>Bu paragraf zaten İngilizce; video modeline olduğu gibi gider.</i>}
-          {view.kind === "unavailable" && <i>Bu paragraf üretimden önce İngilizceye çevrilir. Şimdi gösterilemiyor: {view.reason}.</i>}
-          {view.kind === "unsaved" && <><i>Çeviri, filmin bütçesinden yapılır. Önce film kaydedilmeli; üretim başlamaz.</i>
-            <button type="button" className="btn" onClick={onSave}>Filmi kaydet</button></>}
-          {view.kind === "error" && <i className="warn">{view.reason}</i>}
-        </span>
-      )}
-    </span>
   );
 }
 
