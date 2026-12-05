@@ -31,6 +31,7 @@ export function ProductionPanel() {
     { group: "Adaylar", key: "wave_size", label: "Tam tur dalga büyüklüğü", kind: "int", min: 1, max: 200 },
     { group: "Adaylar", key: "full_resolution", label: "Tam tur çözünürlüğü", kind: "res" },
     { group: "Adaylar", key: "refined_k", label: "Rafine havuz", kind: "int", min: 1, max: 3 },
+    { group: "Ses", key: "lipsync", label: "Dudak senkronu (ücretli; kapalıyken hiç yapılmaz)", kind: "bool" },
     { group: "Klip yorumu", key: "clip_review", label: "Yeni klipleri kontrol et", kind: "review" },
     { group: "Kalite eşikleri", key: "identity_threshold", label: "Kimlik eşiği (insan: yüz)", kind: "num", min: 0, max: 1, step: "0.01" },
     { group: "Kalite eşikleri", key: "look_threshold", label: "Benzerlik eşiği (robot, hayvan: görsel)", kind: "num", min: 0, max: 1, step: "0.01" },

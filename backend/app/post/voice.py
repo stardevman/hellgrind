@@ -511,9 +511,11 @@ def mix_for(s, part: list, out: str | None = None) -> dict:
 
 def lipsync_state(cfg: dict | None) -> dict:
     """Dudak senkronu bu projede ne yapar (Kurgu denetçisi › Ses): ücretsiz modda atlanır, ücretli modda fal.ai."""
-    from app.post.pipeline import paid_audio, paid_lipsync
+    from app.post.pipeline import lipsync_on, paid_audio, paid_lipsync
     if settings.dry_run:
         return {"mode": "free", "text": "Ücretsiz mod: dudak senkronu atlanır, video olduğu gibi kullanılır."}
+    if not lipsync_on(cfg):
+        return {"mode": "off", "text": "Dudak senkronu kapalı (Ayarlar › Üretim ayarları)."}
     if not paid_audio(cfg):
         return {"mode": "off", "text": "Projede ücretli ses kapalı: dudak senkronu çağrılmaz."}
     if not paid_lipsync(cfg):

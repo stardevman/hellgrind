@@ -175,6 +175,7 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "lint_strictness": "block",    # üretim öncesi referans kontrolü: off | warn | block
     "asset_min_status": "locked",  # çekimdeki varlıkların ulaşması gereken en az durum (still_approved | motion_tested | locked)
     "require_board_approval": False,   # açıksa storyboard karesi onaylanmadan görüntü üretilmez
+    "lipsync": False,              # dudak senkronu (fal.ai, ücretli): yalnızca yönetmen açarsa (yönetmen kararı 2026-12-05)
     "paid_audio": True,            # false: ücretli modda da ses yereldir (espeak) ve dudak senkronu çağrılmaz
     "draft_engine": None,          # taslak video motoru: None = Ayarlar'daki VIDEO_DRAFT_ENGINE (h3max)
     "final_engine": None,          # final video motoru ("yükselt"): None = Ayarlar'daki VIDEO_FINAL_ENGINE (seedance25)

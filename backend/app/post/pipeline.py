@@ -118,10 +118,16 @@ def paid_audio(cfg: dict | None) -> bool:
     return not settings.dry_run and bool((cfg or {}).get("paid_audio", True))
 
 
+def lipsync_on(cfg: dict | None) -> bool:
+    """Yönetmen projede dudak senkronunu açtı mı (proje ayarı `lipsync`, varsayılan kapalı; yönetmen kararı 2026-12-05:
+    dudak senkronu hiçbir zaman kendiliğinden yapılmaz)."""
+    return bool((cfg or {}).get("lipsync", False))
+
+
 def paid_lipsync(cfg: dict | None) -> bool:
-    """Dudak senkronu (fal.ai) çağrılır mı: ücretli ses açık ve fal.ai anahtarı tanımlı. Video MiniMax H3 ile kendi
-    sunucumuzda üretildiğinde fal.ai isteğe bağlıdır; anahtarı yoksa video senkronsuz kullanılır."""
-    return paid_audio(cfg) and paid.available("fal_key")
+    """Dudak senkronu (fal.ai) çağrılır mı: yönetmen açtı, ücretli ses açık ve fal.ai anahtarı tanımlı. Kapalıyken video
+    senkronsuz kullanılır ve fal.ai'ye istek gitmez."""
+    return lipsync_on(cfg) and paid_audio(cfg) and paid.available("fal_key")
 
 
 def local_tts_engine() -> str:

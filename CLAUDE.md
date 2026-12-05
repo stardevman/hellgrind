@@ -471,7 +471,7 @@ Bu bölüm, Blender ve üretken yapay zekâyı birlikte kullanan profesyonel bir
 - **Lisans koruması (MiniMax H3 Community License):** kendi barındırdığımız H3 ile üretilmiş eski klipler için sürer (`core/licensing.py`): çıktılar başka modelleri geliştirmek için kullanılamaz (§V.3), kürasyon kaydının eğitim dışa aktarımından gerçek H3 çıktılarından türeyen kararlar çıkarılır, pakete `MINIMAX_H3.txt` eklenir. `h3_outputs` tablosu ve `h3-outputs/` dosyaları silinmez.
 - **`live/fal_video.py` (isteğe bağlı; anahtarı yoksa storyboard karesi yerel çizilir ve dudak senkronu atlanır):**
   - Flux LoRA (`fal-ai/flux-lora`) ile ilk kare, ardından Wan 2.2 (`fal-ai/wan/v2.2-a14b/image-to-video`) ya da Seedance (`bytedance/seedance-2.0/fast/image-to-video`).
-  - Dudak senkronu: `fal-ai/sync-lipsync/v2/pro`.
+  - Dudak senkronu: `fal-ai/sync-lipsync/v2/pro`. Yalnızca yönetmen projede açtığında (proje ayarı `lipsync`, varsayılan kapalı; Ayarlar › Üretim ayarları › Ses): hiçbir zaman kendiliğinden yapılmaz (yönetmen kararı 2026-12-05).
   - 429 ve 5xx hataları TransientError olarak ele alınır. Uç nokta kimliklerini ve parametreleri fal.ai model sayfalarından doğrula.
 - **`live/elevenlabs.py`:** `eleven_multilingual_v2`; duygu `stability` ve `style` değerlerine eşlenir.
 - **`live/hermes_llm.py`:** LangGraph akışı: Send ile paralel extract, ardından validate, ardından en fazla 2 tur repair. Çıktı şeması kural tabanlı ayrıştırıcıyla aynıdır.

@@ -162,6 +162,13 @@ def test_with_paid_audio_the_same_shot_is_lip_synced_on_fal(sample_scene, studio
     go_paid(monkeypatch)
     fake_scorer(monkeypatch)
     refine(pid, sid)
+    key = pipeline.voice_and_lipsync(sid)                           # varsayılan: yönetmen açmadı, fal çağrılmaz
+    assert key.endswith("_unsynced.mp4") and fal_video.LIPSYNC not in [app for app, _, _ in studio.calls]
+    from app.models import Project, Scene
+    with session_scope() as s:
+        p = s.get(Project, pid)
+        p.settings = {**(p.settings or {}), "lipsync": True}
+        s.get(Scene, sid).lipsync_video_key = None
     key = pipeline.voice_and_lipsync(sid)
     assert not key.endswith("_unsynced.mp4") and fal_video.LIPSYNC in [app for app, _, _ in studio.calls]
 
