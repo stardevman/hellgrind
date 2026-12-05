@@ -18,7 +18,6 @@ const noise = (x: number, y: number) => {
 export function xfade(type: TransitionType, a: Uint8ClampedArray, b: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: number, p: number): void {
   const g = 1 - Math.min(1, Math.max(0, p));          // FFmpeg'in "progress"i: 1 (yalnızca a) → 0 (yalnızca b)
   const bg = type === "fadewhite" ? 255 : 0;
-  const out20 = smoothstep(0.8, 1, g), in20 = smoothstep(0.2, 1, g);
   const zoom = smoothstep(0.5, 1, g), zoomMix = smoothstep(0, 0.5, g);
   const radius = Math.hypot(Math.trunc(w / 2), Math.trunc(h / 2));
   const wipe = Math.trunc(w * (type === "wiperight" ? p : g)), slide = Math.trunc((type === "slideright" ? 1 : -1) * g * w);
@@ -27,8 +26,8 @@ export function xfade(type: TransitionType, a: Uint8ClampedArray, b: Uint8Clampe
       let ka = 0, kb = 0, kbg = 0;                                              // a, b ve zemin renginin payı
       let ia = i, ib = i;                                                       // karelerden okunan nokta
       switch (type) {
-        case "fadeblack": case "fadewhite":
-          ka = g * out20; kb = (1 - g) * (1 - in20); kbg = 1 - ka - kb; break;
+        case "fadeblack": case "fadewhite":                                     // ilk yarıda a söner, ikinci yarıda b açılır (join.py, DIPS)
+          ka = Math.max(0, 2 * g - 1); kb = Math.max(0, 1 - 2 * g); kbg = 1 - ka - kb; break;
         case "dissolve": kb = noise(x, y) * 2 + g * 2 - 1.5 >= 0.5 ? 0 : 1; ka = 1 - kb; break;
         case "wipeleft": kb = x > wipe ? 1 : 0; ka = 1 - kb; break;
         case "wiperight": ka = x > wipe ? 1 : 0; kb = 1 - ka; break;

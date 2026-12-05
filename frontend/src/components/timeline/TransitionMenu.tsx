@@ -1,12 +1,10 @@
 "use client";
 /* İki çekim arasındaki geçiş: kesmenin üstündeki elmasa basınca açılır. Üstte canlı önizleme vardır (geçişin üzerine gelince iki
-   çekimin gerçek kareleriyle oynar); tıklamak uygular, menü açık kalır ki başka geçişler de denenebilsin. Geçiş, sonraki çekimi
-   öncekinin son karelerinin üstüne bindirir (film geçiş süresi kadar kısalır); film arka planda yeniden birleşir ve altta geçişin
-   filme girip girmediği yazar. */
+   çekimin gerçek kareleriyle oynar); tıklamak uygular ve menü kapanır: izleyici yeni geçişi hemen oynatır. Geçiş, sonraki çekimi
+   öncekinin son karelerinin üstüne bindirir (film geçiş süresi kadar kısalır). Seçilen geçiş izleyicide hemen oynar (canlı film,
+   lib/liveFilm); film arka planda yeniden birleşir. */
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { filmLine } from "@/lib/filmState";
-import { usePanel } from "@/lib/panel";
 import type { Scene, TransitionType } from "@/lib/types";
 import { Icon } from "../icons";
 import { useDismiss, useSynced } from "../ui";
@@ -27,7 +25,6 @@ export function TransitionMenu({ at, prev, cur, max, onPick, onWatch, onClose }:
   /** İzleyicide filmi bu kesmeden oynatır. */
   onWatch: () => void; onClose: () => void;
 }) {
-  const { ov, filmKind } = usePanel();
   const box = useRef<HTMLDivElement>(null);
   const current = cur.edit?.transition ?? null;
   const [dur, setDur] = useSynced(Math.min(current?.duration ?? 0.5, max), `${cur.id}:${current?.duration ?? ""}`);     // geri alınca da döner
@@ -41,9 +38,6 @@ export function TransitionMenu({ at, prev, cur, max, onPick, onWatch, onClose }:
   const shown = over === "cut" ? null : over ?? current?.type ?? null;
   const commit = () => { if (current && Math.abs(dur - current.duration) > 0.001) onPick(current.type, dur); };
 
-  const line = filmLine(ov?.film_state?.[filmKind], filmKind, ov?.scenes ?? []);
-  const clip = (filmKind === "draft" ? ov?.draft_timeline : ov?.timeline)?.cut?.clips?.find((c) => c.scene_code === cur.scene_code);
-  const inFilm = !line && Boolean(clip) && (clip!.transition?.type ?? null) === (current?.type ?? null);
   const left = Math.max(8, Math.min(at.left, window.innerWidth - 316));
   return createPortal(
     <div ref={box} className="menu ctx trans-menu" role="dialog" aria-label={`${prev.scene_code} ile ${cur.scene_code} arasındaki geçiş`}
@@ -66,11 +60,6 @@ export function TransitionMenu({ at, prev, cur, max, onPick, onWatch, onClose }:
           <span className="trans-ico t-cut" aria-hidden="true" />Geçiş yok
         </button>
       </div>
-      <div className={`trans-state small ${line?.tone ?? ""}`} role="status">
-        {line ? <span title={line.detail}>{line.tone === "work" ? `${line.text}…` : line.text}</span>
-          : inFilm ? <><span>{current ? "Geçiş filmde." : "Filmde düz kesme var."}</span>
-            <button type="button" className="btn" onClick={onWatch}><Icon.play />Filmde izle</button></>
-          : <span>Geçiş, film birleşince görünür.</span>}
-      </div>
+      <div className="trans-state small"><button type="button" className="btn" onClick={onWatch}><Icon.play />Filmde izle</button></div>
     </div>, document.body);
 }

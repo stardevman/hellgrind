@@ -3,6 +3,7 @@
    Anlatım sürerken müzik ve efektler kısılır (montajdaki ducking'in yaklaşığı); kesin düzey yeni film hazır olunca duyulur. */
 import { useEffect, useRef, type RefObject } from "react";
 import { fadeAt, planKey, slice, type LivePlan, type LiveSound } from "@/lib/liveMix";
+import type { Playback } from "./LivePlayer";
 
 const AHEAD = 12;                        // bu kadar saniye ilerideki sesler yüklenir ve dizilir
 const DRIFT = 0.07;                      // görüntüyle ses bundan çok ayrılırsa (takılma, sarma) yeniden dizilir
@@ -38,7 +39,7 @@ function trim() {
 }
 
 /** on: film eski ve izleyicide açık. Görüntü öğesi `on` iken sessiz olmalı (Viewer). */
-export function useLiveMix(video: RefObject<HTMLVideoElement | null>, playing: boolean, on: boolean, plan: LivePlan) {
+export function useLiveMix(video: RefObject<Playback | null>, playing: boolean, on: boolean, plan: LivePlan) {
   const key = on ? planKey(plan) : "";
   const latest = useRef(plan);
   useEffect(() => { latest.current = plan; });

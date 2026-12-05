@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
 import { resolutionBadge } from "@/lib/finishing";
+import { LIVE, liveCut, type LiveCut } from "@/lib/liveFilm";
 import { cleanUrl, liveOverlays, livePlan } from "@/lib/liveMix";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
@@ -28,6 +29,7 @@ import { EditProvider, useEditing } from "./timeline/editing";
 import { useFilmLine } from "./timeline/FilmStatus";
 import { Timeline } from "./timeline/Timeline";
 import { useLiveMix } from "./timeline/useLiveMix";
+import { LivePlayer, type Playback } from "./timeline/LivePlayer";
 import { CleanFrame, HoldFrame, LiveOverlays, type Moved } from "./timeline/LiveOverlays";
 import { ViewerGuide } from "./timeline/ViewerGuide";
 
@@ -37,7 +39,7 @@ const INSP_KEY = "hg-inspector";     // denetçi açık mı (tarayıcıda hatır
 /* ---------- oynatıcı durumu (izleyici ile zaman çizelgesi paylaşır) ---------- */
 
 function usePlayer() {
-  const ref = useRef<HTMLVideoElement | null>(null);
+  const ref = useRef<Playback | null>(null);
   const pending = useRef<number | null>(null);
   const resume = useRef(false);                           // yeni video yüklenince oynamaya başlasın
   const [time, setTime] = useState(0);
@@ -47,7 +49,7 @@ function usePlayer() {
   const [mute, setMute] = useState(false);                // yalnızca dinlemeyi susturur: filme yazılmaz, sayfa yenilenince açılır
   const [loaded, setLoaded] = useState<string | null>(null);    // karesi ekranda olan video
 
-  const bind = useCallback((el: HTMLVideoElement | null) => { ref.current = el; }, []);
+  const bind = useCallback((el: Playback | null) => { ref.current = el; }, []);
   const seek = useCallback((t: number) => {
     const v = ref.current;
     if (v && v.readyState >= 1) { v.currentTime = Math.max(0, Math.min(t, (v.duration || t) - 0.001)); setTime(v.currentTime); }
@@ -69,7 +71,7 @@ function usePlayer() {
   }, [playing]);
 
   const events = {
-    onLoadedMetadata: (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    onLoadedMetadata: (e: At) => {
       const v = e.currentTarget;
       setDuration(v.duration || 0);
       if (pending.current != null) { v.currentTime = Math.min(pending.current, (v.duration || 0) - 0.001); pending.current = null; }
@@ -78,16 +80,41 @@ function usePlayer() {
       else setPlaying(!v.paused);                         // önceki video oynarken değiştiyse düğme "duraklat"ta kalmasın
       resume.current = false;
     },
-    onLoadedData: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!e.currentTarget.seeking) setLoaded(e.currentTarget.getAttribute("src")); },
+    onLoadedData: (e: At) => { if (!e.currentTarget.seeking) setLoaded(e.currentTarget.getAttribute("src")); },
+    onDurationChange: (e: At) => { setDuration(e.currentTarget.duration || 0); if (!playing) setTime(e.currentTarget.currentTime); },
     onPlay: () => setPlaying(true),
     onPause: () => setPlaying(false),
-    onEnded: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (loop) { e.currentTarget.currentTime = 0; void e.currentTarget.play(); } else setPlaying(false); },
-    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!playing) setTime(e.currentTarget.currentTime); },
-    onSeeked: (e: React.SyntheticEvent<HTMLVideoElement>) => { setTime(e.currentTarget.currentTime); setLoaded(e.currentTarget.getAttribute("src")); },
+    onEnded: (e: At) => { if (loop) { e.currentTarget.currentTime = 0; void e.currentTarget.play(); } else setPlaying(false); },
+    onTimeUpdate: (e: At) => { if (!playing) setTime(e.currentTarget.currentTime); },
+    onSeeked: (e: At) => { setTime(e.currentTarget.currentTime); setLoaded(e.currentTarget.getAttribute("src")); },
   };
   return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, mute, setMute, loaded, events, pending };
 }
+type At = { currentTarget: Playback };
 type Player = ReturnType<typeof usePlayer>;
+
+/** Canlı film: film yenilenirken izleyicinin videosu yerine çekimlerin klipleri oynar (geçiş, kırpma, sıra hemen görünür). */
+function LiveView({ cut, player }: { cut: LiveCut; player: Player }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [p] = useState(() => { const x = new LivePlayer(); x.setShots(cut.shots, cut.duration); return x; });
+  const ev = useRef(player.events);
+  useEffect(() => { ev.current = player.events; });
+  const { bind } = player;
+  const start = useRef(cut);
+  useLayoutEffect(() => {
+    const at = { currentTarget: p };
+    const on: [string, () => void][] = [
+      ["loadeddata", () => ev.current.onLoadedData(at)], ["seeked", () => ev.current.onSeeked(at)], ["play", () => ev.current.onPlay()],
+      ["pause", () => ev.current.onPause()], ["ended", () => ev.current.onEnded(at)], ["durationchange", () => ev.current.onDurationChange(at)]];
+    for (const [k, f] of on) p.addEventListener(k, f);
+    p.attach(box.current!);
+    bind(p);
+    ev.current.onLoadedMetadata(at);
+    return () => { bind(null); for (const [k, f] of on) p.removeEventListener(k, f); p.detach(); };
+  }, [bind, p]);
+  useLayoutEffect(() => { if (start.current !== cut) { start.current = cut; p.setShots(cut.shots, cut.duration); } }, [cut, p]);
+  return <div ref={box} className="live-box" onClick={player.toggle} />;
+}
 
 /* ---------- çekim havuzu ---------- */
 
@@ -189,10 +216,12 @@ function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, f
 
 /* ---------- izleyici ---------- */
 
-function Viewer({ mode, setMode, player, src, poster, label, right, guide, silent }: {
+function Viewer({ mode, setMode, player, src, poster, label, right, guide, silent, live }: {
   mode: Mode; setMode: (m: Mode) => void; player: Player; src: string | null; poster: string | null; label: string; right: string;
   /** Anında dinleme: sesler zaman çizelgesinden gelir, filmin eski sesi susar. */
   silent: boolean;
+  /** Canlı film (src LIVE iken). */
+  live: LiveCut | null;
   /** İzleyicinin üstüne çizilen katman (seçili klibin dönüştürme kutusu); ekran öğesini ölçer. */
   guide?: (screen: RefObject<HTMLDivElement | null>) => ReactNode;
 }) {
@@ -205,8 +234,8 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide, silen
         <h2>İzleyici</h2>
         <div className="seg" role="group" aria-label="Kaynak">
           <button type="button" aria-pressed={mode === "shot"} onClick={() => setMode("shot")}>Çekim</button>
-          <button type="button" aria-pressed={mode === "film" && filmKind === "final"} disabled={!ov?.timeline}
-            title={ov?.timeline ? undefined : "Film henüz yok: Teslim sayfasında birleştirilir"}
+          <button type="button" aria-pressed={mode === "film" && filmKind === "final"} disabled={!ov?.timeline && !live}
+            title={ov?.timeline || live ? undefined : "Önce bir çekim üretin"}
             onClick={() => { setFilmKind("final"); setMode("film"); }}>Film</button>
           {ov?.draft_timeline && <button type="button" aria-pressed={mode === "film" && filmKind === "draft"}
             onClick={() => { setFilmKind("draft"); setMode("film"); }}>Kaba kurgu</button>}
@@ -216,10 +245,10 @@ function Viewer({ mode, setMode, player, src, poster, label, right, guide, silen
         {mode === "shot" && varId && <button className="btn ghost" type="button" onClick={() => setVar(null)}>Sonuca dön</button>}
       </header>
       <div className="screen" ref={screen}>
-        {src
+        {src === LIVE && live ? <LiveView cut={live} player={p} /> : src
           ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline muted={silent || p.mute} {...p.events}
               onClick={p.toggle} />
-          : <p className="none">{mode === "film" ? "Henüz film yok. Teslim sayfasından birleştirin." : "Henüz video yok."}</p>}
+          : <p className="none">{mode === "film" ? "Henüz film yok." : "Henüz video yok."}</p>}
         {src && <HoldFrame src={src} film={p.ref} loaded={p.loaded === src} />}
         {src && <SafeAreas box={screen} />}
         {guide?.(screen)}
@@ -387,14 +416,14 @@ function shotPos(s: ShotClip, t: number): number {
 
 /** İzleyicinin üst iz katmanı: anında çizilen klipler ve seçili klibin kutusu. clean: filmin üst izsiz görüntüsü (yalnızca film
     modunda); film günceldeyken klipler zaten içindedir, yalnızca sürüklerken temiz karenin üstüne çizilir. */
-function UpperLanes({ screen, pos, lay, film, player, clean, live, clock }: {
-  screen: RefObject<HTMLDivElement | null>; pos: number | null; lay: Layout; film: Film | null; player: Player; clean: string | null; live: boolean;
+function UpperLanes({ screen, pos, lay, lanes, film, player, clean, live, clock }: {
+  screen: RefObject<HTMLDivElement | null>; pos: number | null; lay: Layout; lanes: Layout; film: Film | null; player: Player; clean: string | null; live: boolean;
   clock: (t: number) => number;
 }) {
   const ed = useEditing();
   const [moved, setMoved] = useState<Moved | null>(null);
   const hidden = (ed.lanesCfg.hidden ?? []).join(",");
-  const items = useMemo(() => liveOverlays(lay, film, ed.overlays, new Set(hidden.split(","))), [lay, film, ed.overlays, hidden]);
+  const items = useMemo(() => liveOverlays(lanes, film, ed.overlays, new Set(hidden.split(","))), [lanes, film, ed.overlays, hidden]);
   const editing = ed.sel.length === 1 && ed.sel[0].kind === "overlay" ? ed.sel[0].id : null;
   const ready = player.loaded === (live ? clean : film?.url);              // izleyicideki videonun doğru karesi ekranda
   const [under, setUnder] = useState<string | null>(null);              // katmanın en son üstüne çizildiği video
@@ -402,7 +431,7 @@ function UpperLanes({ screen, pos, lay, film, player, clean, live, clock }: {
   const drawn = under != null && player.loaded === under && under !== film?.url;      // yeni filmin karesi gelene dek katman kalır
   return (
     <>
-      {clean && editing && clean !== film?.url && <CleanFrame src={clean} film={player.ref} ready={ready} show={moved != null || !ready} />}
+      {clean && clean !== LIVE && editing && clean !== film?.url && <CleanFrame src={clean} film={player.ref} ready={ready} show={moved != null || !ready} />}
       {clean && (live || drawn || editing) && <LiveOverlays ready={ready} show={live || drawn || moved != null} screen={screen} film={player.ref} items={items} clock={clock} moved={moved} editing={editing} />}
       <ViewerGuide screen={screen} pos={pos} lay={lay} picture={!clean} moved={moved} setMoved={setMoved} />
     </>
@@ -422,16 +451,21 @@ function EditWorkspace() {
   const toggleInsp = (on: boolean) => { writeFlag(INSP_KEY, on); setInspOpen(on); };
   const player = usePlayer();
   const lay = useMemo(() => layout(ov?.scenes ?? [], ov?.sequences ?? []), [ov?.scenes, ov?.sequences]);
-  const film = (filmKind === "draft" ? ov?.draft_timeline : ov?.timeline) ?? null;
+  const made = (filmKind === "draft" ? ov?.draft_timeline : ov?.timeline) ?? null;
+  // Film kurgudan eskiyse (ya da henüz yoksa) beklenmez: izleyici çekimlerin kliplerini zaman çizelgesindeki son hâliyle oynatır.
+  const now = useMemo(() => liveCut(ov?.scenes ?? [], ov?.sequences ?? [], filmKind), [ov?.scenes, ov?.sequences, filmKind]);
+  const stale = Boolean(now) && (filmLine != null || !made);
+  const film = stale ? now!.film : made;
   const cut = film?.cut?.clips ?? [];
   const filmMode = mode === "film" && Boolean(film);
   const media = scene ? pickMedia(scene, varId) : null;
   const shot = scene ? lay.shots.find((s) => s.scene.id === scene.id) : undefined;
 
-  // Film yenilenirken beklemeden izlenir: sesler, yazılar ve diğer üst iz klipleri zaman çizelgesindeki son hâlleriyle.
-  const live = filmMode && filmLine != null;
+  // Sesler, yazılar ve diğer üst iz klipleri de son hâlleriyle.
+  const live = filmMode && stale;
+  const lanes = stale ? now!.lay : lay;
   const muted = (ed.lanesCfg.muted ?? []).join(",");
-  const plan = useMemo(() => livePlan(lay, film, new Set(muted.split(","))), [lay, film, muted]);
+  const plan = useMemo(() => livePlan(lanes, film, new Set(muted.split(","))), [lanes, film, muted]);
   useLiveMix(player.ref, player.playing, live && !player.mute, plan);
 
   // Her kurgu değişikliğinde film arka planda yenilenir ve video değişir: izlenen kare yerinde kalır, oynuyorsa sürer.
@@ -475,6 +509,24 @@ function EditWorkspace() {
     if (mode !== "film") { player.carry(f, true); setMode("film"); }
     else { player.seek(f); player.play(); }
   }, [film, cut, lay.shots, mode, player]);
+
+  // Geçiş seçilince izleyici onu kendiliğinden oynatır: kesmeden biraz önce başlar, geçiş bitince durur.
+  const [show, setShow] = useState<{ id: string; type: string | null } | null>(null);
+  const until = useRef<{ from: number; to: number; in: boolean } | null>(null);
+  useEffect(() => {
+    const s = show && lay.shots.find((x) => x.scene.id === show.id);
+    if (!s || (s.scene.edit?.transition?.type ?? null) !== show.type) return;      // yeni kurgu daha gelmedi
+    setShow(null);
+    watch(Math.max(0, s.start - 1));
+    until.current = { from: s.start - 1.5, to: s.start + (s.trans?.duration ?? 0) + 1, in: false };
+  }, [show, lay.shots, watch]);
+  useEffect(() => {
+    const u = until.current;
+    if (!u || pos == null || !player.playing) return;
+    const inside = pos >= u.from && pos <= u.to;
+    if (inside) u.in = true;
+    else if (u.in) { until.current = null; if (pos > u.to && pos < u.to + 0.5) player.pause(); }       // daha uzaktaysa yönetmen başka yere gitti
+  }, [pos, player]);
 
   /** Seçili çekimin klibinden bir an (yorumdaki bulgu): video değişiyorsa yüklenince, değişmiyorsa hemen. */
   const showAt = useCallback((t: number, fresh: boolean) => {
@@ -534,13 +586,13 @@ function EditWorkspace() {
   const label = filmMode ? (filmKind === "draft" ? "Kaba kurgu" : "Film") + (filmShot ? ` · ${filmShot.scene.scene_code}` : "")
     : scene ? `${scene.scene_code} · ${media?.label ?? "video yok"}` : "";
   const right = !filmMode ? (scene ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : "")
-    : filmLine ? (clean ? "ses ve üst izler güncel" : "ses güncel · görüntü son filmden") : "";
+    : live ? "canlı önizleme" : "";
   return (
     <div className={`page edit${inspOpen || ed.sel.length === 1 ? "" : " insp-closed"}`}>
       <ShotBin onPick={() => setMode("shot")} onSeek={showAt} />
       <Viewer mode={filmMode ? "film" : "shot"} setMode={setMode} player={player} src={src} poster={filmMode ? null : media?.poster ?? null}
-        label={label} right={right} silent={live}
-        guide={(screen) => <UpperLanes screen={screen} pos={pos} lay={lay} film={film} player={player} clean={clean} live={live} clock={plan.clock} />} />
+        label={label} right={right} silent={live} live={now}
+        guide={(screen) => <UpperLanes screen={screen} pos={pos} lay={lay} lanes={lanes} film={film} player={player} clean={clean} live={live} clock={plan.clock} />} />
       {ed.sel.length === 1 ? <ClipPanel key={`${ed.sel[0].kind}:${ed.sel[0].id}`} refItem={ed.sel[0]} lay={lay} pos={pos} />
         : inspOpen ? <Inspector className="insp" onClose={() => toggleInsp(false)} />
         : <aside className="insp-rail" aria-label="Denetçi kapalı">
@@ -548,7 +600,7 @@ function EditWorkspace() {
             <Icon.chevron />Denetçi{scene?.status === "blocked" || scene?.status === "plan_review" ? <span className="tag warn">!</span> : null}
           </button>
         </aside>}
-      <Timeline lay={lay} pos={pos} onRuler={goTo} onClip={onClip} onWatch={watch} />
+      <Timeline lay={lay} pos={pos} onRuler={goTo} onClip={onClip} onWatch={watch} onTransition={(id, type) => setShow({ id, type })} />
     </div>
   );
 }

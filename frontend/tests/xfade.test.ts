@@ -26,8 +26,10 @@ describe("xfade preview", () => {
 
   it("mixes linearly in a cross fade and passes through black or white", () => {
     expect(px(at("fade", 0.25), 10, 9)).toEqual([150, 30, 45].map((v, i) => (i === 1 ? Math.round(0.75 * 40 + 0.25 * 72) : v)));
-    expect(Math.max(...px(at("fadeblack", 0.3), 5, 5))).toBeLessThan(60);
-    expect(Math.min(...px(at("fadewhite", 0.3), 5, 5))).toBeGreaterThan(200);
+    expect(px(at("fadeblack", 0.25), 10, 9)).toEqual([100, 20, 0]);      // montaj: ilk yarıda söner, ortada zemin, sonra açılır
+    expect(px(at("fadeblack", 0.5), 10, 9)).toEqual([0, 0, 0]);
+    expect(px(at("fadewhite", 0.5), 10, 9)).toEqual([255, 255, 255]);
+    expect(px(at("fadeblack", 0.75), 10, 9)).toEqual([0, 36, 90]);
   });
 
   it("wipes, slides and zooms where the film does", () => {

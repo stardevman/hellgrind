@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { overlayLevel, type LiveOverlay } from "@/lib/liveMix";
 import { fitRect } from "@/lib/safe";
 import type { Overlay, OverlayProps } from "@/lib/timeline";
+import { frameOf, type Playback } from "./LivePlayer";
 
 export interface Box { left: number; top: number; width: number; height: number }
 /** İzleyicide sürüklenen klibin henüz yazılmamış yeri. */
@@ -47,7 +48,7 @@ export function overlayStyle(o: Overlay, rect: Box, aspect: number, moved?: Move
 }
 
 function Layer({ item, rect, moved, film, clock, held, ready }: {
-  item: LiveOverlay; rect: Box; moved: Moved | null; film: RefObject<HTMLVideoElement | null>; clock: (t: number) => number;
+  item: LiveOverlay; rect: Box; moved: Moved | null; film: RefObject<Playback | null>; clock: (t: number) => number;
   /** Düzenlenen klip: dururken solması uygulanmaz, hep görünür. */
   held: boolean;
   /** Değilse film videosu değişiyor: klip olduğu gibi kalır. */
@@ -92,7 +93,7 @@ export function LiveOverlays({ show, ready, screen, film, items, clock, moved, e
   /** Değilse klipler yalnızca yüklenir: sürüklemeye başlayınca hazır olsun. */
   show: boolean;
   ready: boolean;
-  screen: RefObject<HTMLDivElement | null>; film: RefObject<HTMLVideoElement | null>; items: LiveOverlay[]; clock: (t: number) => number;
+  screen: RefObject<HTMLDivElement | null>; film: RefObject<Playback | null>; items: LiveOverlay[]; clock: (t: number) => number;
   moved: Moved | null; editing: string | null;
 }) {
   const rect = useFrameRect(screen);
@@ -106,7 +107,7 @@ export function LiveOverlays({ show, ready, screen, film, items, clock, moved, e
 
 /** Sürüklerken (ve bırakınca video değişene dek) filmin üstüne konan üst izsiz kare: klibin filme işlenmiş eski yeri altta
     görünmesin. */
-export function CleanFrame({ src, film, show, ready }: { src: string; film: RefObject<HTMLVideoElement | null>; show: boolean; ready: boolean }) {
+export function CleanFrame({ src, film, show, ready }: { src: string; film: RefObject<Playback | null>; show: boolean; ready: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const now = useRef({ show, ready });
   useEffect(() => { now.current = { show, ready }; });
@@ -126,14 +127,15 @@ export function CleanFrame({ src, film, show, ready }: { src: string; film: RefO
 }
 
 /** Video değişirken (yeni film, üst izsiz görüntü) önceki karesi altta durur: ekran kararmaz. Videodan sonra çizilmeli (ref). */
-export function HoldFrame({ src, film, loaded }: { src: string; film: RefObject<HTMLVideoElement | null>; loaded: boolean }) {
+export function HoldFrame({ src, film, loaded }: { src: string; film: RefObject<Playback | null>; loaded: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const v = film.current, c = ref.current;
     return () => {
-      if (!v || !c || v.readyState < 2) return;
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext("2d")?.drawImage(v, 0, 0);
+      const f = v && frameOf(v);
+      if (!f || !c) return;
+      c.width = f.w; c.height = f.h;
+      c.getContext("2d")?.drawImage(f.image, 0, 0);
     };
   }, [src, film]);
   return <canvas ref={ref} className="hold" style={{ visibility: loaded ? "hidden" : "visible" }} aria-hidden="true" />;

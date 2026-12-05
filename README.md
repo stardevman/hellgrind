@@ -186,15 +186,17 @@ aynı görünüm açılır.
      - **V1**: çekimi sürükle = sırasını değiştir (başka bir sekansın ortasına bırakılan o sekansa katılır; senaryo yeniden
        işlenirse senaryodaki sıraya döner), kenarı sürükle = baştan/sondan kırp, kesmedeki elmas = **geçiş** (çapraz,
        siyahtan, beyazdan, dağılma, silme, kaydırma, daire, yakınlaşma; süreyle). Geçiş menüsünde bir geçişin üzerine
-       gelince iki çekimin gerçek kareleriyle hemen oynar (montajın formülüyle: filmde de aynısı görünür), tıklamak uygular;
-       menünün altında geçişin filme girip girmediği yazar ve **Filmde izle** filmi o kesmeden oynatır. Denetçinin **Kurgu**
+       gelince iki çekimin gerçek kareleriyle hemen oynar (montajın formülüyle: filmde de aynısı görünür). Tıklamak uygular, menü
+       kapanır ve izleyici geçişi hemen, kesmeden bir saniye önceden oynatıp geçişten sonra durur; **Filmde izle** aynısını elle yapar. Denetçinin **Kurgu**
        sekmesi çekimin hızını (0,25×–4×), ses düzeyini/sessizliğini, kırpmasını ve giriş geçişini ayarlar.
      - **Film arka planda güncellenir:** kurguyu değiştiren her şeyden sonra (geçiş, kırpma, sıra, ses, metin; filmden
        çıkarılan ya da eklenen çekim, seçilen başka aday, renk) film kendiliğinden yeniden birleşir; yalnızca ilk film elle,
        **Teslim** sayfasında birleştirilir; Kurgu ekranında birleştirme düğmesi yoktur. Değişmeyen klipler yeniden kodlanmaz, art arda değişikliklerde yalnızca son kurgu birleşir. Başlıkta
        filmin durumu kısa bir yazıyla durur (*Film güncelleniyor*, *Film eski*, *Film birleştirilemedi*); tıklayınca Teslim
        açılır, nedeni orada birleştirme düğmesinin altında yazar. İzleyicide izlenen kare yerinde kalır. Film yenilenirken
-       beklenmez: sesler, yazılar ve üst izdeki görseller izleyicide hemen son hâlleriyle çalınır ve görünür. Bitmemiş çekim
+       beklenmez: izleyici çekimlerin kliplerini zaman çizelgesinin son hâliyle (sıra, kırpma, hız, geçiş) oynatır, sesler,
+       yazılar ve üst izdeki görseller de son hâlleriyle çalınır ve görünür (*canlı önizleme*; `lib/liveFilm.ts`). Henüz hiç
+       birleştirilmemiş filmde de izleyicinin **Film** düğmesi böyle çalışır. Bitmemiş çekim
        yüzünden bekleyen değişiklik, son çekim bitince kendiliğinden filme girer.
      - İz başlığında, üzerine gelince, **göz** (üst iz gizlenir, filme girmez), **hoparlör** (izdeki kanallar susar; çekimlerin kendi sesi
        değişmez) ve **kilit** (iz düzenlenmez). Ses kliplerinde dalga biçimi görünür.

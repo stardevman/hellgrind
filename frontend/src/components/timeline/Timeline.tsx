@@ -75,10 +75,12 @@ function MarkerMenu({ marker, at, onSave, onRemove, onClose }: {
     </div>, document.body);
 }
 
-export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
+export function Timeline({ lay, pos, onRuler, onClip, onWatch, onTransition }: {
   lay: Layout; pos: number | null; onRuler: (sec: number) => void; onClip: (sc: Scene) => void;
   /** Filmi bu andan oynatır. */
   onWatch: (sec: number) => void;
+  /** Geçiş değişti: izleyici yeni hâlini gösterir. */
+  onTransition: (sceneId: string, type: string | null) => void;
 }) {
   const { ov, scene, projectId, busy, frozen, act, note, setVar } = usePanel();
   const ed = useEditing();
@@ -466,7 +468,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
   const pickTransition = (sc: Scene, type: TransitionType | null, duration: number) => {
     const cur = sc.edit?.transition ?? null;
     void ed.run(type ? `${sc.scene_code}: ${transitionLabel(type)}` : `${sc.scene_code}: geçiş kaldırıldı`,
-      () => patchShot("geçiş", sc.id, { transition: cur }, { transition: type ? { type, duration } : null }));
+      () => patchShot("geçiş", sc.id, { transition: cur }, { transition: type ? { type, duration } : null })).then((ok) => { if (ok) onTransition(sc.id, type); });
   };
 
   // ---------- iz ayarları ----------
@@ -786,7 +788,7 @@ export function Timeline({ lay, pos, onRuler, onClip, onWatch }: {
         if (!s || !prev) return null;
         const max = Math.max(0.1, Math.min(3, 0.45 * Math.min(shotLength(prev.scene), shotLength(s.scene))));
         return <TransitionMenu key={s.scene.id} at={{ left: transAt.left, top: transAt.top }} prev={prev.scene} cur={s.scene} max={max}
-          onClose={() => setTransAt(null)} onPick={(type, d) => pickTransition(s.scene, type, d)}
+          onClose={() => setTransAt(null)} onPick={(type, d) => { if (type !== (s.scene.edit?.transition?.type ?? null)) setTransAt(null); pickTransition(s.scene, type, d); }}
           onWatch={() => { setTransAt(null); onWatch(Math.max(0, s.start - 1)); }} />;
       })()}
       {markerAt && ed.markers[markerAt.i] && (
