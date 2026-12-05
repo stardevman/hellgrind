@@ -235,7 +235,7 @@ Tablolar (UUID birincil anahtar `gen_random_uuid()`, JSONB alanlar):
 **Uç noktalar** (`/api` öneki):
 - Genel: `GET /meta` (dry_run, ön ayarlar, örnek senaryo).
 - Projeler: `GET` ve `POST /projects`, `GET /projects/{id}`, `POST /projects/{id}/characters`, `POST /projects/{id}/scenes`.
-- Senaryo: `POST /projects/{id}/script` (ingest + otomatik render), `POST /projects/{id}/render-all`.
+- Senaryo: `POST /projects/{id}/script` (ingest + otomatik render; ücretli modda çekimi olan projenin yeniden işlenmesi video üretmez, yalnızca ses ve montaj güncellenir, yeni ve metni değişen çekimleri yönetmen Üret ile başlatır; yönetmen kararı 2026-12-05), `POST /projects/{id}/render-all`. Senaryo yeniden işlenince yalnızca önceki senaryoda yazan replikler kapanır; panelden eklenen anlatım kalır.
 - Panel verisi: `GET /projects/{id}/overview`. Paneli tek çağrıda besler: sahneler, varyasyonlar (küçük resim ve video URL'si, purge nedeni), kanallar, olaylar, zaman çizelgesi.
 - Sahneler:
   - `GET` ve `PATCH /scenes/{id}`.
@@ -269,7 +269,7 @@ kartlarını, sezon başına "Yeni bölüm", diziye bağlama ve silmeyi taşır 
 rozetleri, motor ve plan ayrıntıları, tamamlama ve upscale, elle düzeltme ve Karşılaştır sayfası açılır. `.env`'de
 `ADMIN_PASSWORD` tanımlıysa yönetici modu şifreyle açılır ve `/api/settings*`, `/api/history*` sunucuda da yönetici çerezi
 ister (`app/admin.py`); şifre panelden yazılamaz. **Rehber**: ilk açılışta kendiliğinden başlayan, `data-tour` hedeflerine
-bağlı tur (`lib/tour.ts`, `components/Tour.tsx`). Denetçi dört sekmedir: **Üret** (açılışta; görsel yükleme, Durağan / Hareketli seçimi ve fiyatı üstünde yazan tek düğme, başka denetim eklenmez; yönetmen kararı 2026-12-04), Kurgu, Ses ve **Ayrıntı** (diğer bütün ayarlar; teknik satırlar yönetici modunda). İşlevler ve metinler aşağıdaki
+bağlı tur (`lib/tour.ts`, `components/Tour.tsx`). Denetçi dört sekmedir: **Üret** (açılışta; görsel yükleme, Durağan / Hareketli seçimi ve fiyatı üstünde yazan tek düğme, başka denetim eklenmez; yönetmen kararı 2026-12-04; Kurgu'dan eklenen görselde Üret sekmesi "Videoda ne olsun?" kutusu ve **Canlandır** düğmesidir: çekim üretilebilir olur, görsel ilk karedir, hiçbir şey üretilmez; video Üret ile başlar, yönetmen kararı 2026-12-05), Kurgu, Ses ve **Ayrıntı** (diğer bütün ayarlar; teknik satırlar yönetici modunda). İşlevler ve metinler aşağıdaki
 gibidir:
 - **Alt bant:** marka, proje kırıntısı ve "Yeni proje" (kırıntı menüsü ve Proje yöneticisi). "Ücretsiz mod: hiçbir ücretli servis çağrılmaz" etiketi Ayarlar › Bütçe ve durum sayfasındadır.
 - **Bütçe:** harcanan ve ayrılan tutar Ayarlar › Bütçe ve durum sayfasında; "Üretimi durdur" ve "Üretime devam et" alt bantta; dondurulmuşsa uyarı bandı.

@@ -26,7 +26,7 @@ from app.engine.scene_parts import heading_key
 from app.models import Project, Revision, Scene, Sequence, Variation
 from app.quality import clip_review
 from app.quality.anomaly import detect_anomalies, detect_frame_anomalies, probe_duration
-from app.schemas import CameraIn, MethodIn, PromptSpecIn, RevisionActiveIn
+from app.schemas import AnimateIn, CameraIn, MethodIn, PromptSpecIn, RevisionActiveIn
 
 router = APIRouter(tags=["methods"])
 VIDEO_EXTS, IMAGE_EXTS = EXTENSIONS["video"], EXTENSIONS["image"]
@@ -253,9 +253,48 @@ async def insert_shot(project_id: ProjectId, request: Request,
             key = f"external/{scene_id}/{sha}{clip_ext}"
             storage.put_file(clip, key)
             code = _new_shot(project_id, scene_id, index, duration, filename, key, sha)
+            if ext in IMAGE_EXTS:                         # Canlandır'ın ilk karesi: kenarsız asıl görsel
+                frame_key, frame_sha = _store_keyframe(tmp, path, scene_id)
+                with session_scope() as s:
+                    sc = s.get(Scene, scene_id)
+                    sc.keyframe_key, sc.keyframe_hash = frame_key, frame_sha
             return {"scene_id": scene_id, "scene_code": code, "duration_s": duration,
                     **_apply_method(scene_id, "external")}
         return await run_in_threadpool(store)
+
+
+def _store_keyframe(tmp: str, path: str, scene_id: str) -> tuple[str, str]:
+    """Görseli JPEG ilk kare olarak saklar (içerik-adresli). Dış çekimde kullanılmaz; çekim canlandırılınca video bu
+    kareden başlar."""
+    from PIL import Image
+    jpg = os.path.join(tmp, "keyframe.jpg")
+    with Image.open(path) as im:
+        im.convert("RGB").save(jpg, "JPEG", quality=95)
+    sha = sha_of(jpg)
+    key = f"keyframes/{scene_id}/{sha}.jpg"
+    if not storage.exists(key):
+        storage.put_file(jpg, key, "image/jpeg")
+    return key, sha
+
+
+@router.post("/scenes/{scene_id}/animate")
+@curated("animate")
+def animate(scene_id: SceneId, body: AnimateIn, s: Session = Depends(get_session)):
+    """Kurgu'dan eklenen (senaryoda olmayan) dış çekimi üretilebilir yapar: yöntem üretim, tarif yönetmenin yazdığı.
+    Ekleme anında saklanan görsel ilk karedir. Hiçbir şey üretilmez ve para harcanmaz: video yönetmen Üret'e basınca
+    (fiyatı görerek) başlar. O zamana dek filmde görsel kalır."""
+    sc = scene_or_404(s, scene_id)
+    ensure_not_frozen(str(sc.project_id))
+    ensure_not_upscaling(s, scene_id)
+    ensure_idle(sc)
+    if sc.method != "external" or (sc.script_text or "").strip():
+        raise HTTPException(409, f"{sc.scene_code}: yalnızca Kurgu'dan eklenen görsel ya da klip canlandırılır.")
+    from app.hermes.translate import looks_english
+    sc.method = "generate"
+    sc.description = body.prompt
+    sc.prompt_spec = {**(sc.prompt_spec or {}), "prompt": body.prompt, "lang": "en" if looks_english(body.prompt) else "tr"}
+    s.commit()
+    return {"scene_id": scene_id, "method": "generate", "keyframe": bool(sc.keyframe_key), "stages": []}
 
 
 @router.delete("/scenes/{shot_id}")

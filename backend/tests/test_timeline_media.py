@@ -128,6 +128,31 @@ def test_without_a_position_an_image_shot_goes_to_the_end_of_the_last_scene(api,
     assert again.json()["scene_code"] == "S001_SH99" and order(pid)[0][0] == "S001_SH99"
 
 
+def test_an_added_image_can_be_animated_without_spending_and_keeps_its_place(api, project, tmp_path):
+    pid, calls = project
+    r = upload(api, f"/api/projects/{pid}/shots?filename=acilis.png&index=0", image(tmp_path / "acilis.png", size=(400, 400)))
+    sid = r.json()["scene_id"]
+    sc = scene_row(sid)
+    assert sc.method == "external" and sc.keyframe_key.startswith(f"keyframes/{sid}/")
+    with Image.open(storage.download(sc.keyframe_key, str(tmp_path / "k.jpg"))) as im:
+        assert im.size == (400, 400)                                    # kenarsız asıl görsel, film karesi değil
+    assert api.post(f"/api/scenes/{sid}/animate", json={"prompt": "  "}).status_code == 422
+    r = api.post(f"/api/scenes/{sid}/animate", json={"prompt": "Ponpon gerinir, kamera sabit."})
+    assert r.status_code == 200, r.text
+    assert r.json()["stages"] == []
+    sc = scene_row(sid)
+    assert sc.method == "generate" and sc.description == "Ponpon gerinir, kamera sabit."
+    assert sc.prompt_spec["prompt"] == "Ponpon gerinir, kamera sabit." and sc.prompt_spec["lang"] == "tr"
+    assert ledger(pid) == [] and calls == []
+    assert api.post(f"/api/scenes/{sid}/animate", json={"prompt": "x"}).status_code == 409        # artık dış çekim değil
+    other = upload(api, f"/api/projects/{pid}/shots?filename=b.png", image(tmp_path / "b.png")).json()["scene_id"]
+    api.post(f"/api/scenes/{other}/animate", json={"prompt": "The cat stretches and the camera stays still."})
+    assert scene_row(other).prompt_spec["lang"] == "en"
+    assert api.post(f"/api/scenes/{ids(pid)['S001_SH01']}/animate", json={"prompt": "x"}).status_code == 409
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT, "auto_render": False})
+    assert order(pid)[0][0] == scene_row(sid).scene_code and scene_row(sid).method == "generate"
+
+
 def test_a_defective_file_opens_no_shot(api, project, tmp_path):
     pid, _ = project
     before = order(pid)

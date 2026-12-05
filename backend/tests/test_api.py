@@ -529,6 +529,28 @@ def test_removing_a_dialogue_line_refuses_a_locked_sequence_and_a_stranger_line(
     assert [t.id for t in track_rows(sid) if t.kind == "dialogue"] == [line.id]
 
 
+def test_a_line_added_outside_the_script_survives_a_script_reload_but_a_line_cut_from_the_script_goes(sample, api):
+    pid, ids = sample
+    sid = ids["S001_SH01"]
+    api.put(f"/api/scenes/{sid}/audio", json={"kind": "dialogue", "text": "Anlatıcının sözü.", "start_offset_s": 3.0})
+    scripted, = [t for t in track_rows(sid) if t.kind == "dialogue" and t.text != "Anlatıcının sözü."]
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT, "auto_render": False, "auto_music": False})
+    assert sorted(t.text for t in track_rows(sid) if t.kind == "dialogue") == sorted([scripted.text, "Anlatıcının sözü."])
+    cut = rules.SAMPLE_SCRIPT.replace(scripted.text, "Başka bir söz.")
+    api.post(f"/api/projects/{pid}/script", json={"text": cut, "auto_render": False, "auto_music": False})
+    assert sorted(t.text for t in track_rows(sid) if t.kind == "dialogue") == ["Anlatıcının sözü.", "Başka bir söz."]
+
+
+def test_in_paid_mode_reprocessing_the_script_starts_no_video(sample, api, dispatched, paid):
+    pid, ids = sample
+    mark_finished(pid)
+    line, = [t for t in track_rows(ids["S001_SH01"]) if t.kind == "dialogue"]
+    r = api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT.replace(line.text, "Başka bir söz.")})
+    assert r.status_code == 200, r.text
+    assert r.json()["video_held"] == ["S001_SH01"]
+    assert not [job for job in dispatched if "VISUAL" in job[2]]
+
+
 def test_uploaded_audio_needs_an_existing_file(sample, api, tmp_path, s3):
     _, ids = sample
     sid = ids["S001_SH01"]

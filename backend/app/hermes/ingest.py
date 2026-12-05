@@ -155,7 +155,8 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
         # Aynı projeye eşzamanlı iki senaryo yüklemesi (project_id, scene_code) benzersizliğine çarpmasın.
         project = s.execute(select(Project).where(Project.id == project_id).with_for_update()).scalar_one()
         # önceki senaryoda yazan çekimler: yalnızca onlar "senaryodan çıkmış" sayılabilir (API'den eklenmiş çekim yerinde kalır)
-        written = {script_text(sh) for sh in rules.parse(project.script_source)["shots"]} if project.script_source else set()
+        previous = rules.parse(project.script_source)["shots"] if project.script_source else []
+        written = {script_text(sh) for sh in previous}
         project.script_source = text
 
         seqs = _write_sequences(s, project_id, parsed)
@@ -164,6 +165,9 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
         for name in parsed["cast"]:
             ensure_character(s, book, project_id, name, chars)
         s.flush()
+        # önceki senaryoda yazan replikler: yalnızca onlar senaryodan silinince kapanır (panelden eklenen anlatım kalır)
+        scripted_lines = {dialogue_hash(chars[d["character"]].id if d["character"] in chars else None, d)
+                          for sh in previous for d in sh["dialogue"]}
 
         before = list(s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)))
         existing = {sc.scene_code: sc for sc in before}
@@ -212,7 +216,7 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
             s.flush()
             _write_cast(s, sc, shot, chars)
             _write_assets(s, sc, shot, book)
-            _write_tracks(s, sc, shot, chars, keep_timing=voice_locked)
+            _write_tracks(s, sc, shot, chars, scripted_lines, keep_timing=voice_locked)
         newly = [code for code in removed if not existing[code].left_script]
         _settle_order(s, project_id, before, codes, removed)
         music = _write_sequence_music(s, project_id, seqs, parsed["shots"]) if auto_music else []
@@ -223,7 +227,7 @@ def ingest(project_id: str, text: str, auto_music: bool = True) -> dict:
     if orphaned:
         log.warning("senaryodan çıkan çekimler filmden çıkarıldı (silinmedi): %s", orphaned)
     return {"cast": parsed["cast"], "shots": len(parsed["shots"]), "created": created, "updated": updated,
-            "unchanged": unchanged, "orphaned": orphaned, "assets_created": book.created, "assets_linked": book.linked,
+            "unchanged": unchanged, "changed": [c for c in updated if c not in unchanged], "orphaned": orphaned, "assets_created": book.created, "assets_linked": book.linked,
             "sequences": [{"code": q["code"], "title": q["title"],
                            "shots": sum(sh.get("sequence", DEFAULT_SEQUENCE["code"]) == q["code"] for sh in parsed["shots"])}
                           for q in parsed.get("sequences") or [DEFAULT_SEQUENCE]],
@@ -332,8 +336,10 @@ def _write_assets(s, sc: Scene, shot: dict, book: AssetBook) -> None:
                   .on_conflict_do_nothing(index_elements=["scene_id", "asset_id"]))
 
 
-def _write_tracks(s, sc: Scene, shot: dict, chars: dict, keep_timing: bool = False) -> None:
-    """keep_timing: sekansın sesi kilitli; değişmeyen repliklerin ofseti kilitte ölçülen sesten gelir, korunur."""
+def _write_tracks(s, sc: Scene, shot: dict, chars: dict, scripted: set[str], keep_timing: bool = False) -> None:
+    """keep_timing: sekansın sesi kilitli; değişmeyen repliklerin ofseti kilitte ölçülen sesten gelir, korunur.
+    scripted: önceki senaryodaki repliklerin özetleri; senaryoda hiç yazmamış (panelden ya da API'den eklenmiş) replik
+    senaryo yeniden işlenince kapanmaz."""
     tracks = s.scalars(select(AudioTrack).where(AudioTrack.scene_id == sc.id)).all()
     active = [t for t in tracks if t.is_active]
     next_version = max((t.version for t in tracks if t.kind == "dialogue"), default=0) + 1
@@ -365,4 +371,5 @@ def _write_tracks(s, sc: Scene, shot: dict, chars: dict, keep_timing: bool = Fal
         offset += len(line["line"].split()) / rules.WPS + rules.LINE_GAP_S
     for leftovers in keep.values():                             # artık senaryoda olmayan replikler
         for track in leftovers:
-            track.is_active = False
+            if ((track.params or {}).get("line_hash") or track.content_hash) in scripted:
+                track.is_active = False

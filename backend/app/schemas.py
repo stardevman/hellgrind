@@ -567,6 +567,19 @@ class MethodIn(BaseModel):
     method: Literal["generate", "previs_guide", "external"]
 
 
+class AnimateIn(BaseModel):
+    """Kurgu'dan eklenen görseli canlandırma: videoda ne olacağı (yönetmenin kısa tarifi)."""
+    prompt: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("prompt")
+    @classmethod
+    def _text(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Tarif boş olamaz")
+        return v
+
+
 class RevisionActiveIn(BaseModel):
     revision_id: UUID | None = None          # null: orijinal üretime dön
 

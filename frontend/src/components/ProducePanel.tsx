@@ -33,6 +33,8 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
   const working = sending || st.label === "Üretiliyor…";
   const framed = !refMode && sc.method === "generate";
   const ready = sc.method === "external";                           // yüklenmiş hazır klip: üretim düğmesi yok
+  const animatable = ready && !sc.heading;                          // Kurgu'dan eklenen görsel/klip: canlandırılabilir
+  const [idea, setIdea] = useState("");
   const engine = sc.engine ?? meta?.video?.draft_engine ?? "h3max";
   const projectRes = (cfg as unknown as Record<string, unknown> | undefined)?.[`${engine}_resolution`] as string | null | undefined;
   const resolution = plan?.resolution ?? sc.video_opts?.resolution ?? (projectRes || defaultResolution(engine, meta?.video));
@@ -64,6 +66,12 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
       await refresh();        // düğme, sunucu çekimi "sırada" gösterene dek kapalı kalır
     } finally { setSending(false); }
   }, "inspector");
+  const animate = () => act(async () => {
+    await api.post(`/scenes/${sc.id}/animate`, { prompt: idea });
+    setIdea("");
+    note("inspector", "");
+    await refresh();
+  }, "inspector");
   const acceptStills = () => act(async () => {
     await api.patch(`/projects/${projectId}`, { settings: { asset_min_status: "still_approved" } });
     note("inspector", "Bu filmde artık onaylı görsel yeterli. Henüz hiçbir şey üretilmedi.", "ok");
@@ -87,6 +95,15 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
         <input ref={input} type="file" accept={IMAGES} hidden aria-hidden="true" tabIndex={-1} onChange={(e) => upload(e.target.files?.[0])} />
       </>}
 
+      {animatable && (
+        <form className="prod-anim" onSubmit={(e) => { e.preventDefault(); if (idea.trim()) void animate(); }}>
+          {sc.keyframe_url && <div className="prod-img"><img src={sc.keyframe_url} alt="Eklenen görsel" /></div>}
+          <textarea rows={3} value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="Videoda ne olsun?"
+            aria-label="Videoda ne olsun?" disabled={busy} />
+          <button type="submit" className="btn primary" disabled={busy || !idea.trim()}>Canlandır</button>
+        </form>
+      )}
+
       {sc.more_candidates?.ask && <MoreCandidates key={sc.id} sc={sc} />}
       <div className="prod-foot">
         {framed && (
@@ -99,13 +116,13 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
         )}
         <NoteBox id="inspector" />
         {error && !working && <p className="warn small prod-err">{error}</p>}
-        {st.text && <p className="prod-why">{(st.stop === "still" || st.stop === "asset") && <>{missing(sc.missing)} </>}{st.text}</p>}
+        {st.text && !animatable && <p className="prod-why">{(st.stop === "still" || st.stop === "asset") && <>{missing(sc.missing)} </>}{st.text}</p>}
         {st.stop === "still"
           ? <button type="button" className="btn prod-go" disabled={busy} title="Proje ayarı: varlıklarda en az durum 'durağan onaylı' olur; üretim başlamaz" onClick={acceptStills}>Onaylı görselle devam et</button>
           : st.stop === "frozen"
             ? <button type="button" className="btn prod-go" disabled={busy || working} title="Donma yalnızca bu çekim için kaldırılır; işi bitince proje yeniden donar" onClick={() => produce(true)}>{working ? "Üretiliyor…" : `Yalnızca bu çekimi üret${price}`}</button>
             : ready ? null : <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy || working} onClick={() => produce()} data-tour="produce-go">{working ? "Üretiliyor…" : st.label + price}</button>}
-        {st.stop === "detail" && <button type="button" className="btn" onClick={onDetail}>Ayrıntı'yı aç</button>}
+        {st.stop === "detail" && !animatable && <button type="button" className="btn" onClick={onDetail}>Ayrıntı'yı aç</button>}
         {!ready && <p className="prod-sum">
           <span>{engineShort(engine, sc.engine_label ?? undefined)} · {resolution} · {String(Number(sc.duration_s)).replace(".", ",")} sn</span>
           <button type="button" className="btn ghost" onClick={onDetail}>Değiştir</button>

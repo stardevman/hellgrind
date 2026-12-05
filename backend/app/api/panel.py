@@ -136,6 +136,7 @@ def upload_script(project_id: ProjectId, body: ScriptIn, s: Session = Depends(ge
     project_or_404(s, project_id)
     series.ensure_unlocked(s, project_id)           # teslim edilmiş bölüm: sürüm sabit
     ensure_not_frozen(project_id)
+    had_shots = bool(s.scalar(select(func.count()).select_from(Scene).where(Scene.project_id == project_id)))
     try:
         summary = ingest(project_id, body.text, auto_music=body.auto_music)
     except consent.ConsentRequired:                   # LLM ile ayrıştırma izin bekliyor: 428, panel yineler
@@ -143,7 +144,12 @@ def upload_script(project_id: ProjectId, body: ScriptIn, s: Session = Depends(ge
     except killswitch.ProjectFrozen:                  # LLM modunda ayrıştırma sırasında bütçe dolabilir
         raise HTTPException(423, "Bütçe limiti doldu ya da proje donduruldu")
     result = {"planned": {}, "busy": [], "blocked": {}, "capped": [], "awaiting_board": [], "frozen": False}
-    if body.auto_render:
+    if body.auto_render and had_shots and not settings.dry_run:
+        # Ücretli modda senaryonun yeniden işlenmesi video üretmez: yalnızca ses ve montaj (izinle) güncellenir; yeni ve
+        # metni değişen çekimleri yönetmen Üret düğmesiyle (fiyatı görerek) başlatır.
+        s.expire_all()
+        result = {**dispatch_all(s, project_id, post_only=True), "video_held": [*summary["created"], *summary["changed"]]}
+    elif body.auto_render:
         s.expire_all()
         result = dispatch_all(s, project_id)
     if summary["orphaned"]:                           # senaryodan çıkan çekim filmden de çıksın (film varsa; para harcamaz)

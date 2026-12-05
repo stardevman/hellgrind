@@ -1211,6 +1211,9 @@ select.sc-chip option { background: var(--raised); }
 .prod-img.none span { inset: 0; height: auto; justify-content: center; background: none; font-size: 13px; color: var(--text); }
 .prod-img:hover:not(:disabled), .prod-img.over { border-color: var(--accent); }
 .prod-img:disabled { cursor: default; opacity: .7; }
+.prod-anim { display: flex; flex-direction: column; gap: 8px; }
+.prod-anim .prod-img { flex: 0 0 auto; height: 160px; cursor: default; }
+.prod-anim textarea { width: 100%; resize: vertical; }
 .prod-move { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .prod-move button { display: grid; gap: 3px; align-content: start; padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--field); color: var(--text-2); text-align: left; cursor: pointer; }
 .prod-move b { font-size: 13px; font-weight: 600; }

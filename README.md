@@ -139,6 +139,9 @@ aynı görünüm açılır.
    bu çekimleri etkiler: çekimler sıraya göre değil metne göre eşlenir (`hermes/revise.py`), araya eklenen sahne diğerlerini
    kaydırmaz ve boştaki bir sonraki numarayı alır. Silinen paragrafın çekimi silinmez; filmden çıkar ve kendiliğinden
    üretilmez, metni geri yazılırsa ya da Kurgu'da **Filme geri al** denirse döner.
+   Ücretli modda **Değişiklikleri işle** video üretmez: yalnızca ses ve montaj güncellenir, sonuçta *Video bekliyor:
+   S002_SH01* gibi yeni ve metni değişen çekimler yazar; onları Kurgu'da seçip fiyatı yazan **Üret** düğmesiyle başlatırsın.
+   Panelden eklenen anlatım replikleri senaryoyu yeniden işlemekle kapanmaz; yalnızca senaryodan silinen replik kapanır.
 2. İlk seferde çekimlerin hepsi **Engellendi** durumundadır: karakterlerin (Kerem, Ayşe) ve mekânların (Terk Edilmiş
    Dökümhane, Çöken Köprü) henüz onaylı referansı yoktur. Denetçideki *Eksik referans* bağlantıları ilgili varlığa götürür.
 3. **Varlıklar** sayfası (solda tür ve durum süzgeçleri, ortada varlık ızgarası, sağda seçili varlık):
@@ -173,7 +176,9 @@ aynı görünüm açılır.
    - Altta **zaman çizelgesi** (Premiere / CapCut düzeni): sekans bandı, üst görüntü izleri (V2, V3 …: görsel, video,
      metin), görüntü izi V1 (çekimler, film şeridiyle), A1 diyalog/anlatım, A2 müzik, A3 efekt ve **Ekle** menüsünden
      açılan kanallar (A4 …). Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir; bilgisayardan dosya (video, görsel,
-     ses) izlere sürüklenebilir. **Ekle** menüsü dosya, metin, işaretçi ve yeni kanalı tek yerde toplar. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
+     ses) izlere sürüklenebilir. **Ekle** menüsü dosya, metin, işaretçi ve yeni kanalı tek yerde toplar. Ekle › Dosya ile eklenen görsel sabit bir çekimdir;
+     onu canlandırmak için çekimin **Üret** sekmesinde *Videoda ne olsun?* kutusuna kısa bir tarif yazıp **Canlandır**'a bas
+     (para harcanmaz), sonra Durağan / Hareketli seçip fiyatı yazan düğmeyle videoyu üret: video bu görselden başlar. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
      çekimler üzerinde ilerler ve denetçi o çekime geçer. Düzenleme (hiçbiri görüntü üretmez, para harcamaz; yalnızca film
      yeniden birleşir, hepsi <kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır):
      - Klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =

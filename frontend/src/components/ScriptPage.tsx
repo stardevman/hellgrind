@@ -16,7 +16,11 @@ import type { DispatchAll } from "@/lib/types";
 import { ScriptEditor, type Issue } from "./ScriptEditor";
 import { NoteBox, Panel } from "./ui";
 
-interface Ingest extends DispatchAll { cast: string[]; shots: number; created: string[]; updated: string[]; orphaned: string[] }
+interface Ingest extends DispatchAll {
+  cast: string[]; shots: number; created: string[]; updated: string[]; orphaned: string[];
+  /** Ücretli modda yeniden işleme: video üretilmedi; yeni ve metni değişen çekimler Üret'i bekler. */
+  video_held?: string[];
+}
 
 const BUDGET = "20";
 const FROZEN_TITLE = "Üretim durduruldu, önce Üretime devam et";
@@ -120,9 +124,12 @@ function ScriptForm() {
         else if (r.awaiting_plan?.length) note("inspector", awaitingPlanText(r.awaiting_plan));
       } else {
         const started = Object.entries(r.planned).filter(([, st]) => st.length).map(([code]) => code);
+        const held = r.video_held;
         // "updated" arka uçta yeniden yazılan (upsert) çekimlerdir; gerçekten değişenleri planlayıcı söyler.
         note("start", `${r.shots} çekim ayrıştırıldı${r.created.length ? `, ${r.created.length} yeni` : ""}.`
-          + (started.length ? ` Üretime alındı: ${started.join(", ")}.` : " Değişen girdi yok; hiçbir çekim yeniden üretilmedi.")
+          + (held ? (held.length ? ` Video bekliyor: ${held.join(", ")}. Kurgu'da çekimi seçip Üret'e bas.` : " Video gerektiren değişiklik yok.")
+            + (started.length ? ` Ses ve montaj: ${started.join(", ")}.` : "")
+            : started.length ? ` Üretime alındı: ${started.join(", ")}.` : " Değişen girdi yok; hiçbir çekim yeniden üretilmedi.")
           + (r.awaiting_plan?.length ? ` ${awaitingPlanText(r.awaiting_plan)}` : "")
           + (r.orphaned.length ? ` Filmden çıkan (silinmeyen) çekimler: ${r.orphaned.join(", ")}.` : ""), "ok");
         await mutate(`/projects/${id}`);               // önce yeni metin: düzenleyici eski senaryoya dönüp yanıp sönmesin
