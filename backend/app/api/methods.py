@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app import storage
+from app.api.finishing import ensure_not_upscaling
 from app.api.deps import ProjectId, SceneId, VariationId, ensure_not_frozen, paid_errors, project_or_404, scene_or_404
 from app.api.plan import dispatch_result, ensure_idle
 from app.api.uploads import extension, receive
@@ -154,6 +155,18 @@ def clear_keyframe(scene_id: SceneId, s: Session = Depends(get_session)):
     return {"scene_id": scene_id, "hint": "Yüklenen ilk kare kaldırıldı; uygulamak için sahneyi yeniden üret."}
 
 
+def _not_upscaling(scene_id) -> None:
+    with session_scope() as s:
+        ensure_not_upscaling(s, scene_id)
+
+
+def _variation_not_upscaling(variation_id) -> None:
+    with session_scope() as s:
+        v = s.get(Variation, variation_id)
+        if v is not None and v.scene_id is not None:
+            ensure_not_upscaling(s, v.scene_id)
+
+
 @router.post("/scenes/{scene_id}/external")
 @curated("external_upload")
 async def upload_external(scene_id: SceneId, request: Request, filename: str = Query(..., min_length=1, max_length=200)):
@@ -161,6 +174,7 @@ async def upload_external(scene_id: SceneId, request: Request, filename: str = Q
     kadar sabit klip olur). Görüntü üretilmez; klip anomali kontrolünden, sesten ve montajdan geçer. Dosyanın içerik özeti
     görsel özetin yerine geçer; çekimin süresi klibin süresi olur (zaman çizelgesi gerçek klibi gösterir)."""
     ext = extension(filename, VISUAL_EXTS, "Dış çekim")
+    await run_in_threadpool(_not_upscaling, scene_id)
     seconds = await run_in_threadpool(_ready, scene_id)
     os.makedirs(settings.work_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
@@ -269,6 +283,7 @@ async def upload_guide(scene_id: SceneId, request: Request, filename: str = Quer
     """Previs (3D taslak) rehber videosu. Sahne rehberle üretilir: ücretsiz modda rehber, stil kılavuzunun renk diliyle
     doğrudan kullanılır; ücretli modda video-to-video stil aktarımı (Faz 18)."""
     ext = extension(filename, VIDEO_EXTS, "Previs rehberi")
+    await run_in_threadpool(_not_upscaling, scene_id)
     await run_in_threadpool(_ready, scene_id)
     os.makedirs(settings.work_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
@@ -330,6 +345,7 @@ async def upload_revision(variation_id: VariationId, request: Request,
     çevrilir (bedeli bir video üretimidir; Flux çağrılmaz)."""
     ext = extension(filename, VIDEO_EXTS if kind == "video" else IMAGE_EXTS,
                     "Video düzeltmesi" if kind == "video" else "İlk kare düzeltmesi")
+    await run_in_threadpool(_variation_not_upscaling, variation_id)
 
     def ready():
         with session_scope() as s:
@@ -377,6 +393,7 @@ def _after_revision(scene_id: str, rev: dict | None, winner: bool) -> dict:
 def set_active_revision(variation_id: VariationId, body: RevisionActiveIn, s: Session = Depends(get_session)):
     """Etkin revizyonu seçer; revision_id null ise orijinale döner."""
     v = _variation(s, variation_id)
+    ensure_not_upscaling(s, v.scene_id)
     if body.revision_id is not None:
         rev = s.get(Revision, body.revision_id)
         if rev is None or rev.variation_id != v.id:

@@ -316,6 +316,8 @@ export interface Scene {
   id: string; scene_code: string; status: string; engine: string | null; sequence_id: string | null;
   /** Üretimi istendi ve görüntü görevi bitmedi (kuyrukta beklerken de): ikinci kez istenmez. */
   queued?: boolean;
+  /** Kazanan klibi şu an 1080p'ye büyütülüyor: klibi değiştiren işlemler (üretim, seçim, düzeltme) bitmesini bekler. */
+  upscaling?: boolean;
   /** Motorun Türkçe adı; engine_disabled: kaldırılmış motor (h3; ücretli modda üretilemez). */
   engine_label?: string | null; engine_disabled?: boolean;
   /** Kazanan (rank 1) klibin motoru; çekimin motorundan farklıysa yükseltme bu çekimde tamamlanmamıştır. */

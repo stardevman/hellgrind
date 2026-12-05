@@ -378,7 +378,7 @@ function Takes({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fre
         <span className="faint tiny mono">{sc.scene_code} · {winner ? `${sc.variations.filter(playable).length} izlenebilir` : `${probe} test + ${sc.variations.length - probe} tam`}</span>
         {chosen && (
           chosen.rank === 1 ? <span className="tag ok">Filmde bu oynuyor</span>
-            : usable(chosen) ? <button className="btn primary" type="button" disabled={busy} onClick={() => promote(chosen)}
+            : usable(chosen) ? <button className="btn primary" type="button" disabled={busy || sc.upscaling} onClick={() => promote(chosen)}
               title="Bu adayı çekimin filmdeki klibi yapar; görüntü motoru çağrılmaz, yalnızca ses ve montaj yeniden çalışır">Filmde kullan</button>
               : <span className="faint tiny">{playable(chosen) ? "Filme konamaz: kapıdan geçmedi, karar değiştirilemez." : "İzlenebilir videosu yok."}</span>
         )}

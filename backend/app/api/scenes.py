@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.core.series import episode_characters_q
 from app.api.deps import SceneId, VariationId, ensure_not_frozen, scene_or_404
+from app.api.finishing import ensure_not_upscaling
 from app.api.plan import dispatch_result, ensure_idle
 from app.core.hashing import film_grade_token, stable_hash
 from app.curation import curated
@@ -101,6 +102,7 @@ def render(scene_id: SceneId, force_visual: bool = False, thaw: bool = False, dr
     if dry_run:
         from app.api.render_plan import scene_dry_run
         return scene_dry_run(s, sc, force_visual=force_visual)
+    ensure_not_upscaling(s, scene_id)
     if thaw:
         from app.budget import killswitch
         killswitch.thaw_for_scene(str(sc.project_id), scene_id)
@@ -194,6 +196,7 @@ def promote(scene_id: SceneId, variation_id: VariationId, override: bool = False
     override: yönetmen geçersiz kılması: kapıdan kalan (eski olmayan) aday da seçilebilir. full: seçilen adayın seed'iyle
     tam tur çözünürlüğünde (720p) yeni klip üretilir ve o klip 1. sıraya girer."""
     sc = scene_or_404(s, scene_id)
+    ensure_not_upscaling(s, scene_id)
     v = s.get(Variation, variation_id)
     if v is None or str(v.scene_id) != scene_id:
         raise HTTPException(404, "Bu sahnenin böyle bir varyasyonu yok")
@@ -316,6 +319,7 @@ def more_candidates_estimate(scene_id: SceneId, n: int = 1, s: Session = Depends
 def more_candidates(scene_id: SceneId, n: int = 1, s: Session = Depends(get_session)):
     """Yönetmenin onayıyla n yeni aday üretir (her biri yeni tohumla, ayrı rezervasyonla). En yüksek skorlu aday
     kurguya girer; önceki kazanan silinmez. Ardından yalnızca ses ve montaj çalışır. Hat bunu kendiliğinden yapmaz."""
+    ensure_not_upscaling(s, scene_id)
     from app.core.rerender import Stage, plan_rerender, stage_names
     from app.core.state import load_assets, load_characters
     from app.engine import candidates

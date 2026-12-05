@@ -33,12 +33,13 @@ export interface ProduceState {
   text: string;
 }
 
-export function produceState(sc: Pick<Scene, "status" | "missing" | "final_url" | "engine_disabled" | "method" | "queued">,
+export function produceState(sc: Pick<Scene, "status" | "missing" | "final_url" | "engine_disabled" | "method" | "queued" | "upscaling">,
   x: { frozen: boolean; lint: string }): ProduceState {
   const label = sc.final_url ? "Bu sahneyi baştan üret" : "Videoyu üret";
   const no = (stop: ProduceState["stop"], text: string): ProduceState => ({ label, enabled: false, stop, text });
   if (sc.method === "external") return no("detail", "Bu çekim yüklediğin hazır videoyu kullanıyor.");      // logo, kapanış kartı: üretilmez
   if (WORKING.has(sc.status) || sc.queued) return { label: "Üretiliyor…", enabled: false, stop: null, text: "" };
+  if (sc.upscaling) return { label: "Büyütülüyor…", enabled: false, stop: null, text: "" };
   if (sc.status === "awaiting_consent") return no(null, "Ücretli ek işlem için iznini bekliyor.");
   if (sc.engine_disabled) return no("detail", "Bu çekimin video motoru kaldırıldı: Ayrıntı'dan başka bir motor seç.");
   if (sc.missing.length && x.lint === "block") {

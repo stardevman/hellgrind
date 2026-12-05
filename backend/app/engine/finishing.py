@@ -281,6 +281,17 @@ def running(variation_ids: list[str]) -> set[str]:
     return {vid for vid, v in zip(ids, killswitch.r().mget([RUNNING.format(x) for x in ids])) if v is not None}
 
 
+def scenes_upscaling(s, scene_ids) -> set[str]:
+    """Kazanan klibi şu an büyütülen sahneler (kuyrukta ya da izin bekleyen upscale)."""
+    ids = [str(x) for x in scene_ids]
+    if not ids:
+        return set()
+    rows = s.execute(select(Variation.id, Variation.scene_id).where(Variation.scene_id.in_(ids),
+                                                                     Variation.refined_rank == 1)).all()
+    held = running([str(v) for v, _ in rows])
+    return {str(sid) for v, sid in rows if str(v) in held}
+
+
 def upscale_items(s, scope: str, ref_id: str, sequences: set[str] | None = None) -> list[Variation]:
     """Upscale edilecek klipler: variation (tek klip), scene (çekimin kazananı), project (1080p altındaki bütün
     kazananlar; son montajdan önce; sequences verilirse yalnızca o sekansların çekimleri)."""
@@ -329,6 +340,18 @@ def upscale_plan(s, scope: str, ref_id: str, endpoint: str | None = None, sequen
 
 
 def run_upscale(project_id: str, variation_id: str, endpoint: str | None = None, batch: bool = False) -> str:
+    """Bkz. _run_upscale. Yarıda kalan upscale (hata, donma) sahneyi kilitli bırakmaz; izin bekleyen ise kuyrukta sayılır."""
+    from app.budget.consent import ConsentRequired
+    try:
+        return _run_upscale(project_id, variation_id, endpoint, batch)
+    except ConsentRequired:
+        raise
+    except BaseException:
+        clear_running(variation_id)
+        raise
+
+
+def _run_upscale(project_id: str, variation_id: str, endpoint: str | None = None, batch: bool = False) -> str:
     """Görev gövdesi: klibi 1080p'ye çıkarır, ayrı varyasyon olarak saklar (orijinal korunur); kazanan klipse yeni
     klip kazanan olur, otomatik renk eşlemesi sıfırlanır ve ses/renk/montaj yeniden kuyruğa verilir."""
     from app.quality import gate
@@ -337,6 +360,7 @@ def run_upscale(project_id: str, variation_id: str, endpoint: str | None = None,
         v = s.get(Variation, variation_id)
         sc = s.get(Scene, v.scene_id)
         sid, code, rank, params = str(sc.id), sc.scene_code, v.refined_rank, dict(v.params or {})
+        source = (str(v.id), str(v.revision_id or ""))             # büyütülen: filmdeki klip ve etkin düzeltmesi
         fixed = s.get(Revision, v.revision_id) if v.revision_id else None
         tier, engine, key = v.tier, v.engine, fixed.video_key if fixed is not None else v.video_key   # filmdeki klip: elle düzeltilmişse o
     os.makedirs(settings.work_dir, exist_ok=True)
@@ -372,6 +396,12 @@ def run_upscale(project_id: str, variation_id: str, endpoint: str | None = None,
                                 "upscaled_from": str(variation_id), "upscale_endpoint": endpoint, "resolution": "1080p",
                                 "fps": measured["fps"], "size": [measured["width"], measured["height"]],
                                 "request_id": request_id}))
+    if rank == 1:                                        # bu arada filmdeki klip değiştiyse (yeni üretim, seçim, düzeltme)
+        with session_scope() as s:                       # yönetmenin kararı ezilmez: 1080p kopya aday olarak kalır
+            now = s.scalars(select(Variation).where(Variation.scene_id == sid, Variation.refined_rank == 1)).first()
+            if now is None or (str(now.id), str(now.revision_id or "")) != source:
+                rank = None
+                killswitch.event(project_id, "upscale_kept_aside", scene_id=sid, code=code)
     if rank == 1:                                        # kazanan klip: yeni klip kazanır, orijinal varyasyon olarak kalır
         gate.set_single_winner(sid, str(new), {"status": "refined", "lipsync_video_key": None, "final_video_key": None,
                                                "graded_video_key": None, "last_error": None})

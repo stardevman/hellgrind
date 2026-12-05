@@ -16,6 +16,13 @@ from app.models import Scene, Sequence, Variation
 router = APIRouter(tags=["finishing"])
 
 
+def ensure_not_upscaling(s: Session, scene_id) -> None:
+    """Kazanan klibi büyütülen sahnenin klibi değiştirilmez (yeni üretim, seçim, düzeltme, hazır video): bitince yeniden."""
+    if str(scene_id) in finishing.scenes_upscaling(s, [scene_id]):
+        sc = s.get(Scene, scene_id)
+        raise HTTPException(409, f"{sc.scene_code if sc else 'Sahne'} 1080p'ye büyütülüyor; bitince yeniden dene.")
+
+
 def _expected(total: float, expected_usd: float | None) -> None:
     if expected_usd is not None and total > float(expected_usd) + 0.01:
         raise HTTPException(409, f"Tahmin değişti: şimdi {total:.2f} $ (onaylanan {float(expected_usd):.2f} $); "

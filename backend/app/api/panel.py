@@ -315,8 +315,11 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                                          str(w.id)) for sc in scenes if (w := winners_of[sc.id]) is not None})
     from app.worker.dispatch import queued
     waiting = queued(ids)
+    from app.engine.finishing import scenes_upscaling
+    scaling = scenes_upscaling(s, ids)
     scenes_out = [{
         "id": str(sc.id), "scene_code": sc.scene_code, "status": sc.status, "queued": str(sc.id) in waiting, "engine": sc.engine,
+        "upscaling": str(sc.id) in scaling,
         "engine_label": fal_plan.ENGINE_TR.get(sc.engine or "", sc.engine), "engine_disabled": h3_disabled(sc.engine),
         "video_opts": sc.video_opts or {}, "fal_request": fal_request_view(sc.fal_request),
         "plan_approval": sc.plan_approval,

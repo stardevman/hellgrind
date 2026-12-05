@@ -1058,7 +1058,7 @@ function Pool({ sc }: { sc: Scene }) {
                 <Gates v={v} /></div>
               <div className="stack" style={{ gap: 4, justifyItems: "end" }}>
                 {v.rank === 1 ? <span className="tag ok">Kullanımda</span>
-                  : <button type="button" className="btn" disabled={busy} onClick={() => promote(v)}>Bunu kullan</button>}
+                  : <button type="button" className="btn" disabled={busy || sc.upscaling} onClick={() => promote(v)}>Bunu kullan</button>}
                 {needsUpscale(v) && v.video_url && (
                   <button type="button" className="btn ghost" aria-expanded={upFor === v.id} disabled={busy || frozen}
                     title={frozen ? FROZEN_TITLE : "Bu klibi 1080p'ye çıkar: uç nokta, tahmin ve kalan bütçe gösterilir; orijinal varyasyon olarak kalır"}
