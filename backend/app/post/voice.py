@@ -11,8 +11,11 @@ birlikte, böylece ses ya da metin değişince eskir). Uyuşmayan replik panelde
 
 Sekansın sesi kilitlenince görüntüsü henüz üretilmemiş çekimlerin süresi ve replik ofsetleri ölçülen sürelerden yeniden
 hesaplanır: giriş payı + replikler (aralarında boşlukla) + çıkış payı (scenes.duration_source = "voice"; panelde
-"sesten"). Kilitli sekansta replik değiştirilemez. Proje ayarı `voice_first` açıkken sesi kilitlenmemiş sekansta görüntü
-üretimi başlamaz (api/plan.py).
+"sesten"). Üst sınır çekimin video motorunun tek istekte ürettiği en uzun süredir (H3 Max 15, Seedance 2.5 30 sn).
+Replikler bir sahne kaydından bölündüyse (app/post/takes.py; kanalın params.take alanı) aralarındaki gerçek sessizlik
+korunur: aynı kayıttaki ardışık repliklerin arası kayıttaki kadardır; kayıt bir çekimden ötekine geçiyorsa aradaki
+sessizlik iki çekimin çıkış ve giriş paylarına yarı yarıya bölünür. Kilitli sekansta replik değiştirilemez. Proje ayarı
+`voice_first` açıkken sesi kilitlenmemiş sekansta görüntü üretimi başlamaz (api/plan.py).
 """
 import datetime as dt
 import json
@@ -34,7 +37,7 @@ PAD_IN_S = 0.4         # ilk replik çekimin başından bu kadar sonra başlar (
 GAP_S = 0.35           # replikler arası boşluk (rules.LINE_GAP_S ile aynı)
 PAD_OUT_S = 0.6        # son replikten sonra çekimin sonuna kalan pay (rules.LEAD_IN_S - PAD_IN_S)
 DRIFT_S = 0.5          # ölçülen süre ile çekimdeki yer arasındaki fark bunu aşarsa uyarı
-MIN_SHOT_S, MAX_SHOT_S = 2.0, 10.0      # sesten hesaplanan çekim süresinin sınırları (SceneIn ile aynı)
+MIN_SHOT_S, MAX_SHOT_S = 2.0, 10.0      # sesten hesaplanan çekim süresinin sınırları (motoru bilinmeyen çekimde üst sınır)
 PEAKS = 96             # dalga formundaki tepe sayısı
 DRIFT_TEXT = "Replik süresi çekimden belirgin farklı; görüntünün yeniden üretilmesi gerekebilir."
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg")
@@ -50,27 +53,90 @@ class VoiceNotReady(Exception):
 
 # ---------- süre hesabı (saf) ----------
 
-def retime(durations: list[float]) -> tuple[list[float], float]:
-    """Ölçülen replik sürelerinden ofsetler ve çekim süresi (sınırlanmadan): giriş payı + replikler + boşluklar + çıkış payı."""
-    offsets, at = [], PAD_IN_S
-    for d in durations:
+def retime(durations: list[float], gaps: list[float | None] | None = None, pad_in: float = PAD_IN_S,
+           pad_out: float = PAD_OUT_S) -> tuple[list[float], float]:
+    """Ölçülen replik sürelerinden ofsetler ve çekim süresi (sınırlanmadan): giriş payı + replikler + boşluklar + çıkış payı.
+    gaps: replikler arası boşluklar (len - 1; None olan GAP_S), pad_in / pad_out: çekimin giriş ve çıkış payı."""
+    offsets, at = [], float(pad_in)
+    for i, d in enumerate(durations):
+        if i:
+            gap = gaps[i - 1] if gaps and i - 1 < len(gaps) else None
+            at += GAP_S if gap is None else float(gap)
         offsets.append(round(at, 2))
-        at += float(d) + GAP_S
-    end = (at - GAP_S) if durations else PAD_IN_S
-    return offsets, round(end + PAD_OUT_S, 2)
+        at += float(d)
+    end = at if durations else float(pad_in)
+    return offsets, round(end + float(pad_out), 2)
 
 
-def clamp_shot(seconds: float) -> float:
-    return round(min(max(seconds, MIN_SHOT_S), MAX_SHOT_S), 2)
+def clamp_shot(seconds: float, hi: float = MAX_SHOT_S) -> float:
+    return round(min(max(seconds, MIN_SHOT_S), max(hi, MIN_SHOT_S)), 2)
 
 
-def slots(offsets: list[float], shot_s: float) -> list[float]:
+def max_shot_s(engine: str | None) -> float:
+    """Sesten hesaplanan çekim süresinin üst sınırı: motorun tek istekte ürettiği en uzun video (H3 Max 15, Seedance 2.5
+    30 sn); eski ya da bilinmeyen motorda MAX_SHOT_S."""
+    from app.engine.scene_parts import LIMIT_S
+    return float(LIMIT_S.get(engine or "", MAX_SHOT_S))
+
+
+def shot_limit(s, sc: Scene) -> float:
+    """Çekimin motoruna göre sesten hesaplanan sürenin üst sınırı."""
+    from app.engine.providers import route_engine
+    return max_shot_s(route_engine(sc, project_settings(s.get(Project, sc.project_id).settings)))
+
+
+def slots(offsets: list[float], shot_s: float, gaps: list[float | None] | None = None,
+          pad_out: float = PAD_OUT_S) -> list[float]:
     """Her repliğin çekimdeki yeri (sn): sonraki repliğin ofsetine (boşluk düşülerek) ya da çekimin sonundaki paya kadar."""
     out = []
     for i, start in enumerate(offsets):
-        end = offsets[i + 1] - GAP_S if i + 1 < len(offsets) else float(shot_s) - PAD_OUT_S
+        if i + 1 < len(offsets):
+            gap = gaps[i] if gaps and i < len(gaps) else None
+            end = offsets[i + 1] - (GAP_S if gap is None else float(gap))
+        else:
+            end = float(shot_s) - float(pad_out)
         out.append(round(max(0.0, end - start), 2))
     return out
+
+
+def take_of(t) -> dict | None:
+    """Repliğin bölündüğü sahne kaydı: {"key", "start", "end"} (kayıttaki yeri, sn) ya da None."""
+    take = ((t.params or {}).get("take") if t is not None else None) or None
+    return take if take and t.source == "upload" and take.get("key") else None
+
+
+def take_gap(a, b) -> float | None:
+    """İki ardışık replik aynı kayıttan bölündüyse aralarındaki gerçek sessizlik (sn); değilse None."""
+    x, y = take_of(a), take_of(b)
+    if x and y and x["key"] == y["key"] and float(y["start"]) >= float(x["end"]):
+        return round(float(y["start"]) - float(x["end"]), 2)
+    return None
+
+
+def shot_timing(lines: list, before=None, after=None) -> dict:
+    """Çekimin repliklerinin zamanlaması: boşluklar ve paylar. before / after: önceki çekimin son, sonraki çekimin ilk
+    repliği (kayıt çekimden çekime geçiyorsa aradaki sessizlik iki çekime yarı yarıya bölünür)."""
+    gaps = [take_gap(a, b) for a, b in zip(lines, lines[1:])]
+    lead = take_gap(before, lines[0]) if lines else None
+    tail = take_gap(lines[-1], after) if lines else None
+    return {"gaps": gaps, "pad_in": PAD_IN_S if lead is None else round(lead - round(lead / 2, 2), 2),
+            "pad_out": PAD_OUT_S if tail is None else round(tail / 2, 2)}
+
+
+def neighbours(per: list) -> list[tuple]:
+    """[(çekim, replikler)] sırasından her çekim için (önceki çekimin son, sonraki çekimin ilk repliği)."""
+    out = []
+    for i, (_, ts) in enumerate(per):
+        before = per[i - 1][1][-1] if i and per[i - 1][1] else None
+        after = per[i + 1][1][0] if i + 1 < len(per) and per[i + 1][1] else None
+        out.append((before, after))
+    return out
+
+
+def retime_lines(lines: list, before=None, after=None) -> tuple[list[float], float]:
+    """Ölçülmüş repliklerden (kanallar) ofsetler ve çekim süresi; sahne kaydından bölünenlerde gerçek duraklarla."""
+    timing = shot_timing(lines, before, after)
+    return retime([float(t.duration_s) for t in lines], timing["gaps"], timing["pad_in"], timing["pad_out"])
 
 
 def drifts(measured: float | None, slot: float) -> bool:
@@ -84,6 +150,14 @@ def parse_line_file(name: str) -> tuple[str, int] | None:
     if not m or int(m.group(2)) < 1:
         return None
     return m.group(1).upper(), int(m.group(2))
+
+
+def parse_take_file(name: str) -> str | None:
+    """Birden çok repliği taşıyan kayıt: "S001_SH01.wav" (çekimin bütün replikleri) -> "S001_SH01", "S001.wav" (sahnenin
+    bütün çekimleri) -> "S001". Tanınmazsa None."""
+    import re
+    m = re.fullmatch(r"(s\d{3}(?:_sh\d{2})?)\.(wav|mp3|m4a|aac|flac|ogg)", name.strip(), re.IGNORECASE)
+    return m.group(1).upper() if m else None
 
 
 # ---------- dalga formu ----------
@@ -163,12 +237,15 @@ def media(key: str | None) -> str | None:
     return f"/api/media?key={key}" if key else None
 
 
-def shot_state(s, sc: Scene, names: dict, engine: str | None = None) -> dict:
-    lines = dialogue(s, sc.id)
+def shot_state(s, sc: Scene, names: dict, engine: str | None = None, lines: list | None = None, before=None,
+               after=None, limit: float | None = None) -> dict:
+    lines = dialogue(s, sc.id) if lines is None else lines
     measured = [float(t.duration_s) if t.file_key and t.duration_s else None for t in lines]
     offsets = [float(t.start_offset_s) for t in lines]
-    room = slots(offsets, float(sc.duration_s or 0))
-    voice_s = retime(measured)[1] if lines and all(m is not None for m in measured) else None
+    timing = shot_timing(lines, before, after)
+    room = slots(offsets, float(sc.duration_s or 0), timing["gaps"], timing["pad_out"])
+    voice_s = retime_lines(lines, before, after)[1] if lines and all(m is not None for m in measured) else None
+    limit = shot_limit(s, sc) if limit is None else limit
     video = has_video(s, sc)
     out_lines = []
     for i, (t, m, slot) in enumerate(zip(lines, measured, room), start=1):
@@ -178,18 +255,20 @@ def shot_state(s, sc: Scene, names: dict, engine: str | None = None) -> dict:
             "final": t.source == "upload", "engine": engine_of(t), "url": media(t.file_key), "duration_s": m,
             "start_offset_s": round(float(t.start_offset_s), 2), "slot_s": slot, "drift": drifts(m, slot),
             "filename": (t.params or {}).get("filename"), "version": t.version, "check": check_view(t),
-            "outdated": bool(engine and outdated(t, engine))})
+            "take": bool(take_of(t)), "outdated": bool(engine and outdated(t, engine))})
     drift = voice_s is not None and abs(voice_s - float(sc.duration_s or 0)) > DRIFT_S
     return {"scene_id": str(sc.id), "scene_code": sc.scene_code, "heading": (sc.script_text or "").split("\n")[0],
             "description": sc.description, "duration_s": round(float(sc.duration_s or 0), 2),
             "duration_source": getattr(sc, "duration_source", None) or "script", "voice_s": voice_s,
-            "voice_clamped": clamp_shot(voice_s) if voice_s is not None else None, "has_video": video,
+            "voice_clamped": clamp_shot(voice_s, limit) if voice_s is not None else None, "max_s": limit,
+            "has_video": video,
             "status": sc.status, "drift": drift, "drift_text": DRIFT_TEXT if drift and video else None,
             "lines": out_lines}
 
 
 def state(s, project_id) -> dict:
     """Ses sayfasının verisi: sekanslar (kilit), çekimler (süreler) ve replikler (kaynak, süre, yer)."""
+    from app.engine.providers import route_engine
     from app.post.pipeline import effective_tts_engine
     p = s.get(Project, project_id)
     cfg = project_settings(p.settings)
@@ -199,7 +278,9 @@ def state(s, project_id) -> dict:
     scenes = list(s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)))
     groups = []
     for q in seqs + [None]:
-        shots = [shot_state(s, sc, names, engine) for sc in scenes if (sc.sequence_id == (q.id if q else None))]
+        per = [(sc, dialogue(s, sc.id)) for sc in scenes if (sc.sequence_id == (q.id if q else None))]
+        shots = [shot_state(s, sc, names, engine, ts, before, after, max_shot_s(route_engine(sc, cfg)))
+                 for (sc, ts), (before, after) in zip(per, neighbours(per))]
         if q is None and not shots:
             continue
         groups.append({"id": str(q.id) if q else None, "code": q.code if q else "", "title": q.title if q else "Sekanssız",
@@ -285,17 +366,23 @@ def check_view(t: AudioTrack) -> dict | None:
     return {"ok": c["ok"], "cer": c["cer"], "heard": c["heard"]} if c else None
 
 
-def heard(file_key: str, text: str) -> str:
-    """Ses dosyasının yazıya dökümü, içerik-adresli önbellekle (asr/{özet}.json: dosya, model ve dil)."""
+def heard(file_key: str, text: str, parts: bool = False) -> str:
+    """Ses dosyasının yazıya dökümü, içerik-adresli önbellekle (asr/{özet}.json: dosya, model ve dil). parts: kayıt
+    sessizliklerinden parçalanıp parça parça dökülür (uzun kayıtlar, eşleme; app/post/takes.chunks)."""
     from app.quality import asr
     lang = asr.lang_for(text)
-    key = f"asr/{stable_hash([file_key, asr.MODEL_ID, lang])}.json"
+    key = f"asr/{stable_hash([file_key, asr.MODEL_ID, lang] + (['parts'] if parts else []))}.json"
     if storage.exists(key):
         return json.loads(storage.read_bytes(key))["text"]
     os.makedirs(settings.work_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=settings.work_dir) as tmp:
-        result = asr.transcribe(storage.download(file_key, os.path.join(tmp, "a" + os.path.splitext(file_key)[1])),
-                                settings.quality_model_dir, lang)
+        path = storage.download(file_key, os.path.join(tmp, "a" + os.path.splitext(file_key)[1]))
+        if parts:
+            from app.post import takes
+            result = " ".join(x for x in (asr.transcribe(c, settings.quality_model_dir, lang).strip()
+                                          for c in takes.chunks(path, tmp)) if x)
+        else:
+            result = asr.transcribe(path, settings.quality_model_dir, lang)
     storage.client().put_object(Bucket=settings.s3_bucket, Key=key, ContentType="application/json",
                                 Body=json.dumps({"text": result, "model": asr.MODEL_ID, "lang": lang},
                                                 ensure_ascii=False).encode())
@@ -357,23 +444,40 @@ def lock(s, seq: Sequence) -> dict:
     if stale:                  # kurgu yeni modelin sesiyle yapılır; eski sesin süresine kilitlemek kaymaya yol açar
         raise VoiceNotReady(f"{stale} replik önceki ses modeliyle ya da diliyle seslendirildi; önce geçici sesleri yeniden üretin.")
     retimed, drift, clamped = [], [], []
-    for sc, ts in per:
+    for (sc, ts), (before, after) in zip(per, neighbours(per)):
         if not ts:
             continue
-        offsets, total = retime([float(t.duration_s) for t in ts])
+        offsets, total = retime_lines(ts, before, after)
         if has_video(s, sc):
             if abs(total - float(sc.duration_s or 0)) > DRIFT_S:
                 drift.append(sc.scene_code)
             continue
         for t, off in zip(ts, offsets):
             t.start_offset_s = off
-        if clamp_shot(total) != total:
+        limit = shot_limit(s, sc)
+        if clamp_shot(total, limit) != total:
             clamped.append(sc.scene_code)
-        sc.duration_s, sc.duration_source = clamp_shot(total), "voice"
+        sc.duration_s, sc.duration_source = clamp_shot(total, limit), "voice"
         retimed.append(sc.scene_code)
     seq.voice_locked_at = dt.datetime.now(dt.timezone.utc)
     return {"locked": True, "locked_at": seq.voice_locked_at.timestamp(), "retimed": retimed, "drift": drift,
             "clamped": clamped}
+
+
+def adopt(s, line: AudioTrack, file_key: str, duration_s: float, params: dict) -> AudioTrack:
+    """Final kaydı repliğin yerine koyar; PUT /scenes/{id}/audio (source: upload, replaces) ile aynı kayıt: yeni sürüm,
+    eski kanal kapanır, karakter, metin, duygu ve ofset aynen kalır, repliğin senaryodaki kimliği (line_hash) taşınır."""
+    versions = s.scalars(select(AudioTrack.version).where(AudioTrack.scene_id == line.scene_id,
+                                                          AudioTrack.kind == "dialogue")).all()
+    line.is_active = False
+    track = AudioTrack(scene_id=line.scene_id, character_id=line.character_id, kind="dialogue", source="upload",
+                       text=line.text, emotion=line.emotion, params={**params, "line_hash": line_hash(line)},
+                       content_hash=stable_hash({"kind": "dialogue", "source": "upload", "file_key": file_key,
+                                                 "text": line.text, "character": str(line.character_id)}),
+                       file_key=file_key, duration_s=duration_s, start_offset_s=line.start_offset_s,
+                       gain_db=line.gain_db, is_active=True, version=max(versions, default=0) + 1)
+    s.add(track)
+    return track
 
 
 def unlock(s, seq: Sequence) -> dict:

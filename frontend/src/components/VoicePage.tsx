@@ -2,7 +2,8 @@
 /* Ses sayfası (ses-önce akışı): sektörde diyalog animasyondan önce kaydedilir; çekim süresi ve tempo sesten çıkar. Solda
    replikler sekans ve çekim başlıkları altında (karakter, metin, kaynak rozeti, dalga formu, oynat, ölçülen süre ile
    çekimdeki yeri; fark 0,5 sn'yi aşarsa amber uyarı). Sağda toplu yükleme: S001_SH01_2.wav biçimindeki dosyalar repliğe
-   kendiliğinden eşlenir, eşlenemeyenler elle atanır. Sekansın sesi kilitlenince replik düzenleme kapanır ve görüntüsü
+   kendiliğinden eşlenir; öteki kayıtlar adından ya da içeriğinden (sunucu yazıya döker) bir repliğe ya da sahne kaydı
+   olarak ardışık repliklere eşlenir (sahne kaydı sessizliklerden bölünür); emin olunmayanlar elle atanır. Sekansın sesi kilitlenince replik düzenleme kapanır ve görüntüsü
    üretilmemiş çekimlerin süresi sesten hesaplanır; kilit ve kilidin açılması onay ister. Planlayıcı değişmez: görüntüsü
    üretilmiş çekimde süre farkı yalnızca uyarıdır. Altta "Anlatım ve dış sesler": hazır ses dosyaları (dış seslendirme,
    müzik, efekt, ortam) sekansın zaman çizelgesine yerleştirilir; hiçbir çekim yeniden üretilmez, yalnızca film
@@ -12,9 +13,10 @@ import useSWR from "swr";
 import { api, fetcher } from "@/lib/api";
 import { POLL_MS, usePanel } from "@/lib/panel";
 import { clock } from "@/lib/text";
-import type { VoiceLine, VoiceLockResult, VoiceSequence, VoiceShot, VoiceState, VoiceUpload } from "@/lib/types";
+import type { VoiceLine, VoiceLockResult, VoiceProposal, VoiceSequence, VoiceShot, VoiceState, VoiceTakeResult, VoiceUpload } from "@/lib/types";
 import { TRACK_KIND_TR } from "@/lib/timeline";
-import { assignable, checkBadge, DRIFT_TEXT, matchFiles, mismatchText, secTr, sourceBadge, uploadBody, type Matched } from "@/lib/voice";
+import { checkBadge, DRIFT_TEXT, matchFiles, mismatchText, needsMatch, proposalTarget, secTr, sourceBadge, targets, uploadBody,
+  type Assigned, type Target } from "@/lib/voice";
 import { Icon } from "./icons";
 import { NoteBox, Panel, Section, UploadForm } from "./ui";
 
@@ -124,25 +126,67 @@ function LockDialog({ seq, onCancel, onConfirm }: { seq: VoiceSequence; onCancel
   );
 }
 
-/** Toplu yükleme: sürükle-bırak ya da dosya seç; adı biçime uyanlar eşlenir, kalanlar elle atanır. */
-function BulkUpload({ state, send }: { state: VoiceState; send: (items: Matched[]) => Promise<void> }) {
-  const { busy } = usePanel();
+/** Toplu yükleme: sürükle-bırak ya da dosya seç. S001_SH01_2 adlı dosyalar burada eşlenir; öteki ses dosyaları önce
+    yüklenir, sunucu onları adından ya da içeriğinden (yazıya döküp) bir repliğe ya da ardışık replik dizisine (sahne
+    kaydı, sessizliklerden bölünür) eşler. Emin olunmayan öneri elle seçime düşer, seçili gelir. */
+function BulkUpload({ state, send }: { state: VoiceState; send: (items: Assigned[]) => Promise<void> }) {
+  const { projectId, busy, note } = usePanel();
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
-  const [manual, setManual] = useState<Record<number, string>>({});
-  const { matched, unmatched } = useMemo(() => matchFiles(files, state), [files, state]);
-  const options = useMemo(() => assignable(state), [state]);
+  const [manual, setManual] = useState<Map<File, string>>(new Map());
+  const [ups, setUps] = useState<Map<File, VoiceUpload>>(new Map());
+  const [proposals, setProposals] = useState<Map<File, VoiceProposal>>(new Map());
+  const [matching, setMatching] = useState(0);
+  const asked = useRef(new Set<File>());
+  const local = useMemo(() => matchFiles(files.filter((f) => !needsMatch(f)), state), [files, state]);
+  const options = useMemo(() => targets(state), [state]);
+  useEffect(() => {                                   // yeni dosyalar: yükle, sonra sunucuya eşlet
+    const fresh = files.filter((f) => needsMatch(f) && !asked.current.has(f));
+    if (!fresh.length || !projectId) return;
+    fresh.forEach((f) => asked.current.add(f));
+    setMatching((n) => n + fresh.length);
+    void (async () => {
+      try {
+        const done = new Map<File, VoiceUpload>();
+        for (const f of fresh) done.set(f, await api.upload<VoiceUpload>(`/projects/${projectId}/voice/upload?filename=${encodeURIComponent(f.name)}`, f));
+        setUps((m) => new Map([...m, ...done]));
+        const r = await api.post<{ files: VoiceProposal[] }>(`/projects/${projectId}/voice/match`,
+          { files: fresh.map((f) => ({ key: done.get(f)!.key, filename: f.name })) });
+        setProposals((m) => new Map([...m, ...fresh.map((f, i) => [f, r.files[i]] as const)]));
+      } catch (err) {
+        note("voice", (err as Error).message, "err");
+        setFiles((list) => list.filter((f) => !fresh.includes(f)));
+      } finally {
+        setMatching((n) => n - fresh.length);
+      }
+    })();
+  }, [files, projectId, note]);
   const add = (list: FileList | null) => { if (list?.length) { setFiles((f) => [...f, ...Array.from(list)]); } };
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); };
-  const assigned: Matched[] = unmatched.flatMap((u, i) => {
-    const o = options.find((x) => x.value === manual[i]);
-    return o ? [{ file: u.file, line: o.line, shot: o.shot }] : [];
+  const matched: Assigned[] = [...local.matched.map((m) => ({ file: m.file, target: { value: m.line.track_id, label: "", lines: [{ line: m.line, shot: m.shot }] } })),
+    ...files.flatMap((f) => {
+      const p = proposals.get(f), t = p && p.sure ? proposalTarget(p, state) : null;
+      return t ? [{ file: f, up: ups.get(f), target: t }] : [];
+    })];
+  const unmatched = [...local.unmatched.map((u) => ({ file: u.file, reason: u.reason, suggested: null as Target | null })),
+    ...files.flatMap((f) => {
+      const p = proposals.get(f);
+      if (!p || (p.sure && proposalTarget(p, state))) return [];
+      const t = proposalTarget(p, state);
+      return [{ file: f, reason: t ? "emin değil" : p.reason ?? "eşlenemedi", suggested: t }];
+    })];
+  const choice = (u: (typeof unmatched)[number]) => manual.get(u.file) ?? u.suggested?.value ?? "";
+  const assigned: Assigned[] = unmatched.flatMap((u) => {
+    const t = [u.suggested, ...options].find((o) => o && o.value === choice(u));
+    return t ? [{ file: u.file, up: ups.get(u.file), target: t }] : [];
   });
-  const go = async (items: Matched[]) => {
+  const go = async (items: Assigned[]) => {
     await send(items);
     setFiles((f) => f.filter((file) => !items.some((m) => m.file === file)));
-    setManual({});
+    setManual(new Map());
   };
+  const shown = (t: Target) => t.lines.length > 1 ? t.label
+    : <><b className="mono">{t.lines[0].shot.scene_code} · {t.lines[0].line.n}</b> {t.lines[0].line.character || "Anlatıcı"}: {t.lines[0].line.text}</>;
   return (
     <div className="stack">
       <label className={`drop${over ? " over" : ""}`} data-tour="voice-upload"
@@ -152,12 +196,12 @@ function BulkUpload({ state, send }: { state: VoiceState; send: (items: Matched[
         <span className="faint small">ya da tıklayıp seç</span>
         <input type="file" multiple accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,audio/*" hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
       </label>
+      {matching > 0 && <p className="faint small" role="status">Eşleniyor ({matching})…</p>}
       {matched.length > 0 && (
         <div className="stack">
           <h3 className="small">Eşlenen ({matched.length})</h3>
           <ul className="vu-list">{matched.map((m) => (
-            <li key={m.file.name + m.line.track_id}><span className="mono">{m.file.name}</span><Icon.chevron />
-              <span><b className="mono">{m.shot.scene_code} · {m.line.n}</b> {m.line.character || "Anlatıcı"}: {m.line.text}</span></li>
+            <li key={m.file.name + m.target.value}><span className="mono">{m.file.name}</span><Icon.chevron /><span>{shown(m.target)}</span></li>
           ))}</ul>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void go(matched)}>Eşlenenleri yükle ({matched.length})</button>
         </div>
@@ -168,15 +212,17 @@ function BulkUpload({ state, send }: { state: VoiceState; send: (items: Matched[
           <ul className="vu-list">{unmatched.map((u, i) => (
             <li key={u.file.name + i} className="col">
               <span><span className="mono">{u.file.name}</span> <span className="faint small">· {u.reason}</span></span>
-              <select aria-label={`${u.file.name} hangi repliğe`} value={manual[i] ?? ""} onChange={(e) => setManual({ ...manual, [i]: e.target.value })}>
+              <select aria-label={`${u.file.name} hangi repliğe`} value={choice(u)}
+                onChange={(e) => setManual(new Map(manual).set(u.file, e.target.value))}>
                 <option value="">Replik seç…</option>
+                {u.suggested && !options.some((o) => o.value === u.suggested!.value) && <option value={u.suggested.value}>{u.suggested.label}</option>}
                 {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </li>
           ))}</ul>
           <div className="row">
             <button type="button" className="btn" disabled={busy || !assigned.length} onClick={() => void go(assigned)}>Atananları yükle ({assigned.length})</button>
-            <button type="button" className="btn ghost" onClick={() => { setFiles((f) => f.filter((file) => !unmatched.some((u) => u.file === file))); setManual({}); }}>Listeyi temizle</button>
+            <button type="button" className="btn ghost" onClick={() => { setFiles((f) => f.filter((file) => !unmatched.some((u) => u.file === file))); setManual(new Map()); }}>Listeyi temizle</button>
           </div>
         </div>
       )}
@@ -268,15 +314,22 @@ export function VoicePage() {
     a.onended = () => setPlaying(null);
     void a.play().then(() => setPlaying(line.track_id)).catch(() => setPlaying(null));
   };
-  const send = (items: Matched[]) => act(async () => {
+  const send = (items: Assigned[]) => act(async () => {
     const done: string[] = [];
     for (const m of items) {
-      const up = await api.upload<VoiceUpload>(`/projects/${projectId}/voice/upload?filename=${encodeURIComponent(m.file.name)}`, m.file);
-      await api.put(`/scenes/${m.shot.scene_id}/audio`, uploadBody(m.line, up.key, up.filename));
-      done.push(`${m.shot.scene_code} · ${m.line.n}`);
+      const up = m.up ?? await api.upload<VoiceUpload>(`/projects/${projectId}/voice/upload?filename=${encodeURIComponent(m.file.name)}`, m.file);
+      const [first] = m.target.lines;
+      if (m.target.lines.length === 1) {
+        await api.put(`/scenes/${first.shot.scene_id}/audio`, uploadBody(first.line, up.key, up.filename));
+        done.push(`${first.shot.scene_code} · ${first.line.n}`);
+      } else {                                        // sahne kaydı: sessizliklerden bölünür, parçalar sırayla repliklere
+        await api.post<VoiceTakeResult>(`/projects/${projectId}/voice/take`,
+          { key: up.key, filename: up.filename, track_ids: m.target.lines.map((x) => x.line.track_id) });
+        done.push(`${m.file.name} → ${m.target.lines.length} replik`);
+      }
     }
     await mutate();
-    note("voice", `Final kayıt yüklendi: ${done.join(", ")}. Görüntü yeniden üretilmez; üretilmiş çekimlerde yalnızca ses ve montaj çalışır.`, "ok");
+    note("voice", `Final kayıt yüklendi: ${done.join(", ")}.`, "ok");
   }, "voice").then(() => undefined);
   const removeLine = (line: VoiceLine, shot: VoiceShot) => act(async () => {
     await api.del(`/scenes/${shot.scene_id}/audio/${line.track_id}`);
@@ -287,7 +340,7 @@ export function VoicePage() {
     const r = await api.post<VoiceLockResult>(`/sequences/${q.id}/voice-lock`, { locked: !q.locked });
     await mutate();
     note("voice", r.locked
-      ? `${r.code} sesi kilitlendi.${r.retimed?.length ? ` Süresi sesten hesaplanan: ${r.retimed.join(", ")}.` : ""}${r.drift?.length ? ` Görüntüsü üretilmiş ve süresi farklı (uyarı): ${r.drift.join(", ")}.` : ""}${r.clamped?.length ? ` 2–10 sn sınırına çekilen: ${r.clamped.join(", ")}.` : ""}`
+      ? `${r.code} sesi kilitlendi.${r.retimed?.length ? ` Süresi sesten hesaplanan: ${r.retimed.join(", ")}.` : ""}${r.drift?.length ? ` Görüntüsü üretilmiş ve süresi farklı (uyarı): ${r.drift.join(", ")}.` : ""}${r.clamped?.length ? ` Süre sınırına çekilen: ${r.clamped.join(", ")}.` : ""}`
       : `${r.code} ses kilidi açıldı; replikler düzenlenebilir.`, "ok");
   }, "voice");
   const c = st.counts;
@@ -322,7 +375,7 @@ export function VoicePage() {
             </header>
             {q.shots.map((shot) => (
               <ShotBlock key={shot.scene_id} shot={shot} locked={q.locked} playing={playing} play={play}
-                upload={(line, sh, file) => void send([{ file, line, shot: sh }])} remove={(line, sh) => void removeLine(line, sh)} />
+                upload={(line, sh, file) => void send([{ file, target: { value: line.track_id, label: "", lines: [{ line, shot: sh }] } }])} remove={(line, sh) => void removeLine(line, sh)} />
             ))}
           </section>
         ))}
@@ -334,7 +387,11 @@ export function VoicePage() {
         </div>
         <Section title="Ayrıntı" open={false}>
           <div className="stack">
-          <p className="faint small">Dosya adı S001_SH01_2.wav biçimindeyse repliğe kendiliğinden eşlenir.</p>
+          <p className="faint small">
+            S001_SH01_2.wav adlı dosya o repliğe eşlenir. Başka adlı kayıt adındaki karakter ve sıradan ya da içeriğinden
+            eşlenir. Birden çok repliği taşıyan kayıt (S001.wav, S001_SH01.wav ya da bir sahnenin tamamı) sessizliklerden
+            bölünür; aradaki duraklar çekim süresinde korunur.
+          </p>
           <p className="faint small">
             Ölçülen süre ile repliğin çekimdeki yeri karşılaştırılır; fark {String(st.pads.drift).replace(".", ",")} saniyeyi aşarsa
             amber uyarı çıkar. Kilitte çekim süresi: {String(st.pads.in).replace(".", ",")} sn giriş payı + replikler (aralarında {String(st.pads.gap).replace(".", ",")} sn)

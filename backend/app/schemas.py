@@ -392,6 +392,21 @@ class VoiceLockIn(BaseModel):
     locked: bool                                     # true: sekansın sesi kilitlenir; false: kilit açılır
 
 
+class VoiceFileIn(BaseModel):
+    key: str = Field(..., max_length=300)            # POST /projects/{id}/voice/upload yanıtındaki anahtar
+    filename: str = Field(..., max_length=200)
+
+
+class VoiceMatchIn(BaseModel):
+    """Yüklenmiş kayıtları repliklere eşleme (yalnızca öneri; hiçbir şey değişmez)."""
+    files: list[VoiceFileIn] = Field(..., min_length=1, max_length=200)
+
+
+class VoiceTakeIn(VoiceFileIn):
+    """Birden çok repliği taşıyan kayıt: sessizliklerden bölünür, parçalar sırayla repliklerin yerine geçer."""
+    track_ids: list[UUID] = Field(..., min_length=1, max_length=50)
+
+
 class FpsLockIn(BaseModel):
     fps: Literal["23.976", "24", "25"] | None        # None: kilit kapalı (çekimler kaynak hızında)
 

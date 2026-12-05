@@ -28,6 +28,7 @@ MODULES = (projects, scenes, methods, grade, sequences, storyboard, assets, styl
            series, overlays, editing)
 READ_ONLY_POSTS = {"preview_style",          # POST ama hiçbir şey yazmaz: karar değildir
                    "estimate",               # tahmini maliyet: yalnızca hesap
+                   "match_files",            # kayıt eşleme önerisi: karar yükleme anında (voice_upload, voice_take)
                    "delete_project",         # olayın bağlı olduğu proje silinir; kayıt da CASCADE ile gider
                    "add_note", "decide",     # müşterinin belirteçli uçları: kürasyon olayını kendileri yazar (curation.record)
                    "create_series", "create_season"}   # yapı: projesi yok; kararlar bölüm eylemlerinde kaydedilir

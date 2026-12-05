@@ -669,10 +669,14 @@ export interface VoiceLine {
   check: { ok: boolean; cer: number; heard: string } | null;
   /** Şu anki motorla ama önceki modelle ya da dille seslendirildi (ör. ElevenLabs modeli değişti); yeniden üretilmeli. */
   outdated?: boolean;
+  /** Sahne kaydından bölündü: çekim süresinde kayıttaki gerçek duraklar korunur. */
+  take?: boolean;
 }
 export interface VoiceShot {
   scene_id: string; scene_code: string; heading: string; description: string | null; duration_s: number;
   duration_source: "script" | "voice"; voice_s: number | null; voice_clamped: number | null; has_video: boolean;
+  /** Sesten hesaplanan sürenin üst sınırı: çekimin video motorunun tek istekte ürettiği en uzun süre. */
+  max_s?: number;
   status: string; drift: boolean; drift_text: string | null; lines: VoiceLine[];
 }
 export interface VoiceSequence {
@@ -691,7 +695,14 @@ export interface VoiceState {
 /** POST /sequences/{id}/voice-lock. */
 export interface VoiceLockResult { sequence_id: string; code: string; locked: boolean; locked_at: number | null; retimed?: string[]; drift?: string[]; clamped?: string[] }
 /** POST /projects/{id}/voice/upload. */
-export interface VoiceUpload { key: string; duration_s: number; filename: string; match: { scene_code?: string; n?: number } }
+export interface VoiceUpload { key: string; duration_s: number; filename: string; match: { scene_code?: string; n?: number }; take?: string | null }
+/** POST /projects/{id}/voice/match: kaydın önerilen yeri (addan ya da içerikten); "take" birden çok replik, bölünür. */
+export interface VoiceProposal {
+  key: string; filename: string; kind: "line" | "take" | "none"; sure: boolean; via: "name" | "voice" | null;
+  cer: number | null; heard: string | null; reason: string | null;
+  lines: { track_id: string; scene_id: string; scene_code: string; n: number; character: string | null; text: string }[];
+}
+export interface VoiceTakeResult { lines: { track_id: string; scene_code: string; duration_s: number }[] }
 
 /* ---------- müşteri onay döngüsü ---------- */
 

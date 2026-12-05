@@ -1,6 +1,6 @@
 /* Ses-önce akışı: replik listesi, toplu yüklemede dosya adı eşleştirme ve süre denetimi (saf fonksiyonlar,
    tests/voice.test.ts). Diyalog animasyondan önce kaydedilir; çekim süresi ve tempo sesten çıkar. */
-import type { VoiceLine, VoiceShot, VoiceState } from "./types";
+import type { VoiceLine, VoiceProposal, VoiceShot, VoiceState, VoiceUpload } from "./types";
 
 /** Ölçülen replik süresi ile çekimdeki yeri arasındaki fark bunu aşarsa amber uyarı. */
 export const DRIFT_S = 0.5;
@@ -44,7 +44,7 @@ export const secTr = (x: number | null | undefined) => x == null ? "—" : `${Nu
 
 /** Kaynak rozeti: final (yüklendi) ya da geçici (Okur / espeak / ElevenLabs / ton; henüz sentezlenmediyse "seslendirilmedi"). */
 export function sourceBadge(line: VoiceLine): { text: string; tone: "ok" | "warn" | ""; title: string } {
-  if (line.final) return { text: "Final", tone: "ok", title: `Yüklendi${line.filename ? `: ${line.filename}` : ""}` };
+  if (line.final) return { text: "Final", tone: "ok", title: `${line.take ? "Sahne kaydından" : "Yüklendi"}${line.filename ? `: ${line.filename}` : ""}` };
   const engine = ({ okur: "Okur", elevenlabs: "ElevenLabs", espeak: "espeak", tone: "ton" } as Record<string, string>)[line.engine ?? ""] ?? null;
   if (engine && line.outdated) return { text: `Eski model: ${engine}`, tone: "warn",
     title: "Önceki ses modeliyle ya da diliyle seslendirildi; Geçici sesleri üret yeni modelle yeniden seslendirir" };
@@ -75,6 +75,51 @@ export function assignable(state: VoiceState): { value: string; label: string; l
     label: `${shot.scene_code} · ${line.n} · ${line.character || "Anlatıcı"}: ${(line.text || "").slice(0, 48)}${(line.text || "").length > 48 ? "…" : ""}`,
   }))));
 }
+
+/** Kaydın gideceği yer: tek replik ya da birden çok replik (sahne kaydı; sunucuda sessizliklerden bölünür). */
+export interface Slot { line: VoiceLine; shot: VoiceShot }
+export interface Target { value: string; label: string; lines: Slot[] }
+export interface Assigned { file: File; up?: VoiceUpload; target: Target }
+
+const lineTarget = (o: { value: string; label: string; line: VoiceLine; shot: VoiceShot }): Target =>
+  ({ value: o.value, label: o.label, lines: [{ line: o.line, shot: o.shot }] });
+const takeLabel = (lines: Slot[]) => {
+  const a = lines[0], b = lines[lines.length - 1];
+  return `${a.shot.scene_code} · ${a.line.n} – ${b.shot.scene_code} · ${b.line.n} (${lines.length} replik)`;
+};
+
+/** Elle atama hedefleri: replikler, sonra birden çok replikli çekimler ve sahneler (bütün kayıt bölünür). */
+export function targets(state: VoiceState): Target[] {
+  const out = assignable(state).map(lineTarget);
+  for (const q of state.sequences.filter((x) => !x.locked)) {
+    const slots = (shots: VoiceShot[]) => shots.flatMap((shot) => shot.lines.map((line) => ({ line, shot })));
+    for (const shot of q.shots.filter((x) => x.lines.length > 1)) {
+      out.push({ value: `take:${shot.scene_code}`, label: `${shot.scene_code} · bütün çekim (${shot.lines.length} replik)`, lines: slots([shot]) });
+    }
+    for (const code of [...new Set(q.shots.map((x) => x.scene_code.slice(0, 4)))]) {
+      const shots = q.shots.filter((x) => x.scene_code.startsWith(`${code}_`));
+      const lines = slots(shots);
+      if (lines.length > 1 && shots.filter((x) => x.lines.length).length > 1) {
+        out.push({ value: `take:${code}`, label: `${code} · bütün sahne (${lines.length} replik)`, lines });
+      }
+    }
+  }
+  return out;
+}
+
+/** Sunucunun eşleme önerisi (POST /voice/match) hedef olarak; replikler artık atanamıyorsa (kilit, değişiklik) null. */
+export function proposalTarget(p: VoiceProposal, state: VoiceState): Target | null {
+  if (!p.lines.length) return null;
+  const all = new Map(assignable(state).map((o) => [o.value, o]));
+  const found = p.lines.map((x) => all.get(x.track_id));
+  if (found.some((o) => !o)) return null;
+  const slots = found.map((o) => ({ line: o!.line, shot: o!.shot }));
+  if (slots.length === 1) return lineTarget(found[0]!);
+  return { value: `take:${slots.map((x) => x.line.track_id).join(",")}`, label: takeLabel(slots), lines: slots };
+}
+
+/** Sunucuya gidecek dosyalar: ses dosyası ama adı S001_SH01_2 biçiminde değil (adı ya da içeriğiyle eşlenir). */
+export const needsMatch = (f: File) => !parseLineFile(f.name) && AUDIO_EXT.some((e) => f.name.toLowerCase().endsWith(e));
 
 /** PUT /scenes/{id}/audio gövdesi: final kayıt repliğin yerine geçer (karakter, metin ve ofset aynen kalır). */
 export const uploadBody = (line: VoiceLine, key: string, filename: string) => ({

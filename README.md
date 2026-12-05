@@ -465,17 +465,43 @@ Sektörde diyalog animasyondan önce kaydedilir; çekim süresi ve tempo sesten 
   - Model 19 M etkin parametreli, int8 ONNX (~56 MB), CPU'da gerçek zamanın ~14 katı hızlıdır; çalıştırıcısı repodadır
     (`app/quality/duyu`, değiştirilmeden alındı).
 - **Toplu yükleme:** dosyalar sürükle-bırak ile, birden çok seçilebilir.
-  - Adı `S001_SH01_2.wav` biçimindeki dosya o çekimin 2. repliğine kendiliğinden eşlenir; eşlenemeyenler ayrı listede elle atanır.
+  - Adı `S001_SH01_2.wav` biçimindeki dosya o çekimin 2. repliğine kendiliğinden eşlenir.
+  - Öteki ses dosyaları yüklenir ve sunucuya eşletilir (`POST /api/projects/{id}/voice/match`, yalnızca öneri,
+    hiçbir şey değişmez; `app/post/voice_match.py`):
+    - Ad: `S001_SH01.wav` çekimin, `S001.wav` sahnenin bütün replikleri (sahne kaydı). Adında karakter adı ve sıra
+      numarası varsa (`ayse_03.wav`) karakterin 3. repliği öneri olur.
+    - İçerik: kayıt sessizliklerinden parçalanıp parça parça yerelde yazıya dökülür (Duyu-small; uzun kayıt tek
+      seferde belirgin kötü dökülür) ve tek tek repliklerle ya da aynı sekansın ardışık replik dizileriyle
+      karşılaştırılır. Ön eleme kelime gövdesiyle (ilk 4 harf: ekler ve döküm hataları adayı düşürmez), karar harf
+      hata oranıyladır. En iyi aday birden çok replikse kayıt sahne kaydıdır. Adı geçen karakterin dosyasında tek
+      replik adayları o karakterinkilerdir; içerik addan önce gelir, içerik anlaşılmazsa ad yedek öneridir.
+    - Bir replik en çok bir dosyaya önerilir. Zayıf (harf hatası %30'dan çok) ya da ikinci adaydan belirgin iyi
+      olmayan öneri "emin değil" olarak elle seçime düşer, seçili gelir. Ses denetimi kapalıysa ya da model yoksa
+      yalnızca addan eşlenir.
+  - Eşlenemeyenler ayrı listede elle atanır: replik, birden çok replikli çekim ("bütün çekim") ya da sahne ("bütün
+    sahne") seçilebilir.
   - Dosya önce `POST /api/projects/{id}/voice/upload?filename=…` ile içerik-adresli depoya gider, süresi ölçülür.
-  - Sonra mevcut `PUT /api/scenes/{id}/audio` (`source: upload`, `replaces: replik`) ile repliğin yerine geçer.
+  - Tek replik mevcut `PUT /api/scenes/{id}/audio` (`source: upload`, `replaces: replik`) ile repliğin yerine geçer.
   - Senaryo yeniden işlenince final kayıt korunur (`params.line_hash`).
+- **Sahne kaydı** (`POST /api/projects/{id}/voice/take {key, filename, track_ids}`, kürasyon `voice_take`;
+  `app/post/takes.py`): birden çok repliği taşıyan tek kayıt sessizliklerden replik sayısı kadar parçaya bölünür ve
+  parçalar film sırasıyla repliklerin final kaydı olur.
+  - Konuşma bölümleri FFmpeg `silencedetect` ile bulunur (eşik kaydın tepe seviyesinin 32 dB altı; 0,25 sn'den kısa
+    sessizlik bölmez). Bölme en uzun sessizliklerden yapılır: oyuncunun replik içindeki duraklaması repliği bölmez.
+    Konuşma bölümü replik sayısından azsa kayıt bölünmez ve neden yazılır.
+  - Parçalar konuşmanın 0,12 sn öncesinden sonrasına kadar kesilir, komşusunun ortasını geçmez; kayıttaki yeri
+    kanalın `params.take` alanına yazılır. Her parça ses denetiminden geçer: yanlış yerden bölünen replik "Uyuşmuyor" olur.
+  - Kilitte gerçek duraklar korunur: aynı kayıttaki ardışık repliklerin arası kayıttaki sessizlik kadardır (sabit
+    0,35 sn yerine); kayıt çekimden çekime geçiyorsa aradaki sessizlik iki çekimin çıkış ve giriş paylarına yarı yarıya
+    bölünür. Animatik de aynı zamanlamayı kullanır.
 - **Sesi kilitle** sekans başına çalışır ve onay ister (`POST /api/sequences/{id}/voice-lock {"locked": true}`):
   - Kilitli sekansta "Kilitli" rozeti görünür, replik düzenleme ve yükleme kapanır.
   - Kilidi açmak ayrı onay ister. İkisi de kürasyon kaydına düşer (`voice_lock`, `voice_unlock`).
-- **Çekim süresi sesten:** kilitte, görüntüsü henüz üretilmemiş çekimlerin süresi ve replik zamanlaması ölçülen sesten hesaplanır. Formül: 0,4 sn giriş payı + replikler (aralarında 0,35 sn) + 0,6 sn çıkış payı, 2–10 sn ile sınırlı.
+- **Çekim süresi sesten:** kilitte, görüntüsü henüz üretilmemiş çekimlerin süresi ve replik zamanlaması ölçülen sesten hesaplanır. Formül: 0,4 sn giriş payı + replikler (aralarında 0,35 sn; sahne kaydında kayıttaki sessizlik) + 0,6 sn çıkış payı. Alt sınır 2 sn; üst sınır çekimin video motorunun tek istekte ürettiği en uzun süredir (H3 Max 15, Seedance 2.5, MAGI-2 ve Kling 4.0 30, FLUX 3 Max 20 sn; eski motorlarda 10 sn). Sınıra çekilen çekim kilit sonucunda listelenir.
   - Çekim panelde "sesten" etiketiyle görünür (`scenes.duration_source = voice`, migration 031).
   - Görüntüsü üretilmiş çekim değişmez; yalnızca uyarı verilir. Planlayıcı değişmedi: "diyalog değişince görüntü yeniden üretilmez" kuralı yönetmen onayı bekliyor.
-- **Proje ayarı `voice_first`** (varsayılan kapalı; Ses sayfası › Ayrıntı, yönetici):
+- **Proje ayarı `voice_first`** (varsayılan kapalı; yeni proje formunda ve henüz işlenmemiş projede **Ses kayıtlarım hazır**, sonra Ses sayfası › Ayrıntı):
+  - Yeni projede açılırsa senaryo işlenince görüntü üretilmez, Ses sayfası açılır: kayıtlar yüklenir, sekansın sesi kilitlenir, çekim süreleri kayıtlardan gelir.
   - Açıkken sesi kilitlenmemiş sekansta görüntü üretimi başlamaz. Dağıtım `awaiting_voice` döner; planlayıcı aynı kalır.
   - Yapılacaklar listesi "N sekansın sesi kilitlenmedi" ve "N replik final sesi bekliyor" eksiklerini gösterir.
 - **Animatik** (Storyboard › Animatik): çekimleri geçici ya da final sesle, sesin süresine göre dizer. Görseli hiç olmayan çekim kart olarak görünür.

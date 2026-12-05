@@ -50,6 +50,7 @@ function ScriptForm() {
   const [kept, setKept] = useState(true);
   const [issue, setIssue] = useState<Issue | null>(null);         // İşle'ye basılınca gösterilen eksik
   const [sending, setSending] = useState(false);
+  const [voiceFirst, setVoiceFirst] = useState(false);            // ses kayıtları hazır: görüntü ses kilidini bekler
   const draft = edited !== null || (newProject && (title !== "" || budget !== BUDGET));
   useEffect(() => {
     setKept(writeDraft(owner, draft ? { blocks: edited, ...(newProject ? { title, budget } : { base }) } : null));
@@ -65,7 +66,8 @@ function ScriptForm() {
   const createProject = (name: string) => {
     const limit = Number(budget) || Number(BUDGET);
     return api.post<{ id: string }>("/projects", {
-      title: name, budget_limit_usd: limit, settings: { ...meta!.presets.preview, max_spend_per_10min: Math.max(0.5, limit / 2) },
+      title: name, budget_limit_usd: limit,
+      settings: { ...meta!.presets.preview, max_spend_per_10min: Math.max(0.5, limit / 2), ...(voiceFirst ? { voice_first: true } : {}) },
     });
   };
   /** Filmi senaryoyu işlemeden kaydeder: taslak yeni filme taşınır, çeviriler onun bütçesinden yapılabilir. */
@@ -119,8 +121,10 @@ function ScriptForm() {
         note("start", "");
         await mutate("/projects");                     // yeni proje listede olmadan seçilirse en yeniye düşülürdü
         selectProject(id);
-        setPage("edit");
-        if (r.busy?.length) note("inspector", `${r.busy.join(", ")} şu an işlendiği için atlandı.`);
+        const waiting = voiceFirst || ov?.project.settings.voice_first;
+        setPage(waiting && r.shots ? "voice" : "edit");    // ses-önce: önce kayıtlar, görüntü ses kilidini bekler
+        if (waiting && r.shots) note("voice", "Kayıtları yükle ve sekansın sesini kilitle; görüntü sesi bekliyor.", "ok");
+        else if (r.busy?.length) note("inspector", `${r.busy.join(", ")} şu an işlendiği için atlandı.`);
         else if (r.awaiting_plan?.length) note("inspector", awaitingPlanText(r.awaiting_plan));
       } else {
         const started = Object.entries(r.planned).filter(([, st]) => st.length).map(([code]) => code);
@@ -159,9 +163,21 @@ function ScriptForm() {
               <label className="field">Sanal bütçe (USD)
                 <input type="number" min={1} max={1000000} step={1} required value={budget} onChange={(e) => setBudget(e.target.value)} />
               </label>
+              <label className="check" title="Görüntü üretimi sekansın sesi kilitlenene dek bekler; çekim süreleri kayıtlardan hesaplanır">
+                <input type="checkbox" checked={voiceFirst} onChange={(e) => setVoiceFirst(e.target.checked)} /> Ses kayıtlarım hazır
+              </label>
             </>
           ) : (
             <ProjectBasics />
+          )}
+          {!newProject && !hasShots && ov && (
+            <label className="check" title="Görüntü üretimi sekansın sesi kilitlenene dek bekler; çekim süreleri kayıtlardan hesaplanır">
+              <input type="checkbox" checked={Boolean(ov.project.settings.voice_first)} disabled={busy}
+                onChange={(e) => { const on = e.target.checked; void act(async () => {
+                  await api.patch(`/projects/${projectId}`, { settings: { voice_first: on } });
+                  await mutate(`/projects/${projectId}/overview`);
+                }, "start"); }} /> Ses kayıtlarım hazır
+            </label>
           )}
           {newProject && <p className="faint small adv">
             {meta?.dry_run === false ? "Ücretli mod açık: üretim gerçek harcama yapar ve bütçe limitinde durur." : "Ücretsiz modda harcama sanaldır; gerçek sağlayıcı fiyatlarıyla hesaplanır."}{" "}

@@ -48,11 +48,12 @@ def plan(s, project_id: str) -> list[dict]:
     names = {c.id: c.name for c in s.scalars(episode_characters_q(project_id))}
     seqs = {q.id: q for q in s.scalars(select(Sequence).where(Sequence.project_id == project_id))}
     out = []
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)):
-        lines = voice.dialogue(s, sc.id)
+    scenes = s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order))
+    per = [(sc, voice.dialogue(s, sc.id)) for sc in scenes]
+    for (sc, lines), (before, after) in zip(per, voice.neighbours(per)):
         measured = [float(t.duration_s) for t in lines if t.file_key and t.duration_s]
         if lines and len(measured) == len(lines):
-            offsets, total = voice.retime(measured)
+            offsets, total = voice.retime_lines(lines, before, after)       # sahne kaydının gerçek duraklarıyla
             source = "voice"
         else:
             offsets, total = [float(t.start_offset_s) for t in lines], float(sc.duration_s or 5.0)

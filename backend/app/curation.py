@@ -65,7 +65,7 @@ ACTIONS_TR = {
     "review_link_revoke": "İnceleme bağlantısı kapatıldı", "client_note": "Müşteri notu",
     "client_approve": "Müşteri onayladı", "client_reject": "Müşteri değişiklik istedi",
     "client_gate_reset": "Müşteri kapısı sıfırlandı", "client_note_resolve": "Müşteri notu çözüldü işareti",
-    "voice_temp": "Geçici sesler istendi", "voice_check": "Ses denetimi istendi", "voice_upload": "Ses kaydı yüklendi", "animatic": "Animatik birleştirme",
+    "voice_temp": "Geçici sesler istendi", "voice_check": "Ses denetimi istendi", "voice_upload": "Ses kaydı yüklendi", "voice_take": "Sahne kaydı repliklere bölündü", "animatic": "Animatik birleştirme",
     "staging_edit": "Animatik sahnelemesi düzenlendi", "staging_reset": "Animatik sahnelemesi kurallara döndü", "staging_guide": "Kukla rehberi açıldı/kapandı", "staging_claude": "Sahnelemeyi yapay zekâ yazdı",
     "keyframe_upload": "İlk kare yüklendi (H3)", "keyframe_clear": "Yüklenen ilk kare kaldırıldı (H3)",
     "plan_approve": "Kuru çalıştırma planı onaylandı", "upgrade_final": "Final motoruyla yükseltme onaylandı",
