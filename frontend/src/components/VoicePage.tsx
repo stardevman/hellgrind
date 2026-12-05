@@ -32,8 +32,8 @@ function Wave({ line }: { line: VoiceLine }) {
   );
 }
 
-function LineRow({ line, locked, playing, onPlay, onUpload }: {
-  line: VoiceLine; locked: boolean; playing: boolean; onPlay: () => void; onUpload: (file: File) => void;
+function LineRow({ line, locked, playing, onPlay, onUpload, onRemove }: {
+  line: VoiceLine; locked: boolean; playing: boolean; onPlay: () => void; onUpload: (file: File) => void; onRemove: () => void;
 }) {
   const { busy } = usePanel();
   const badge = sourceBadge(line);
@@ -60,14 +60,17 @@ function LineRow({ line, locked, playing, onPlay, onUpload }: {
         <input type="file" accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,audio/*" disabled={locked || busy} hidden
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onUpload(f); }} />
       </label>
+      <button type="button" className="btn ghost danger vl-up" disabled={locked || busy} onClick={onRemove}
+        title={locked ? "Sekansın sesi kilitli" : "Repliği kaldır"}>Kaldır</button>
       {line.drift && <span className="vl-warn" role="note">{DRIFT_TEXT}</span>}
       {mismatch && <span className="vl-warn" role="note">{mismatch}</span>}
     </li>
   );
 }
 
-function ShotBlock({ shot, locked, playing, play, upload }: {
+function ShotBlock({ shot, locked, playing, play, upload, remove }: {
   shot: VoiceShot; locked: boolean; playing: string | null; play: (l: VoiceLine) => void; upload: (l: VoiceLine, shot: VoiceShot, f: File) => void;
+  remove: (l: VoiceLine, shot: VoiceShot) => void;
 }) {
   const { selectScene, setPage } = usePanel();
   return (
@@ -84,7 +87,8 @@ function ShotBlock({ shot, locked, playing, play, upload }: {
       {shot.drift && <p className="vs-warn" role="note">{shot.has_video ? shot.drift_text : `Kilitlenince çekim süresi sesten hesaplanır (${secTr(shot.voice_clamped)}).`}</p>}
       {shot.lines.length ? (
         <ol className="vl">{shot.lines.map((l) => (
-          <LineRow key={l.track_id} line={l} locked={locked} playing={playing === l.track_id} onPlay={() => play(l)} onUpload={(f) => upload(l, shot, f)} />
+          <LineRow key={l.track_id} line={l} locked={locked} playing={playing === l.track_id} onPlay={() => play(l)} onUpload={(f) => upload(l, shot, f)}
+            onRemove={() => remove(l, shot)} />
         ))}</ol>
       ) : <p className="faint small vs-none">Diyalog yok.</p>}
     </div>
@@ -275,6 +279,11 @@ export function VoicePage() {
     await mutate();
     note("voice", `Final kayıt yüklendi: ${done.join(", ")}. Görüntü yeniden üretilmez; üretilmiş çekimlerde yalnızca ses ve montaj çalışır.`, "ok");
   }, "voice").then(() => undefined);
+  const removeLine = (line: VoiceLine, shot: VoiceShot) => act(async () => {
+    await api.del(`/scenes/${shot.scene_id}/audio/${line.track_id}`);
+    await mutate();
+    note("voice", `${shot.scene_code} · replik kaldırıldı.`, "ok");
+  }, "voice").then(() => undefined);
   const lockSeq = (q: VoiceSequence) => act(async () => {
     const r = await api.post<VoiceLockResult>(`/sequences/${q.id}/voice-lock`, { locked: !q.locked });
     await mutate();
@@ -314,7 +323,7 @@ export function VoicePage() {
             </header>
             {q.shots.map((shot) => (
               <ShotBlock key={shot.scene_id} shot={shot} locked={q.locked} playing={playing} play={play}
-                upload={(line, sh, file) => void send([{ file, line, shot: sh }])} />
+                upload={(line, sh, file) => void send([{ file, line, shot: sh }])} remove={(line, sh) => void removeLine(line, sh)} />
             ))}
           </section>
         ))}

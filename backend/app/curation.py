@@ -38,7 +38,7 @@ ACTIONS_TR = {
     "force_rerender": "Baştan üretim", "render": "Üretim isteği", "render_all": "Bütün çekimleri üret",
     "project_create": "Proje oluşturuldu", "project_settings": "Proje ayarları", "script_upload": "Senaryo yüklendi",
     "character_create": "Karakter eklendi", "scene_create": "Sahne eklendi", "scene_edit": "Sahne düzenlendi",
-    "audio_change": "Ses kanalı değişti", "music_change": "Müzik değişti", "assemble": "Film birleştirme",
+    "audio_change": "Ses kanalı değişti", "dialogue_remove": "Replik kaldırıldı", "music_change": "Müzik değişti", "assemble": "Film birleştirme",
     "killswitch_freeze": "Üretim durduruldu", "killswitch_resume": "Üretime devam edildi",
     "refund_idle": "Boşta bekleme kayıtları iade edildi", "budget_change": "Bütçe değiştirildi",
     "chain_reset": "Temiz başlangıç (klipler eski, zincir kareleri yeniden çizilecek)",

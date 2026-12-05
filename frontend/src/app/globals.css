@@ -692,7 +692,7 @@ button.card:hover { border-color: var(--line-2); background: var(--hover); }
 .vs-warn, .vl-warn { margin: 4px 0 0; padding: 4px 8px; border-left: 3px solid var(--warn); background: rgba(242, 199, 68, .08); color: var(--warn); font-size: 11px; }
 .vs-none { margin: 4px 8px; }
 .vl { list-style: none; margin: 0; padding: 0; }
-.vl-row { display: grid; grid-template-columns: 28px 90px minmax(0, 1fr) auto 140px 92px auto; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.vl-row { display: grid; grid-template-columns: 28px 90px minmax(0, 1fr) auto 140px 92px auto auto; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .vl-row.drift { background: rgba(242, 199, 68, .04); }
 .vl-row .vl-warn { grid-column: 2 / -1; }
 .vl-tags { display: flex; gap: 4px; flex-wrap: wrap; }

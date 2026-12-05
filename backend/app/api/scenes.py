@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -174,6 +176,27 @@ def replace_audio(scene_id: SceneId, body: AudioIn, s: Session = Depends(get_ses
         from app.worker.tasks import voice_check          # final kayıt replikle uyuşuyor mu (yerel, ücretsiz)
         voice_check.delay(str(sc.project_id), [str(track.id)])
     return {"version": version, "track_id": str(track.id), **dispatch_result(s, sc, post_only=True)}
+
+
+@router.delete("/scenes/{scene_id}/audio/{line_id}")
+@curated("dialogue_remove")
+def remove_dialogue(scene_id: SceneId, line_id: UUID, s: Session = Depends(get_session)):
+    """Repliği kaldırır: kanal silinmez, kapanır (params.removed). Senaryo yeniden işlenince aynı replik geri gelmez;
+    metni değişirse yeni replik olarak gelir. Görüntü yeniden üretilmez, yalnızca ses ve montaj çalışır."""
+    sc = scene_or_404(s, scene_id)
+    ensure_not_frozen(str(sc.project_id))
+    ensure_idle(sc)
+    try:
+        voice.ensure_editable(s, sc)                  # kilitli sekansta replik değişmez
+    except voice.VoiceLocked as e:
+        raise HTTPException(409, str(e))
+    t = s.get(AudioTrack, line_id)
+    if t is None or t.scene_id != sc.id or t.kind != "dialogue" or not t.is_active:
+        raise HTTPException(404, "Kaldırılacak replik bu sahnede yok")
+    t.is_active = False
+    t.params = {**(t.params or {}), "removed": True}
+    s.commit()
+    return {"removed": str(t.id), "text": t.text, **dispatch_result(s, sc, post_only=True)}
 
 
 @router.get("/scenes/{scene_id}/variations")

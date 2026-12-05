@@ -345,10 +345,15 @@ def _write_tracks(s, sc: Scene, shot: dict, chars: dict, keep_timing: bool = Fal
     for t in active:
         if t.kind == "dialogue":
             keep.setdefault((t.params or {}).get("line_hash") or t.content_hash, []).append(t)
+    # Yönetmenin Ses sayfasında kaldırdığı replikler (params.removed): metni aynı kaldıkça geri gelmez.
+    dropped = {(t.params or {}).get("line_hash") or t.content_hash for t in tracks
+               if t.kind == "dialogue" and not t.is_active and (t.params or {}).get("removed")}
     offset = DIALOGUE_START_S
     for line in shot["dialogue"]:
         cid = chars[line["character"]].id if line["character"] in chars else None
         h = dialogue_hash(cid, line)
+        if h in dropped and not keep.get(h):
+            continue
         if keep.get(h):
             track = keep[h].pop(0)
             if not keep_timing:

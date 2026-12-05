@@ -496,6 +496,39 @@ def test_a_dialogue_without_replaces_adds_a_line(sample, api):
     assert [t.text for t in track_rows(sid) if t.kind == "dialogue"][-1] == "Bir de ben." and len([t for t in track_rows(sid) if t.kind == "dialogue"]) == 2
 
 
+def test_removing_a_dialogue_line_runs_only_sound_and_mux_and_survives_a_script_reload(sample, api, dispatched):
+    pid, ids = sample
+    sid = ids["S001_SH01"]
+    mark_finished(pid)
+    line, = [t for t in track_rows(sid) if t.kind == "dialogue"]
+    r = api.delete(f"/api/scenes/{sid}/audio/{line.id}")
+    assert r.status_code == 200, r.text
+    assert r.json()["stages"] == ["LIPSYNC", "MUX"]
+    assert not [t for t in track_rows(sid) if t.kind == "dialogue"]
+    assert api.delete(f"/api/scenes/{sid}/audio/{line.id}").status_code == 404       # zaten kapalı
+    with session_scope() as s:
+        assert s.scalar(text("select count(*) from curation_events where scene_id = :s and action = 'dialogue_remove'"),
+                        {"s": sid}) == 1
+    # aynı senaryo yeniden işlenince kaldırılan replik geri gelmez; metni değişirse yeni replik olarak gelir
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT, "auto_render": False, "auto_music": False})
+    assert not [t for t in track_rows(sid) if t.kind == "dialogue"]
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT.replace(line.text, "Başka bir söz."),
+                                                  "auto_render": False, "auto_music": False})
+    assert [t.text for t in track_rows(sid) if t.kind == "dialogue"] == ["Başka bir söz."]
+
+
+def test_removing_a_dialogue_line_refuses_a_locked_sequence_and_a_stranger_line(sample, api):
+    _, ids = sample
+    sid, other = ids["S001_SH01"], ids["S002_SH01"]
+    line, = [t for t in track_rows(sid) if t.kind == "dialogue"]
+    assert api.delete(f"/api/scenes/{other}/audio/{line.id}").status_code == 404
+    with session_scope() as s:
+        s.execute(text("update sequences set voice_locked_at = now() where id = (select sequence_id from scenes where id = :s)"),
+                  {"s": sid})
+    assert api.delete(f"/api/scenes/{sid}/audio/{line.id}").status_code == 409
+    assert [t.id for t in track_rows(sid) if t.kind == "dialogue"] == [line.id]
+
+
 def test_uploaded_audio_needs_an_existing_file(sample, api, tmp_path, s3):
     _, ids = sample
     sid = ids["S001_SH01"]
