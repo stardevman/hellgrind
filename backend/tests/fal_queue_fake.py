@@ -12,6 +12,7 @@ OPENAPI = pathlib.Path(__file__).parent / "data" / "fal_openapi"
 FILES = {
     "minimax/h3-max/image-to-video": "minimax_h3-max_image-to-video.json",
     "minimax/h3-max/reference-to-video": "minimax_h3-max_reference-to-video.json",
+    "minimax/h3-max-turbo/image-to-video": "minimax_h3-max-turbo_image-to-video.json",       # 2026-12-05
     "bytedance/seedance-2.5/image-to-video": "bytedance_seedance-2.5_image-to-video.json",
     "bytedance/seedance-2.5/reference-to-video": "bytedance_seedance-2.5_reference-to-video.json",
     "bytedance/seedance-2.5/draft/complete": "bytedance_seedance-2.5_draft_complete.json",

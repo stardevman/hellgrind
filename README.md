@@ -178,7 +178,9 @@ aynı görünüm açılır.
      açılan kanallar (A4 …). Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir; bilgisayardan dosya (video, görsel,
      ses) izlere sürüklenebilir. **Ekle** menüsü dosya, metin, işaretçi ve yeni kanalı tek yerde toplar. Ekle › Dosya ile eklenen görsel sabit bir çekimdir;
      onu canlandırmak için çekimin **Üret** sekmesinde *Videoda ne olsun?* kutusuna kısa bir tarif yazıp **Canlandır**'a bas
-     (para harcanmaz), sonra Durağan / Hareketli seçip fiyatı yazan düğmeyle videoyu üret: video bu görselden başlar. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
+     (para harcanmaz), sonra Durağan / Hareketli seçip fiyatı yazan düğmeyle videoyu üret: video bu görselden başlar. H3 Max
+     çekimlerinde düğmenin yanındaki yıldırım **H3 Max Turbo**'yu açar: yalnızca görselden başlayan videoda, yarı fiyatına
+     (480p 0,025 $/sn); fiyat düğmede hemen güncellenir, seçmek tek başına yeniden üretim başlatmaz. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
      çekimler üzerinde ilerler ve denetçi o çekime geçer. Düzenleme (hiçbiri görüntü üretmez, para harcamaz; yalnızca film
      yeniden birleşir, hepsi <kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır):
      - Klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =

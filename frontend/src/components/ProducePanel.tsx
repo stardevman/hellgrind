@@ -2,6 +2,7 @@
 /* Denetçinin açılış sekmesi (yönetmen kararı 2026-12-04): çekimi üretmek için gereken üç şey. Görsel (seçince ya da
    bırakınca hemen yüklenir), Durağan / Hareketli ve fiyatı üstünde yazan tek düğme. Diğer her şey Ayrıntı sekmesindedir. */
 import { useRef, useState, type DragEvent } from "react";
+import { useSWRConfig } from "swr";
 import { api } from "@/lib/api";
 import { defaultResolution, engineShort } from "@/lib/engines";
 import { MOVE_TR } from "@/lib/i18n";
@@ -23,6 +24,7 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
   error: string; missing: (list: SceneAssetRef[]) => React.ReactNode; onDetail: () => void;
 }) {
   const { ov, meta, busy, frozen, projectId, act, note, setVar, refresh } = usePanel();
+  const { mutate } = useSWRConfig();
   const [sending, setSending] = useState(false);                    // basıldı, çekimin yeni durumu henüz okunmadı
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -72,6 +74,12 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
     setIdea("");
     note("inspector", "");
     await refresh();
+  }, "inspector");
+  const turbo = Boolean(plan?.turbo);
+  const setTurbo = (on: boolean) => act(async () => {
+    await api.patch(`/scenes/${sc.id}`, { video_turbo: on ? "on" : "off" });
+    await mutate(`/scenes/${sc.id}/fal-plan`);
+    note("inspector", "");
   }, "inspector");
   const acceptStills = () => act(async () => {
     await api.patch(`/projects/${projectId}`, { settings: { asset_min_status: "still_approved" } });
@@ -125,10 +133,18 @@ export function ProducePanel({ sc, plan, refMode, error, missing, onDetail }: {
           ? <button type="button" className="btn prod-go" disabled={busy} title="Proje ayarı: varlıklarda en az durum 'durağan onaylı' olur; üretim başlamaz" onClick={acceptStills}>Onaylı görselle devam et</button>
           : st.stop === "frozen"
             ? <button type="button" className="btn prod-go" disabled={busy || working} title="Donma yalnızca bu çekim için kaldırılır; işi bitince proje yeniden donar" onClick={() => produce(true)}>{working ? "Üretiliyor…" : `Yalnızca bu çekimi üret${price}`}</button>
-            : ready ? null : <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy || working} onClick={() => produce()} data-tour="produce-go">{working ? "Üretiliyor…" : st.label + price}</button>}
+            : ready ? null : (
+              <div className="prod-go-row">
+                <button type="button" className="btn primary prod-go" disabled={!st.enabled || busy || working} onClick={() => produce()} data-tour="produce-go">{working ? "Üretiliyor…" : st.label + price}</button>
+                {plan?.turbo_available && (
+                  <button type="button" className={`btn prod-turbo${turbo ? " on" : ""}`} aria-pressed={turbo} disabled={busy || working}
+                    aria-label="H3 Max Turbo" title={turbo ? "H3 Max Turbo açık" : "H3 Max Turbo"} onClick={() => void setTurbo(!turbo)}><Icon.bolt /></button>
+                )}
+              </div>
+            )}
         {st.stop === "detail" && !animatable && <button type="button" className="btn" onClick={onDetail}>Ayrıntı'yı aç</button>}
         {!ready && <p className="prod-sum">
-          <span>{engineShort(engine, sc.engine_label ?? undefined)} · {resolution} · {String(Number(sc.duration_s)).replace(".", ",")} sn</span>
+          <span>{engineShort(engine, turbo ? plan?.engine_label : sc.engine_label ?? undefined)} · {resolution} · {String(Number(sc.duration_s)).replace(".", ",")} sn</span>
           <button type="button" className="btn ghost" onClick={onDetail}>Değiştir</button>
         </p>}
       </div>

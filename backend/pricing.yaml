@@ -8,6 +8,9 @@ fal_video:
     per_second: {"480P": 0.05, "768P": 0.08, "1080P": 0.16}           # reference-to-video
     # image-to-video: liste fiyatı (model sayfası 2026-11-05; %30 indirim 15 Kasım 2026'da bitti)
     per_second_i2v: {"480P": 0.05, "768P": 0.08, "1080P": 0.16}
+    # H3 Max Turbo (minimax/h3-max-turbo/image-to-video; yalnızca image-to-video, şema H3 Max i2v ile aynı): model sayfası
+    # 2026-12-05, 16 Kasım 2026'dan beri liste fiyatı
+    per_second_turbo_i2v: {"480P": 0.025, "768P": 0.04, "1080P": 0.08}
     included_reference_tokens: 4096   # her istekte dahil (4 görsel)
     image_tokens: 1024                # her girdi görseli (referans, ilk ve son kare) bu kadar token sayılır
     extra_per_1k_tokens: 0.02         # dahil olanın üstü

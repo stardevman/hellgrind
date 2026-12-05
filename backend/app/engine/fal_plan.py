@@ -145,6 +145,11 @@ def resolution(engine: str, scene=None, cfg: dict | None = None) -> str:
     return "720p"
 
 
+def turbo(engine: str, scene=None) -> bool:
+    """H3 Max Turbo (çekimin ayarı video_opts.turbo): yalnızca H3 Max ve yalnızca image-to-video istekte kullanılır."""
+    return engine == "h3max" and bool((getattr(scene, "video_opts", None) or {}).get("turbo"))
+
+
 def audio(engine: str, scene=None) -> bool:
     value = (getattr(scene, "video_opts", None) or {}).get("audio")
     return bool(settings.seedance25_audio) if value is None else bool(value)
@@ -360,7 +365,7 @@ def build_prompt(engine: str, mode: str, composed, refs: list[Ref], style, names
 
 def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_: str, audio_: bool, seed: int | None,
          image_url: str | None = None, end_image_url: str | None = None, reference_urls=(),
-         draft_: bool = False, audio_urls=(), video_urls=()) -> tuple[str, dict]:
+         draft_: bool = False, audio_urls=(), video_urls=(), turbo_: bool = False) -> tuple[str, dict]:
     """(uç nokta, istek gövdesi). Tipler şemaya uyar (testler OpenAPI tanımıyla doğrular). audio_urls: ses referansı
     (yalnızca reference-to-video; H3 Max reference_audio_urls en çok 3, Seedance 2.5 audio_urls en çok 10). video_urls:
     hareket referansı (kukla rehberi; yalnızca reference-to-video; H3 Max reference_video_urls en çok 3, Seedance 2.5
@@ -374,8 +379,8 @@ def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_:
                 "duration": seconds, "resolution": resolution_}
         if seed is not None:
             args["seed"] = int(seed)
-        if mode == "i2v":
-            endpoint = settings.fal_h3max_i2v_endpoint
+        if mode == "i2v":                           # Turbo: aynı şema, yarı fiyat (yalnızca image-to-video)
+            endpoint = settings.fal_h3max_turbo_i2v_endpoint if turbo_ else settings.fal_h3max_i2v_endpoint
             if image_url:
                 args["image_url"] = image_url
             if end_image_url:
@@ -460,12 +465,12 @@ def images_in(args: dict) -> int:
 
 
 def cost(engine: str, resolution_: str, duration_s: float, images: int = 0, mode: str = "ref",
-         draft_: bool = False, video_s: float = 0.0) -> dict:
+         draft_: bool = False, video_s: float = 0.0, turbo_: bool = False) -> dict:
     """Uç noktaya göre tahmin: H3 Max image-to-video ve reference-to-video ayrı fiyatlı; Seedance taslağı 480p. video_s:
     referans videosunun (kukla rehberi) süresi: H3 Max'te token, Seedance'ta girdi saniyesi olarak eklenir."""
     return pricing.fal_video_cost(engine, norm_resolution(engine, resolution_), billed_seconds(engine, duration_s),
                                   images=images, in_video_seconds=video_s if mode == "ref" else 0.0, mode=mode,
-                                  draft=draft_)
+                                  draft=draft_, turbo=turbo_ and engine == "h3max" and mode == "i2v")
 
 
 def sha256_of(path: str) -> str:
@@ -494,9 +499,13 @@ class ScenePlan:
     cost: dict = field(default_factory=dict)
     unmapped: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    turbo: bool = False                 # H3 Max Turbo ile üretilecek
+    turbo_available: bool = False       # H3 Max image-to-video: Turbo seçilebilir
 
     def as_dict(self) -> dict:
-        return {"engine": self.engine, "engine_label": ENGINE_TR.get(self.engine, self.engine), "mode": self.mode,
+        label = "MiniMax H3 Max Turbo (fal.ai)" if self.turbo else ENGINE_TR.get(self.engine, self.engine)
+        return {"engine": self.engine, "engine_label": label, "turbo": self.turbo,
+                "turbo_available": self.turbo_available, "mode": self.mode,
                 "mode_label": MODE_TR[self.mode], "reason": self.reason, "endpoint": self.endpoint, "body": self.body,
                 "uploads": self.uploads, "references": [r.as_dict(self.engine) for r in self.refs],
                 "resolution": self.resolution, "audio": self.audio, "duration": self.body.get("duration"),
@@ -543,13 +552,15 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     names = [ch.name for ch in chars] + [a.name for a in assets if a.type == "character"]
     prompt, unmapped = build_prompt(engine, mode, composed, refs, style, names)
     res, snd, drf = resolution(engine, scene, cfg), audio(engine, scene), draft(engine, scene, cfg)
+    tb = turbo(engine, scene) and mode == "i2v"
     if seed is None:                                           # üretimin ilk klibinin tohumu (iteration.run_one)
         seed = seed_for(str(scene.id), fp, tier_of(engine, cfg), 0, 0,
                         *([scene.prompt_revision] if scene.prompt_revision else []))
     endpoint, args = body(engine, mode, prompt=prompt, duration_s=scene.duration_s, resolution_=res, audio_=snd,
                           seed=seed, image_url=local_url(frame_key) if frame_key else None,
                           end_image_url=local_url(end_key) if end_key else None,
-                          reference_urls=[local_url(r.key) for r in refs] if mode == "ref" else (), draft_=drf)
+                          reference_urls=[local_url(r.key) for r in refs] if mode == "ref" else (), draft_=drf,
+                          turbo_=tb)
     uploads = []
     for name, key in (("image_url", frame_key), ("end_image_url", end_key)):
         if key and args.get(name):
@@ -561,7 +572,8 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
         notes.append(f"{ENGINE_TR[engine]} image-to-video başlangıç karesi ister (image_url zorunlu).")
     return ScenePlan(engine=engine, mode=mode, reason=reason, endpoint=endpoint, body=args, uploads=uploads, refs=refs,
                      frame_key=frame_key, end_key=end_key, resolution=res, audio=snd,
-                     cost=cost(engine, res, scene.duration_s, images_in(args), mode, drf), unmapped=unmapped, notes=notes)
+                     cost=cost(engine, res, scene.duration_s, images_in(args), mode, drf, turbo_=tb), unmapped=unmapped,
+                     notes=notes, turbo=tb, turbo_available=engine == "h3max" and mode == "i2v")
 
 
 def _upload_row(field_name: str, key: str, with_sha: bool) -> dict:

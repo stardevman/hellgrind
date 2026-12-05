@@ -45,12 +45,15 @@ def h3max_video_tokens(resolution: str, seconds: float, out_seconds: float | Non
 
 
 def h3max_cost(resolution: str, duration_s: float, images: int = 0, prices: dict | None = None, mode: str = "ref",
-               video_seconds: float = 0.0) -> dict:
+               video_seconds: float = 0.0, turbo: bool = False) -> dict:
     """MiniMax H3 Max: istenen süre × saniye ücreti (480P 0,05 / 768P 0,08 / 1080P 0,16) + referans token fazlası (her
     girdi görseli 1.024 token, referans videosu süresine göre (video_tokens tablosu); 4.096 token dahil, fazlası
     0,02 $ / 1000), × billing_factor (ölçülen fatura). Bilinmeyen çözünürlük: en pahalısı."""
     row = fal_video("h3max", prices)
     rates = row.get("per_second_i2v") if mode == "i2v" and row.get("per_second_i2v") else row["per_second"]
+    turbo = bool(turbo) and mode == "i2v" and bool(row.get("per_second_turbo_i2v"))   # Turbo: yalnızca image-to-video
+    if turbo:
+        rates = row["per_second_turbo_i2v"]
     rate = float(rates.get(resolution, max(rates.values())))
     tokens = int(images) * int(row.get("image_tokens", 1024)) if mode != "i2v" else 0   # token fazlası: reference-to-video
     video_tokens = h3max_video_tokens(resolution, video_seconds, duration_s, prices) if mode != "i2v" else 0
@@ -59,7 +62,7 @@ def h3max_cost(resolution: str, duration_s: float, images: int = 0, prices: dict
     base = rate * float(duration_s) + extra_tokens / 1000.0 * float(row.get("extra_per_1k_tokens", 0.02))
     factor = float(row.get("billing_factor", 1.0))
     usd = round(base * factor, 4)
-    return {"engine": "h3max", "mode": mode, "resolution": resolution, "duration_s": float(duration_s), "per_second_usd": rate,
+    return {"engine": "h3max", "turbo": turbo, "mode": mode, "resolution": resolution, "duration_s": float(duration_s), "per_second_usd": rate,
             "images": int(images), "video_seconds": float(video_seconds), "video_tokens": video_tokens,
             "reference_tokens": tokens, "extra_tokens": extra_tokens, "base_usd": round(base, 4),
             "billing_factor": factor, "usd": usd, "reserve_usd": usd, "units": round(usd / 0.05, 2)}
@@ -127,11 +130,11 @@ def seedance25_complete_cost(out_seconds: float, prices: dict | None = None) -> 
 
 
 def fal_video_cost(engine: str, resolution: str, duration_s: float, images: int = 0, in_video_seconds: float = 0.0,
-                   prices: dict | None = None, mode: str = "ref", draft: bool = False) -> dict:
+                   prices: dict | None = None, mode: str = "ref", draft: bool = False, turbo: bool = False) -> dict:
     """Çağrıdan önceki tahmin (bütçe kapısı): {"usd", "reserve_usd", ...}. mode: H3 Max uç noktası (i2v | ref);
     draft: Seedance 2.5 taslağı (480p fiyatı)."""
     if engine == "h3max":
-        return h3max_cost(resolution, duration_s, images, prices, mode, video_seconds=in_video_seconds)
+        return h3max_cost(resolution, duration_s, images, prices, mode, video_seconds=in_video_seconds, turbo=turbo)
     if engine == "flux3max":
         return flux3max_cost(resolution, duration_s, prices)
     if engine in ("magi2", "kling4"):

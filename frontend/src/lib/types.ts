@@ -140,6 +140,8 @@ export interface PromptWriteResult {
 
 export interface FalPlan {
   dry_run: boolean; scene_id?: string; scene_code: string; engine: string; engine_label: string; stages: string[];
+  /** H3 Max Turbo: seçili mi, bu çekimde seçilebilir mi (yalnızca H3 Max image-to-video). */
+  turbo?: boolean; turbo_available?: boolean;
   paid_mode: boolean; network: false;
   mode?: "i2v" | "ref"; mode_label?: string; reason?: string; endpoint?: string;
   body?: Record<string, unknown>; uploads?: FalUpload[]; references?: FalReference[];

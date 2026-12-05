@@ -465,6 +465,45 @@ def test_an_uploaded_first_frame_replaces_the_storyboard_frame(falq, mk_project,
     assert [v.params["keyframe_key"] for v in _variations(sid)] == [key]
 
 
+def test_turbo_sends_the_shot_to_h3_max_turbo_at_half_the_price(falq, mk_project, fast, give_keyframe, api):
+    from app.core.hashing import visual_fingerprint
+    from app.core.state import load_assets, load_characters
+    from app.engine.iteration import run_tiered_generation
+    _, sid = _i2v_shot(mk_project)
+    give_keyframe(sid)
+    normal = api.post(f"/api/scenes/{sid}/render?dry_run=true").json()
+    assert normal["turbo_available"] is True and normal["turbo"] is False
+    with session_scope() as s:
+        sc = s.get(Scene, sid)
+        before = visual_fingerprint(sc, load_characters(s, sid), load_assets(s, sid), None)
+    assert api.patch(f"/api/scenes/{sid}", json={"video_turbo": "on"}).status_code == 200
+    plan = api.post(f"/api/scenes/{sid}/render?dry_run=true").json()
+    assert plan["turbo"] is True and plan["endpoint"] == "minimax/h3-max-turbo/image-to-video"
+    assert plan["engine_label"].startswith("MiniMax H3 Max Turbo")
+    assert plan["cost"]["reserve_usd"] == pytest.approx(normal["cost"]["reserve_usd"] / 2, rel=0.01)
+    assert sorted(plan["body"]) == sorted(normal["body"])                          # aynı şema, aynı alanlar
+    with session_scope() as s:                                                     # seçim tek başına yeniden üretmez
+        sc = s.get(Scene, sid)
+        assert visual_fingerprint(sc, load_characters(s, sid), load_assets(s, sid), None) == before
+    assert run_tiered_generation(*(_ids(sid)), "draft") == "refined", _error(sid)
+    assert falq.endpoints() == ["minimax/h3-max-turbo/image-to-video"]
+    v, = _variations(sid)
+    assert float(v.cost_usd) == pytest.approx(plan["cost"]["reserve_usd"], rel=0.01)
+    assert api.patch(f"/api/scenes/{sid}", json={"video_turbo": "off"}).status_code == 200
+    assert api.post(f"/api/scenes/{sid}/render?dry_run=true").json()["endpoint"] == "minimax/h3-max/image-to-video"
+
+
+def test_turbo_is_only_for_h3_max_image_to_video():
+    i2v = pricing.h3max_cost("480P", 10, mode="i2v", turbo=True)
+    assert i2v["base_usd"] == pytest.approx(0.25) and i2v["turbo"] is True
+    assert pricing.h3max_cost("768P", 10, mode="i2v", turbo=True)["base_usd"] == pytest.approx(0.4)
+    ref = pricing.h3max_cost("480P", 10, mode="ref", turbo=True)
+    assert ref["turbo"] is False and ref["base_usd"] == pytest.approx(0.5)        # referanstan video: Turbo yok
+    endpoint, _ = fal_plan.body("h3max", "ref", prompt="x", duration_s=5, resolution_="480P", audio_=False, seed=1,
+                                reference_urls=["u"], turbo_=True)
+    assert endpoint == "minimax/h3-max/reference-to-video"
+
+
 def _ids(sid) -> tuple[str, str]:
     with session_scope() as s:
         return str(s.get(Scene, sid).project_id), sid

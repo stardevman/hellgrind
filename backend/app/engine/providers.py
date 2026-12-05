@@ -80,7 +80,8 @@ class LocalProvider:
         if self.engine in FAL_ENGINES:                             # planlı motor: aynı isteğin tahmini (referanslar dahil)
             return cost(self.engine, req.resolution, req.duration_s, int(req.extra.get("fal_images") or 0),
                         req.extra.get("fal_mode") or "ref", bool(req.extra.get("fal_draft")),
-                        video_s=float(req.extra.get("fal_video_s") or 0.0))["reserve_usd"]
+                        video_s=float(req.extra.get("fal_video_s") or 0.0),
+                        turbo_=bool(req.extra.get("fal_turbo")))["reserve_usd"]
         return pricing.estimate_video(self.engine, req.resolution, billed_seconds(self.engine, req.duration_s),
                                       mode=req.extra.get("h3_mode"))
 

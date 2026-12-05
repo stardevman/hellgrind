@@ -82,7 +82,12 @@ class FalVideoProvider:
 
     def estimate(self, req: GenRequest) -> float:
         return fal_plan.cost(self.engine, self.resolution(req.resolution), req.duration_s, self.images(req), self.mode(req),
-                             bool(req.extra.get("fal_draft")), video_s=self.video_seconds(req))["reserve_usd"]
+                             bool(req.extra.get("fal_draft")), video_s=self.video_seconds(req),
+                             turbo_=self.turbo(req))["reserve_usd"]
+
+    def turbo(self, req: GenRequest) -> bool:
+        """H3 Max Turbo: çekimin ayarı, yalnızca image-to-video."""
+        return self.engine == "h3max" and self.mode(req) == "i2v" and bool(req.extra.get("fal_turbo"))
 
     def video_seconds(self, req: GenRequest) -> float:
         """Referans videosunun (kukla rehberi) süresi; yalnızca reference-to-video."""
@@ -106,7 +111,8 @@ class FalVideoProvider:
                              resolution_=self.resolution(req.resolution),
                              audio_=bool(req.extra.get("fal_audio", settings.seedance25_audio)), seed=req.seed,
                              image_url=req.image_url, end_image_url=req.extra.get("last_frame"), reference_urls=refs,
-                             draft_=bool(req.extra.get("fal_draft")), audio_urls=sounds, video_urls=videos)
+                             draft_=bool(req.extra.get("fal_draft")), audio_urls=sounds, video_urls=videos,
+                             turbo_=self.turbo(req))
 
     def billed(self, req: GenRequest, args: dict, measured: dict) -> dict:
         """İşlenen tutar ve tahmini faturalanan birimler."""
@@ -123,7 +129,7 @@ class FalVideoProvider:
             c = pricing.flux3max_cost(res, max(float(seconds), fal_plan.billed_seconds(self.engine, req.duration_s)))
             return {"usd": c["usd"], "seconds": c["duration_s"], "per_second_usd": c["per_second_usd"]}
         c = pricing.h3max_cost(res, fal_plan.billed_seconds(self.engine, req.duration_s), fal_plan.images_in(args),
-                               mode=self.mode(req), video_seconds=self.video_seconds(req))
+                               mode=self.mode(req), video_seconds=self.video_seconds(req), turbo=self.turbo(req))
         return {"usd": c["usd"], "units": c["units"], "reference_tokens": c["reference_tokens"]}
 
     def generate(self, req: GenRequest) -> GenResult:

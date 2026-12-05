@@ -417,7 +417,8 @@ def fal_setup(s, ctx: Ctx, scene, chars, assets, style, composed, cfg: dict) -> 
                       fal_refs=[r.key for r in refs] if mode == "ref" else [], fal_ref_names=[r.name for r in refs],
                       fal_images=images, fal_audio=fal_plan.audio(engine, scene),
                       fal_resolution=fal_plan.resolution(engine, scene, cfg), fal_unmapped=unmapped,
-                      fal_draft=fal_plan.draft(engine, scene, cfg))
+                      fal_draft=fal_plan.draft(engine, scene, cfg),
+                      fal_turbo=fal_plan.turbo(engine, scene) and mode == "i2v")
     return frame_key, last_key, last_kind
 
 

@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     # varyantları kullanılmaz. Şemalar: https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=<uç nokta>
     fal_h3max_i2v_endpoint: str = "minimax/h3-max/image-to-video"
     fal_h3max_ref_endpoint: str = "minimax/h3-max/reference-to-video"
+    fal_h3max_turbo_i2v_endpoint: str = "minimax/h3-max-turbo/image-to-video"   # yalnızca image-to-video
     fal_seedance25_i2v_endpoint: str = "bytedance/seedance-2.5/image-to-video"
     fal_seedance25_ref_endpoint: str = "bytedance/seedance-2.5/reference-to-video"
     fal_seedance25_draft_complete_endpoint: str = "bytedance/seedance-2.5/draft/complete"
