@@ -149,7 +149,7 @@ function BulkUpload({ state, send }: { state: VoiceState; send: (items: Matched[
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
         <Icon.voice />
         <b>Kayıtları buraya sürükle</b>
-        <span className="faint small">ya da tıklayıp seç · birden çok dosya · S001_SH01_2.wav biçimi repliğe kendiliğinden eşlenir</span>
+        <span className="faint small">ya da tıklayıp seç</span>
         <input type="file" multiple accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,audio/*" hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
       </label>
       {matched.length > 0 && (
@@ -199,17 +199,12 @@ function ExternalAudio() {
   return (
     <Panel title="Anlatım ve dış sesler" meta={`${seqs.reduce((n, q) => n + q.tracks.length, 0)} kanal`} tour="voice-external">
       <div className="pad stack">
-        <p className="faint small">
-          Elindeki hazır sesleri (anlatıcı kaydı, müzik, efekt, ortam) buradan filme yerleştir. Dosya seçtiğin sekansın
-          başından &quot;Başlangıç&quot; saniye sonra çalar. Hiçbir çekim yeniden üretilmez; yalnızca film yeniden birleştirilir.
-          Anlatım müziği kendiliğinden kısar ve teslim paketinde diyalog stem&apos;ine girer.
-        </p>
         <NoteBox id="voice-ext" />
         {seqs.length === 0 ? <p className="faint small">Önce senaryoyu işle: sesler sekansların üstüne yerleşir.</p> : (
           <>
             {seqs.map((q) => (
               <section key={q.id} className="stack">
-                <h4 className="small dim">{q.code} · {q.title}</h4>
+                {seqs.length > 1 && <h4 className="small dim">{q.code} · {q.title}</h4>}
                 <ul className="lines">
                   {q.tracks.length ? q.tracks.map((t) => (
                     <li key={t.id}>
@@ -218,7 +213,7 @@ function ExternalAudio() {
                       <span className="faint mono small">({secTr(Number(t.start_s))}{t.duration_s ? ` · ${secTr(Number(t.duration_s))}` : ""}, {Number(t.gain_db).toFixed(0)} dB)</span>
                       {t.url && <> <a href={t.url} target="_blank" rel="noopener" className="small">dinle</a></>}
                     </li>
-                  )) : <li className="faint">Bu sekansta kanal yok.</li>}
+                  )) : <li className="faint">Kanal yok.</li>}
                 </ul>
               </section>
             ))}
@@ -241,10 +236,14 @@ function ExternalAudio() {
                   {Object.entries(TRACK_KIND_TR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </label>
-              <label className="field">Başlangıç (sn)<input type="number" name="start_s" min={0} step={0.1} defaultValue={0} /></label>
-              <label className="field">Seviye (dB)<input type="number" name="gain_db" min={-40} max={6} step={1} defaultValue={kind === "dialogue" ? 0 : -8} key={kind} /></label>
+              <details className="vx-more">
+                <summary className="small dim">Ayrıntı</summary>
+                <div className="form-row wrap">
+                  <label className="field">Başlangıç (sn)<input type="number" name="start_s" min={0} step={0.1} defaultValue={0} /></label>
+                  <label className="field">Seviye (dB)<input type="number" name="gain_db" min={-40} max={6} step={1} defaultValue={kind === "dialogue" ? 0 : -8} key={kind} /></label>
+                </div>
+              </details>
             </UploadForm>
-            <p className="faint small">Otomatik müziği istemiyorsan listede &quot;Kaldır&quot; de. Dosyayı sesin başladığı saniyeye göre kes ya da Başlangıç&apos;ı ayarla; kurgudan sonra süreleri Kurgu sayfasındaki ses izinde görürsün.</p>
           </>
         )}
       </div>
@@ -332,6 +331,10 @@ export function VoicePage() {
       <Panel title="Toplu yükleme" meta={st.voice_first ? "ses-önce açık" : ""}>
         <div className="pad stack">
           <BulkUpload state={st} send={send} />
+        </div>
+        <Section title="Ayrıntı" open={false}>
+          <div className="stack">
+          <p className="faint small">Dosya adı S001_SH01_2.wav biçimindeyse repliğe kendiliğinden eşlenir.</p>
           <p className="faint small">
             Ölçülen süre ile repliğin çekimdeki yeri karşılaştırılır; fark {String(st.pads.drift).replace(".", ",")} saniyeyi aşarsa
             amber uyarı çıkar. Kilitte çekim süresi: {String(st.pads.in).replace(".", ",")} sn giriş payı + replikler (aralarında {String(st.pads.gap).replace(".", ",")} sn)
@@ -342,10 +345,7 @@ export function VoicePage() {
             yerelde Duyu-small ile yapılır (KaanAydinli/Duyu-small, Apache-2.0): ses yazıya dökülür, replik metniyle
             karşılaştırılır; yüklenen kayıtlar da kendiliğinden denetlenir.
           </p>
-        </div>
-        <div className="adv"><Section title="Ses-önce ayarı" meta={st.voice_first ? "açık" : "kapalı"} open={false}>
-          <div className="stack">
-            <label className="check">
+            <label className="check adv">
               <input type="checkbox" checked={st.voice_first} disabled={busy} onChange={(e) => {
                 const on = e.target.checked;
                 void act(async () => {
@@ -353,11 +353,10 @@ export function VoicePage() {
                   await mutate();
                   note("voice", on ? "Ses-önce açık: sesi kilitlenmemiş sekansta görüntü üretilmez." : "Ses-önce kapalı: görüntü ses kilidini beklemez.", "ok");
                 }, "voice");
-              }} /> Ses kilitlenmeden görüntü üretme (voice_first)
+              }} /> Ses kilitlenmeden görüntü üretme
             </label>
-            <p className="faint small">Açıkken Yapılacaklar listesi final sesi bekleyen replikleri ve kilitlenmemiş sekansları gösterir.</p>
           </div>
-        </Section></div>
+        </Section>
       </Panel>
       <ExternalAudio />
       </div>

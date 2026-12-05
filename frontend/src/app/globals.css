@@ -702,6 +702,8 @@ button.card:hover { border-color: var(--line-2); background: var(--hover); }
 .vl-dur.warn { color: var(--warn); }
 .vl-up { height: 24px; font-size: 11px; cursor: pointer; }
 .vl-up.disabled { opacity: .4; cursor: not-allowed; }
+.vx-more { flex-basis: 100%; }
+.vx-more summary { cursor: pointer; padding: 2px 0; }
 .wave { width: 140px; height: 22px; }
 .wave rect { fill: var(--text-3); }
 .wave.final rect { fill: var(--ok); }
