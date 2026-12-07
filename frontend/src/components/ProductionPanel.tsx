@@ -23,6 +23,7 @@ export function ProductionPanel() {
     { group: "Video motoru", key: "seedance25_draft", label: "Seedance 2.5 taslağı (480p önizleme; 7 gün içinde 1080p'ye tamamlanır)", kind: "sdraft" },
     { group: "Video motoru", key: "seedance25_resolution", label: "Seedance 2.5 çözünürlüğü (yalnızca taslak kapalıyken)", kind: "vres", engine: "seedance25" },
     { group: "Video motoru", key: "kling4_resolution", label: "Kling 4.0 çözünürlüğü", kind: "vres", engine: "kling4" },
+    { group: "Video motoru", key: "happywan_resolution", label: "Happy Wan çözünürlüğü", kind: "vres", engine: "happywan" },
     { group: "Adaylar", key: "candidate_mode", label: "Aday sayısı (çekim başına)", kind: "cand" },
     { group: "Adaylar", key: "fal_clip_attempts", label: "fal.ai klip denemesi (kalite kapısından kalırsa)", kind: "int", min: 1, max: 5 },
     { group: "Adaylar", key: "probe_n", label: "Test turu aday sayısı", kind: "int", min: 1, max: 200 },
@@ -77,7 +78,7 @@ export function ProductionPanel() {
                     </select>
                   ) : f.kind === "vres" ? (
                     <select value={value(f.key)} aria-label={f.label} disabled={busy} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
-                      <option value="">{f.engine === "kling4" ? "Varsayılan" : "Ayarlar'daki varsayılan"} ({defaultResolution(f.engine!, meta?.video)})</option>
+                      <option value="">{f.engine === "kling4" || f.engine === "happywan" ? "Varsayılan" : "Ayarlar'daki varsayılan"} ({defaultResolution(f.engine!, meta?.video)})</option>
                       {resolutionsFor(f.engine!, meta?.video).map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                   ) : f.kind === "sdraft" ? (

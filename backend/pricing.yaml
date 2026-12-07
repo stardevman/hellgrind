@@ -43,9 +43,11 @@ fal_video:
     promo_until: "2026-11-07"
 # Higgsfield video motorları (HIGGSFIELD_KEY; fal.ai'ye gitmez).
 higgsfield_video:
-  magi2:              # MAGI-2 (sand/magi-2/*): istenen video saniyesi × 0,08 $ (model sayfası 2026-12-02; varsayılan 5 sn
-                      # = 0,40 $). Yalnızca 1080p; üretilen ses fiyata dahil. Hesap başına aynı anda tek üretim.
-    per_second: {"1080p": 0.08}
+  happywan:           # Happy Wan (alibaba/happy-wan/*; MAGI-2'nin yerine): (referans videolarının saniyesi + istenen video
+                      # saniyesi) × çözünürlüğün saniye ücreti (model sayfası 2026-12-07). Görsel ve ses referansı
+                      # girdi saniyesine eklenmez; üretilen ses fiyata dahil. 480p fiyatı H3 Max 480P ile aynı.
+    per_second: {"480p": 0.05, "720p": 0.10, "1080p": 0.20}
+    bills_input_video: true
   kling4:             # Kling 4.0 (kling-video/v4.0/image-to-video): istenen video saniyesi başına (model sayfası ve
                       # /estimate ucu, 2026-12-04). HDR ve 4K kullanılmaz. fal.ai'de aynı model 0,157 / 0,235 $/sn.
     per_second: {"720p": 0.1257, "1080p": 0.1879}
@@ -83,7 +85,7 @@ video_per_second:
   h3:                 # kaldırılan kendi MiniMax H3 motorumuz (yalnızca eski çekimler; ücretsiz modda sanal bütçe)
     "480p": 0.0021
     "720p": 0.0044
-  higgsfield:         # eski motor etiketi (yalnızca eski çekimler; taslak motoruna yönlenir). MAGI-2: higgsfield_video
+  higgsfield:         # eski motor etiketi (yalnızca eski çekimler; taslak motoruna yönlenir). Happy Wan, Kling 4.0: higgsfield_video
     "720p": 0.25
 image_per_megapixel:
   flux_lora: 0.035

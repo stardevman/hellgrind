@@ -27,14 +27,13 @@ SERVICES = {
                         "Kurgu: yönetmenin Seedance 2.0 fast seçtiği çekimler (ilk kare Flux'tan)",
                         "Varlıklar: mekân ve nesne referans görseli", "Yöntem: previs rehberinden video",
                         "Dudak senkronu (yoksa video senkronsuz kullanılır)"]},
-    "higgsfield": {"name": "Higgsfield", "purpose": "Video: Kling 4.0 ve MAGI-2, çekimde ya da taslak / final motoru olarak seçilirse",
+    "higgsfield": {"name": "Higgsfield", "purpose": "Video: Kling 4.0 ve Happy Wan, çekimde ya da taslak / final motoru olarak seçilirse",
                    "key": "HIGGSFIELD_KEY", "console": "https://console.higgsfield.ai",
                    "used_by": ["Kurgu: Kling 4.0 seçilen çekimler (ilk kareden; 3-30 sn, 720p ya da 1080p)",
-                               "Kurgu: MAGI-2 seçilen çekimler ve sahneler (image-to-video ya da reference-to-video; "
-                               "4-30 sn, 1080p; Higgsfield kuyruğu, request_id'den sürdürme)",
+                               "Kurgu: Happy Wan seçilen çekimler ve sahneler (image-to-video ya da reference-to-video; "
+                               "2-45 sn, 480p, 720p ya da 1080p; Higgsfield kuyruğu, request_id'den sürdürme)",
                                "Çekimin ilk karesi, referans görselleri, kukla rehberi ve diyalog karışımı Higgsfield'e yüklenir "
-                               "(imzalı adres)",
-                               "Hesap başına aynı anda tek MAGI-2 üretimi: fazlası Higgsfield kuyruğunda bekler"]},
+                               "(imzalı adres)"]},
     "elevenlabs": {"name": "ElevenLabs", "purpose": "Türkçe diyalog seslendirme", "key": "ELEVENLABS_API_KEY",
                    "console": "https://elevenlabs.io/app",
                    "used_by": ["Ses: diyalog kanalları (konuşma motoru elevenlabs iken)"]},
@@ -88,7 +87,7 @@ def _missing(service: str) -> list[str]:
 
 
 def higgsfield_selected() -> bool:
-    """Ayarlar'daki taslak ya da final motoru Higgsfield'de (Kling 4.0, MAGI-2) mi."""
+    """Ayarlar'daki taslak ya da final motoru Higgsfield'de (Kling 4.0, Happy Wan) mi."""
     from app.engine.fal_plan import HIGGSFIELD_ENGINES
     return settings.video_draft_engine in HIGGSFIELD_ENGINES or settings.video_final_engine in HIGGSFIELD_ENGINES
 
@@ -96,7 +95,7 @@ def higgsfield_selected() -> bool:
 def _needed(service: str) -> tuple[bool, str]:
     """Servis şu ayarlarla ücretli modda çağrılır mı; çağrılmıyorsa neden."""
     if service == "higgsfield" and not higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
-        return False, ("isteğe bağlı: taslak ve final motoru Higgsfield'de değil; anahtar girilince Kling 4.0 ve MAGI-2 "
+        return False, ("isteğe bağlı: taslak ve final motoru Higgsfield'de değil; anahtar girilince Kling 4.0 ve Happy Wan "
                        "projede ya da çekimde seçilebilir")
     if service == "elevenlabs" and settings.tts_engine != "elevenlabs":
         return False, f"konuşma motoru {settings.tts_engine}: ElevenLabs çağrılmaz, anahtar gerekmez"
@@ -182,7 +181,7 @@ class ModeIn(BaseModel):
 def set_mode(body: ModeIn, s: Session = Depends(get_session)):
     """Ücretli moda geçiş: onay ifadesi ve üretimin durmuş olması gerekir. Ücretsiz moda dönüş her zaman serbesttir."""
     if body.paid and higgsfield_selected() and not _key("HIGGSFIELD_KEY")["set"]:
-        raise HTTPException(422, "Higgsfield anahtarı tanımlı değil: taslak ya da final video motoru Higgsfield'de (Kling 4.0, MAGI-2). "
+        raise HTTPException(422, "Higgsfield anahtarı tanımlı değil: taslak ya da final video motoru Higgsfield'de (Kling 4.0, Happy Wan). "
                                  "Önce Ayarlar › Higgsfield'den anahtarı (KEY_ID:KEY_SECRET) girin ya da motoru değiştirin.")
     if body.paid and not _key("FAL_KEY")["set"]:                # kareler ve video motorları fal.ai'de
         raise HTTPException(422, "fal.ai anahtarı tanımlı değil: video (H3 Max taslak, Seedance 2.5 final) ve kareler "

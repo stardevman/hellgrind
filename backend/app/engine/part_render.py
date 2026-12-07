@@ -337,7 +337,7 @@ def _request(plan, snap: dict, seed: int, provider) -> GenRequest:
     frame = plan.continuity.get("frame_key") or plan.start_key      # i2v motoru: yüklenen başlangıç karesi
     refs = [] if plan.mode == "i2v" else [r.key for r in plan.refs]
     image_url = None
-    if frame and plan.engine in fal_plan.FRAME_IN_REFS and plan.mode == "ref":   # Seedance, MAGI-2: 1. görsel
+    if frame and plan.engine in fal_plan.FRAME_IN_REFS and plan.mode == "ref":   # Seedance, Happy Wan: 1. görsel
         refs = [frame, *refs]
     elif frame and hasattr(provider, "upload"):
         os.makedirs(settings.work_dir, exist_ok=True)

@@ -29,15 +29,15 @@ from app.config import project_settings, settings
 from app.core.hashing import seed_for, stable_hash
 from app.engine import fal_plan
 
-LIMIT_S = {"h3max": 15.0, "seedance25": 30.0, "flux3max": 20.0, "magi2": 30.0, "kling4": 30.0}
-MAX_IMAGES = {"h3max": 9, "seedance25": 30, "flux3max": 9, "magi2": 10, "kling4": 9}   # flux3max, kling4: referanslar istemde tarif edilir
-MAX_FILES = {"h3max": 12, "seedance25": 50, "flux3max": 2, "magi2": 20, "kling4": 2}
+LIMIT_S = {"h3max": 15.0, "seedance25": 30.0, "flux3max": 20.0, "happywan": 45.0, "kling4": 30.0}
+MAX_IMAGES = {"h3max": 9, "seedance25": 30, "flux3max": 9, "happywan": 50, "kling4": 9}   # flux3max, kling4: referanslar istemde tarif edilir
+MAX_FILES = {"h3max": 12, "seedance25": 50, "flux3max": 2, "happywan": 70, "kling4": 2}
 # Ses-önce: diyalog karışımı (Ses sayfasındaki geçici ya da final sesler) isteğe ses referansı olarak eklenir. Alan adları
 # şemadandır (tests/data/fal_openapi): H3 Max reference_audio_urls (en çok 3, her biri 2-15 sn), Seedance 2.5 audio_urls
-# (en çok 10, her biri 1,8-30,2 sn), MAGI-2 audio_urls (en çok 5, her biri 2-30 sn, WAV). Parça başına tek karışım
+# (en çok 10, her biri 1,8-30,2 sn), Happy Wan audio_urls (en çok 10; tek dosya sınırı belgelenmemiş, 2-45 sn varsayıldı, WAV). Parça başına tek karışım
 # dosyası gider.
-AUDIO_REF_FIELD = {"h3max": "reference_audio_urls", "seedance25": "audio_urls", "magi2": "audio_urls"}
-AUDIO_REF_SECONDS = {"h3max": (2.0, 15.0), "seedance25": (1.8, 30.2), "magi2": (2.0, 30.0)}
+AUDIO_REF_FIELD = {"h3max": "reference_audio_urls", "seedance25": "audio_urls", "happywan": "audio_urls"}
+AUDIO_REF_SECONDS = {"h3max": (2.0, 15.0), "seedance25": (1.8, 30.2), "happywan": (2.0, 45.0)}
 # Kukla rehberi (hareketli animatiğin düz renkli sürümü): yalnızca hareket, zamanlama ve kamera taşır, görünüş taşımaz.
 GUIDE_SENTENCE = {
     "h3max": "Video 1 is a motion guide made of flat grey placeholder shapes: follow only its blocking, movement, timing "
@@ -46,15 +46,16 @@ GUIDE_SENTENCE = {
     "seedance25": "@Video1 is a motion guide made of flat grey placeholder shapes: follow only its blocking, movement, "
                   "timing and camera move. Take every character's and place's look from the reference images, never "
                   "from the guide's shapes, colours, labels or grid.",
-    "magi2": "Video 1 is a motion guide made of flat grey placeholder shapes: follow only its blocking, movement, timing "
-             "and camera move. Take every character's and place's look from the reference images, never from the "
-             "guide's shapes, colours, labels or grid.",
+    "happywan": "Video 1 is a motion guide made of flat grey placeholder shapes: follow only its blocking, movement, "
+                "timing and camera move. Take every character's and place's look from the reference images, never from "
+                "the guide's shapes, colours, labels or grid.",
 }
 AUDIO_REF_SENTENCE = {
     "h3max": "Audio 1 is the recorded dialogue of this scene: mouth movements and the timing of the action follow Audio 1.",
     "seedance25": "@Audio1 is the recorded dialogue of this scene: mouth movements and the timing of the action follow "
                   "@Audio1.",
-    "magi2": "Audio 1 is the recorded dialogue of this scene: mouth movements and the timing of the action follow Audio 1.",
+    "happywan": "Audio 1 is the recorded dialogue of this scene: mouth movements and the timing of the action follow "
+                "Audio 1.",
 }
 CONTINUOUS_SEEDANCE = "The shot starts exactly from @Image1 (the last frame of the previous shot); continue from it."
 CONTINUOUS_H3 = "The video opens exactly on the provided first frame (the last frame of the previous shot); continue from it."
@@ -240,7 +241,7 @@ def scale_lines(chars, assets) -> list[str]:
 # ---------- istem ----------
 
 # şemadaki prompt maxLength (Seedance ve Kling'de sınır yok)
-PROMPT_LIMIT = {"h3max": 50000, "seedance25": None, "flux3max": None, "magi2": fal_plan.MAGI2_PROMPT_LIMIT, "kling4": None}
+PROMPT_LIMIT = {"h3max": 50000, "seedance25": None, "flux3max": None, "happywan": fal_plan.HAPPYWAN_PROMPT_LIMIT, "kling4": None}
 CAMERA_WORDS = ("extreme wide", "wide shot", "medium shot", "close-up", "close up", "closeup", "full shot", "long shot",
                 "over-the-shoulder", "over the shoulder", "point-of-view", "ground-level", "ground level", "two-shot")
 SHOT_PLAIN = {"extreme_wide": "extreme wide shot", "wide": "wide shot", "pov": "point-of-view shot",
@@ -698,7 +699,7 @@ def plan_part(s, sc, engine: str | None = None, frame_key: str | None = None, wi
     focus = SimpleNamespace(prompt_spec={"prompt": part_text(part)}, description="")
     refs = fal_plan.references(focus, chars, assets, strict_refs(cfg), limit=10 ** 6)
     refs, dropped = fit(refs, part, limit - (1 if seed_frame else 0))
-    if seed_frame:                                    # Seedance, MAGI-2: son kare 1. görsel, referanslar bir kayar
+    if seed_frame:                                    # Seedance, Happy Wan: son kare 1. görsel, referanslar bir kayar
         for r in refs:
             r.number += 1
     warnings = []
@@ -770,7 +771,7 @@ def plan_part(s, sc, engine: str | None = None, frame_key: str | None = None, wi
                              *([{"guide": guide["key"]}] if guide.get("key") else [])])
     part_hash = stable_hash([plan_hash, cont.get("frame_key"), [x.prompt_revision for x in part]])
     seed = seed_for(part_hash, "part", 0)
-    frame_field = engine not in fal_plan.FRAME_IN_REFS or i2v_only     # Seedance, MAGI-2: kare image_urls'ün başında
+    frame_field = engine not in fal_plan.FRAME_IN_REFS or i2v_only     # Seedance, Happy Wan: kare image_urls'ün başında
     if i2v_only:
         ref_urls = []
     endpoint, body = fal_plan.body(engine, "i2v" if i2v_only else "ref", prompt=prompt, duration_s=total,

@@ -89,7 +89,7 @@ def test_the_test_run_itself_is_in_free_mode():
     assert settings.dry_run is True
 
 
-@pytest.mark.parametrize("engine", ["h3", "h3max", "seedance25", "magi2", "fal_wan", "seedance", "higgsfield"])
+@pytest.mark.parametrize("engine", ["h3", "h3max", "seedance25", "happywan", "fal_wan", "seedance", "higgsfield"])
 def test_get_provider_returns_the_local_provider_in_free_mode(monkeypatch, engine):
     monkeypatch.setattr(settings, "dry_run", True)
     monkeypatch.setattr(settings, "fal_key", "anahtar")

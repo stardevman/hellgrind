@@ -499,7 +499,7 @@ Sektörde diyalog animasyondan önce kaydedilir; çekim süresi ve tempo sesten 
 - **Sesi kilitle** sekans başına çalışır ve onay ister (`POST /api/sequences/{id}/voice-lock {"locked": true}`):
   - Kilitli sekansta "Kilitli" rozeti görünür, replik düzenleme ve yükleme kapanır.
   - Kilidi açmak ayrı onay ister. İkisi de kürasyon kaydına düşer (`voice_lock`, `voice_unlock`).
-- **Çekim süresi sesten:** kilitte, görüntüsü henüz üretilmemiş çekimlerin süresi ve replik zamanlaması ölçülen sesten hesaplanır. Formül: 0,4 sn giriş payı + replikler (aralarında 0,35 sn; sahne kaydında kayıttaki sessizlik) + 0,6 sn çıkış payı. Alt sınır 2 sn; üst sınır çekimin video motorunun tek istekte ürettiği en uzun süredir (H3 Max 15, Seedance 2.5, MAGI-2 ve Kling 4.0 30, FLUX 3 Max 20 sn; eski motorlarda 10 sn). Sınıra çekilen çekim kilit sonucunda listelenir.
+- **Çekim süresi sesten:** kilitte, görüntüsü henüz üretilmemiş çekimlerin süresi ve replik zamanlaması ölçülen sesten hesaplanır. Formül: 0,4 sn giriş payı + replikler (aralarında 0,35 sn; sahne kaydında kayıttaki sessizlik) + 0,6 sn çıkış payı. Alt sınır 2 sn; üst sınır çekimin video motorunun tek istekte ürettiği en uzun süredir (H3 Max 15, Seedance 2.5 ve Kling 4.0 30, Happy Wan 45, FLUX 3 Max 20 sn; eski motorlarda 10 sn). Sınıra çekilen çekim kilit sonucunda listelenir.
   - Çekim panelde "sesten" etiketiyle görünür (`scenes.duration_source = voice`, migration 031).
   - Görüntüsü üretilmiş çekim değişmez; yalnızca uyarı verilir. Planlayıcı değişmedi: "diyalog değişince görüntü yeniden üretilmez" kuralı yönetmen onayı bekliyor.
 - **Proje ayarı `voice_first`** (varsayılan kapalı; yeni proje formunda ve henüz işlenmemiş projede **Ses kayıtlarım hazır**, sonra Ses sayfası › Ayrıntı):
@@ -686,7 +686,7 @@ işaretlenir. API: `GET /api/history`, `GET /api/history/summary`, `GET /api/his
 
 Alt banttaki **Ayarlar** düğmesi (ya da mod rozeti) yönetici modunda bütün ücretli servisleri tek yerde gösterir ve düzenletir:
 
-- **Servisler:** fal.ai (video: H3 Max ve Seedance; kareler, previs aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: Kling 4.0 ve MAGI-2 video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
+- **Servisler:** fal.ai (video: H3 Max ve Seedance; kareler, previs aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: Kling 4.0 ve Happy Wan video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
   (varsayılana dönme ve model sayfası bağlantısıyla), motor seçimi (`TTS_ENGINE`, `HERMES_MODE`), kullanıldığı yerler, ilgili
   fiyatlar, bugüne kadarki harcama ve sağlayıcının hesap paneli bağlantısı.
 - **Çalışma modu:** ücretsiz moddan ücretli moda geçiş, kutuya **ücretli moda geç** yazılarak onaylanır ve herhangi bir projede
@@ -968,12 +968,12 @@ referans görselleri ve senaryodan üretilir.
 - **Seedance 2.5 ile yükselt:** tek adımlı onay (tahmini toplam gösterilir); referans modunda bütün sahne yükseltilir, bu
   onay final planlarının onayıdır. Tahmin kalan bütçeyi aşarsa reddedilir.
 
-## Higgsfield motorları: Kling 4.0 ve MAGI-2 — isteğe bağlı
+## Higgsfield motorları: Kling 4.0 ve Happy Wan — isteğe bağlı
 
-fal.ai'ye ek olarak iki model Higgsfield'in API'siyle kullanılabilir: **Kling 4.0** (motor kimliği `kling4`) ve Sand AI'ın
-**MAGI-2**'si (`magi2`). Varsayılan değildirler; şu yollardan biriyle seçilirler:
+fal.ai'ye ek olarak iki model Higgsfield'in API'siyle kullanılabilir: **Kling 4.0** (motor kimliği `kling4`) ve Alibaba'nın
+**Happy Wan**'ı (`happywan`; 2026-12-07'de MAGI-2'nin yerine geldi). Varsayılan değildirler; şu yollardan biriyle seçilirler:
 
-- **Çekim denetçisi:** motor seçicide "Kling 4.0 (Higgsfield)" ya da "MAGI-2 (Higgsfield)".
+- **Çekim denetçisi:** motor seçicide "Kling 4.0 (Higgsfield)" ya da "Happy Wan (Higgsfield)".
 - **Proje ayarı:** `draft_engine` / `final_engine` (Ayarlar › Üretim ayarları).
 - **Ayarlar › fal.ai › Taslak / Final video motoru:** `VIDEO_DRAFT_ENGINE` (yeni çekimler) ya da `VIDEO_FINAL_ENGINE`
   ("yükselt").
@@ -996,28 +996,33 @@ ayrıdır ve Higgsfield konsolundan yüklenir.
 - **Süre:** Higgsfield'de 5 sn'lik 720p klip 15 dakika sürdü. Panel bir işi en çok 58 dakika bekler; başlamış iş o zaman da
   kaybolmaz: "Bu sahneyi baştan üret" aynı videoyu beklemeyi sürdürür, ikinci kez ödenmez.
 
-### MAGI-2
+### Happy Wan
 
-Model her hesaba açık değildir: kapalıysa Higgsfield 403 `model_unavailable` döner ve çekim bunu söyleyerek durur.
+MAGI-2 (`magi2`) bu hesapta hiç açılmadı (403 `model_unavailable`) ve kaldırıldı; yerine Happy Wan geldi. Migration 055
+MAGI-2 seçili çekimleri ve proje ayarlarını Happy Wan'a geçirir; `magi2` yalnızca eski kayıtların etiketidir, seçilemez.
 
-- **Model (Higgsfield API referansı, 2026-12-02):** image-to-video (`sand/magi-2/image-to-video`: ilk kare zorunlu, son kare
-  isteğe bağlı) ve reference-to-video (`sand/magi-2/reference-to-video`: en çok 10 görsel, 5 video, 5 ses). Süre 4–30 sn
-  (tam sayı; kısa çekim 4 sn üretilir), yalnızca 1080p, istem en çok 15.000 karakter, negatif istem yok.
-- **Plan ve istem fal.ai motorlarıyla ortaktır:** referans modu, tüm sahne parçaları (MAGI-2'de 30 sn'ye kadar tek istek),
-  kuru çalıştırma ve plan onayı, kukla rehberi (`video_urls`), ses referansı (`audio_urls`, WAV'a çevrilir), video kapıları
-  ve yükseltme aynı yoldan geçer. Referans görselleri istemde sırayla "Image 1", "Image 2" diye anılır (MAGI-2'nin atıf
-  sözdizimi belgelenmemiştir; ilk gerçek denemede doğrulayın). reference-to-video `image_url` almaz: sürekli geçişte önceki
-  klibin son karesi Seedance'taki gibi `image_urls`'ün başına gider ve referans numaraları bir kayar.
-- **Kuyruk (`app/live/higgsfield_video.py`):** dosyalar imzalı adrese yüklenir (anahtar yükleme adresine gitmez), iş
-  `Idempotency-Key` ile gönderilir, durum 2 sn'den 10 sn'ye artan aralıkla sorgulanır. Hesap başına aynı anda tek MAGI-2
-  üretimi çalışır; kuyruk doluysa (429) `Retry-After` kadar beklenip yeniden gönderilir. Gönderilen iş Redis'e ve çekime
-  yazılır: worker yeniden başlarsa iş yeniden gönderilmez, sürdürülür. 401 (anahtar), 402/403 (bakiye) ve
-  `model_unavailable` üretimi durdurur; diğer 4xx ve içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir.
-  Zaman aşımında (MAGI-2 20 dk, Kling 4.0 29 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch de
-  kuyruktaki işi iptal eder. Başlamış iş iptal edilemez; kaydı durur ve aynı istek yeniden üretilince sürdürülür.
-- **Maliyet:** istenen video saniyesi × 0,08 $ (`pricing.yaml › higgsfield_video.magi2`; üretilen ses dahil). 10 sn'lik
-  sahne 0,80 $. İki motorda da Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield konsolundadır. Servis geçmişinde
-  "Higgsfield" satırı olarak görünür.
+- **Model (Higgsfield API referansı, 2026-12-07):** image-to-video (`alibaba/happy-wan/image-to-video`: ilk kare ve / veya
+  son kare, en az biri) ve reference-to-video (`alibaba/happy-wan/reference-to-video`: en çok 50 görsel, 10 video (toplam en
+  çok 45 sn), 10 ses). Süre 2–45 sn (tam sayı), 480p / 720p / 1080p, istem en çok 25.000 karakter; tohum ve negatif istem
+  alanı yok. Yazıdan video da var (`alibaba/happy-wan/text-to-video`), hat kullanmaz.
+- **Çözünürlük:** çekimin kendi seçimi, yoksa proje ayarı `happywan_resolution`, yoksa 480p.
+- **Plan ve istem fal.ai motorlarıyla ortaktır:** referans modu, tüm sahne parçaları (45 sn'ye kadar tek istek), kuru
+  çalıştırma ve plan onayı, kukla rehberi (`video_urls`), ses referansı (`audio_urls`, WAV'a çevrilir), video kapıları ve
+  yükseltme aynı yoldan geçer. Referans görselleri istemde sırayla "Image 1", "Image 2" diye anılır (atıf sözdizimi
+  belgelenmemiştir; ilk gerçek denemede doğrulayın). reference-to-video `image_url` almaz: sürekli geçişte önceki klibin son
+  karesi Seedance'taki gibi `image_urls`'ün başına gider ve referans numaraları bir kayar.
+- **Kuyruk (`app/live/higgsfield_video.py`, Kling 4.0 ile ortak):** dosyalar imzalı adrese yüklenir (anahtar yükleme
+  adresine gitmez), iş `Idempotency-Key` ile gönderilir, durum 2 sn'den 10 sn'ye artan aralıkla sorgulanır. Kuyruk doluysa
+  (429) `Retry-After` kadar beklenip yeniden gönderilir. Gönderilen iş Redis'e ve çekime yazılır: worker yeniden başlarsa iş
+  yeniden gönderilmez, sürdürülür. 401 (anahtar), 402/403 (bakiye) ve `model_unavailable` üretimi durdurur; diğer 4xx ve
+  içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir. Zaman aşımında
+  (iki motorda da 29 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch de kuyruktaki işi iptal eder.
+  Başlamış iş iptal edilemez; kaydı durur ve aynı istek yeniden üretilince sürdürülür.
+- **Maliyet:** (referans videolarının saniyesi + istenen video saniyesi) × çözünürlüğün saniye ücreti: 480p 0,05 $, 720p
+  0,10 $, 1080p 0,20 $ (`pricing.yaml › higgsfield_video.happywan`; görsel ve ses referansı ücretsiz, üretilen ses dahil).
+  10 sn'lik 480p sahne 0,50 $ (H3 Max 480P liste fiyatı aynı, ölçülen faturası %5 fazla); kukla rehberi de gönderilirse
+  rehberin saniyeleri eklenir. İki motorda da Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield
+  konsolundadır. Servis geçmişinde "Higgsfield" satırı olarak görünür.
 
 ## Kare yolu: ilk kare, zincir ve süreklilik (`VIDEO_INPUT_MODE=keyframe`)
 
@@ -1337,7 +1342,7 @@ backend/
                  plan, deps, uploads
     worker/      celery_app, tasks, dispatch
     live/        ücretli kilit (guard), fal_engines (H3 Max, Seedance 2.5), fal_qwen (kareler), fal_video,
-                 higgsfield_video (Kling 4.0, MAGI-2), elevenlabs, hermes_llm, translate_llm, probe
+                 higgsfield_video (Kling 4.0, Happy Wan), elevenlabs, hermes_llm, translate_llm, probe
   requirements-live.txt        yalnızca ücretli entegrasyonlar için ek bağımlılıklar
   requirements-quality.txt     gerçek kalite skorlayıcısı (ücretsiz, yerel modeller; imajda kurulu)
   scripts/smoke.py  scripts/fetch_models.py   duman testi; model dosyalarını indirip doğrulama

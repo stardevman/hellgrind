@@ -105,7 +105,7 @@ def test_only_fal_and_claude_are_needed_with_the_default_engines(api, cfg):
     needed = {s["id"]: s["needed"] for s in body["services"]}
     assert needed == {"fal": True, "higgsfield": False, "elevenlabs": False, "anthropic": True}
     why = {s["id"]: s["not_needed_reason"] for s in body["services"]}
-    assert "espeak" in why["elevenlabs"] and "MAGI-2" in why["higgsfield"]
+    assert "espeak" in why["elevenlabs"] and "Happy Wan" in why["higgsfield"]
     api.patch("/api/settings", json={"values": {"FAL_KEY": SECRET, "TTS_ENGINE": "elevenlabs", "HERMES_MODE": "llm"}})
     assert all(s["needed"] for s in api.get("/api/settings").json()["services"] if s["id"] != "higgsfield")
     assert set(body["scorer"]) == {"ready", "message"}

@@ -615,7 +615,7 @@ export interface SettingsState {
 
 export interface PricingTable {
   video_per_second: Record<string, Record<string, number>>;
-  /** Higgsfield video motorları (Kling 4.0, MAGI-2): çözünürlük başına video saniyesi ücreti. */
+  /** Higgsfield video motorları (Kling 4.0, Happy Wan): çözünürlük başına video saniyesi ücreti. */
   higgsfield_video?: Record<string, { per_second: Record<string, number> }>;
   image_per_megapixel: Record<string, number>;
   image_per_image?: Record<string, number>;

@@ -1,6 +1,6 @@
-"""MAGI-2 (Sand AI) Higgsfield'da: fal.ai motorlarıyla aynı plan, istem, referans ve bütçe yolu; ayrı anahtar ve kuyruk
-(app/live/higgsfield_video). Hiçbir test Higgsfield'e gitmez: ücretli testler httpx MockTransport kullanır ve gönderilen
-her gövde API referansından aktarılan şemayla (tests/data/higgsfield_magi2.json, 2026-12-02) doğrulanır.
+"""Happy Wan (Alibaba) Higgsfield'da, MAGI-2'nin yerine: fal.ai motorlarıyla aynı plan, istem, referans ve bütçe yolu; ayrı
+anahtar ve kuyruk (app/live/higgsfield_video). Hiçbir test Higgsfield'e gitmez: ücretli testler httpx MockTransport kullanır
+ve gönderilen her gövde API referansından aktarılan şemayla (tests/data/higgsfield_happywan.json, 2026-12-07) doğrulanır.
 """
 import json
 import pathlib
@@ -18,8 +18,8 @@ from app.models import Scene
 from tests.fal_queue_fake import validate_object
 from tests.test_reference_mode import NORA, _still, _winner, nora, plan_for, ref_defaults  # noqa: F401 — fikstür
 
-SCHEMA = json.loads((pathlib.Path(__file__).parent / "data" / "higgsfield_magi2.json").read_text())
-I2V, REF = "sand/magi-2/image-to-video", "sand/magi-2/reference-to-video"
+SCHEMA = json.loads((pathlib.Path(__file__).parent / "data" / "higgsfield_happywan.json").read_text())
+I2V, REF = "alibaba/happy-wan/image-to-video", "alibaba/happy-wan/reference-to-video"
 
 
 def validate(endpoint: str, body: dict) -> list[str]:
@@ -27,109 +27,131 @@ def validate(endpoint: str, body: dict) -> list[str]:
     errors = validate_object(body, sch, {})
     errors += [f"{k}: {len(v)} > {sch['properties'][k]['maxLength']}" for k, v in body.items()
                if isinstance(v, str) and len(v) > sch["properties"].get(k, {}).get("maxLength", 10 ** 9)]
+    errors += [f"{k}: {len(v)} > {sch['properties'][k]['maxItems']}" for k, v in body.items()
+               if isinstance(v, list) and len(v) > sch["properties"].get(k, {}).get("maxItems", 10 ** 9)]
+    errors += [f"{k}: boş dizi gönderilmez" for k, v in body.items() if isinstance(v, list) and not v]
+    if endpoint == I2V and not (body.get("image_url") or body.get("end_image_url")):
+        errors.append("image_url ya da end_image_url gerekli")
     return errors
 
 
 # ---------- gövde, süre, fiyat (veritabanı yok) ----------
 
-def test_image_to_video_body_follows_the_schema():
-    ep, body = fal_plan.body("magi2", "i2v", prompt="p", duration_s=3.2, resolution_="1080p", audio_=False, seed=9,
+def test_image_to_video_body_follows_the_schema_and_sends_no_seed():
+    ep, body = fal_plan.body("happywan", "i2v", prompt="p", duration_s=3.2, resolution_="720p", audio_=False, seed=9,
                              image_url="https://x/a.png", end_image_url="https://x/b.png",
                              reference_urls=["https://x/r.png"], audio_urls=["https://x/s.wav"])
-    assert ep == settings.higgsfield_magi2_i2v_endpoint == I2V
-    assert body == {"prompt": "p", "duration": 4, "resolution": "1080p", "aspect_ratio": "16:9", "generate_audio": False,
-                    "seed": 9, "image_url": "https://x/a.png", "end_image_url": "https://x/b.png"}
+    assert ep == settings.higgsfield_happywan_i2v_endpoint == I2V
+    assert body == {"prompt": "p", "duration": 4, "resolution": "720p", "aspect_ratio": "16:9", "generate_audio": False,
+                    "image_url": "https://x/a.png", "end_image_url": "https://x/b.png"}
     assert validate(ep, body) == []
 
 
 def test_reference_to_video_body_caps_every_list_and_never_sends_image_url():
-    ep, body = fal_plan.body("magi2", "ref", prompt="x" * 20000, duration_s=40, resolution_="720p", audio_=True,
-                             seed=1, image_url="https://x/first.png", reference_urls=[f"https://x/{i}.png" for i in range(14)],
-                             audio_urls=[f"https://x/{i}.wav" for i in range(7)],
-                             video_urls=[f"https://x/{i}.mp4" for i in range(7)])
-    assert ep == REF and "image_url" not in body
-    assert (len(body["image_urls"]), len(body["video_urls"]), len(body["audio_urls"])) == (10, 5, 5)
-    assert body["duration"] == 30 and body["resolution"] == "1080p" and len(body["prompt"]) == 15000
+    ep, body = fal_plan.body("happywan", "ref", prompt="x" * 30000, duration_s=60, resolution_="1080p", audio_=True,
+                             seed=1, image_url="https://x/first.png", reference_urls=[f"https://x/{i}.png" for i in range(55)],
+                             audio_urls=[f"https://x/{i}.wav" for i in range(12)],
+                             video_urls=[f"https://x/{i}.mp4" for i in range(12)])
+    assert ep == REF and "image_url" not in body and "seed" not in body
+    assert (len(body["image_urls"]), len(body["video_urls"]), len(body["audio_urls"])) == (50, 10, 10)
+    assert body["duration"] == 45 and body["resolution"] == "1080p" and len(body["prompt"]) == 25000
     assert validate(ep, body) == []
 
 
 def test_duration_resolution_and_platform():
-    assert [fal_plan.request_seconds("magi2", d) for d in (2.0, 4.0, 7.2, 40)] == [4, 4, 8, 30]
-    assert [fal_plan.norm_resolution("magi2", r) for r in ("480p", "720p", "1080P", None)] == ["1080p"] * 4
-    assert fal_plan.resolution("magi2") == "1080p" and fal_plan.max_references("magi2") == 10
-    assert fal_plan.platform("magi2") == "higgsfield" and fal_plan.platform("h3max") == "fal"
-    assert fal_plan.ref_token("magi2", 2) == "Image 2"
-    assert fal_plan.normalize_refs("magi2", "[Image1] and @Image2") == "Image 1 and Image 2"
-    assert providers.billed_seconds("magi2", 3.0) == 4.0
+    assert [fal_plan.request_seconds("happywan", d) for d in (1.0, 2.0, 7.2, 60)] == [2, 2, 8, 45]
+    assert [fal_plan.norm_resolution("happywan", r) for r in ("480p", "720p", "768P", "1080P", None)] == \
+        ["480p", "720p", "720p", "1080p", "480p"]
+    assert fal_plan.resolution("happywan") == "480p" and fal_plan.max_references("happywan") == 50
+    assert fal_plan.resolution("happywan", cfg={"happywan_resolution": "1080p"}) == "1080p"
+    assert fal_plan.platform("happywan") == "higgsfield" and fal_plan.platform("h3max") == "fal"
+    assert fal_plan.ref_token("happywan", 2) == "Image 2"
+    assert fal_plan.normalize_refs("happywan", "[Image1] and @Image2") == "Image 1 and Image 2"
+    assert providers.billed_seconds("happywan", 1.5) == 2.0
 
 
-def test_price_is_per_requested_second_and_the_table_validates():
-    assert pricing.fal_video_cost("magi2", "1080p", 10)["usd"] == pytest.approx(0.80)
-    assert fal_plan.cost("magi2", "720p", 3.0)["usd"] == pytest.approx(4 * 0.08)    # en kısa 4 sn faturalanır
-    assert pricing.estimate_video("magi2", "720p", 5.0) == pytest.approx(0.40)
+def test_price_is_input_video_plus_requested_seconds_and_the_table_validates():
+    assert pricing.fal_video_cost("happywan", "480p", 10)["usd"] == pytest.approx(0.50)       # = H3 Max 480P
+    # H3 Max 480P liste fiyatı aynı (0,05 $/sn), ama ölçülen fatura %5 fazla (billing_factor 1.05)
+    assert pricing.fal_video_cost("h3max", "480P", 10, mode="i2v")["usd"] == pytest.approx(0.525)
+    assert pricing.fal_video_cost("happywan", "1080p", 10)["usd"] == pytest.approx(2.00)
+    # model sayfasının örneği: 480p, 10 sn referans videosu + 5 sn çıktı = 0,75 $
+    assert pricing.fal_video_cost("happywan", "480p", 5, in_video_seconds=10, mode="ref")["usd"] == pytest.approx(0.75)
+    assert pricing.fal_video_cost("happywan", "480p", 5, in_video_seconds=10, mode="i2v")["usd"] == pytest.approx(0.25)
+    assert pricing.fal_video_cost("kling4", "720p", 5, in_video_seconds=10, mode="ref")["usd"] == pytest.approx(5 * 0.1257)
+    assert fal_plan.cost("happywan", "720p", 1.2, video_s=3.0)["usd"] == pytest.approx((2 + 3) * 0.10)
+    assert pricing.estimate_video("happywan", "480p", 5.0) == pytest.approx(0.25)
     table = open(settings.pricing_file).read()
     pricing.validate_table(table)
-    broken = table.replace('    per_second: {"1080p": 0.08}', "    per_second: {}")
+    broken = table.replace('    per_second: {"480p": 0.05, "720p": 0.10, "1080p": 0.20}', "    per_second: {}")
     assert broken != table
-    with pytest.raises(pricing.PricingError, match="higgsfield_video.magi2"):
+    with pytest.raises(pricing.PricingError, match="higgsfield_video.happywan"):
         pricing.validate_table(broken)
 
 
-def test_the_service_history_names_higgsfield():
+def test_the_service_history_names_higgsfield_and_keeps_old_magi2_rows():
     from app.budget import history
-    d = history.describe("magi2:1080p")
-    assert (d.service, d.operation, d.resolution) == ("higgsfield", "video", "1080p")
+    d = history.describe("happywan:480p")
+    assert (d.service, d.operation, d.resolution) == ("higgsfield", "video", "480p")
     assert d.models == (I2V, REF)
+    assert history.describe("magi2:1080p").models == ("sand/magi-2/image-to-video", "sand/magi-2/reference-to-video")
 
 
 def test_it_is_never_a_default_engine_but_projects_and_settings_can_pick_it(ref_defaults):
     defaults = type(settings).model_fields
     assert (defaults["video_draft_engine"].default, defaults["video_final_engine"].default) == ("h3max", "seedance25")
-    assert providers.default_engine(project_settings({"draft_engine": "magi2"})) == "magi2"
-    assert providers.route_engine(type("S", (), {"engine": "magi2"})()) == "magi2"
+    assert providers.default_engine(project_settings({"draft_engine": "happywan"})) == "happywan"
+    assert providers.route_engine(type("S", (), {"engine": "happywan"})()) == "happywan"
     from app import runtime_config as rc
-    assert "magi2" in rc.BY_ENV["VIDEO_DRAFT_ENGINE"].choices and "magi2" in rc.BY_ENV["VIDEO_FINAL_ENGINE"].choices
+    assert "happywan" in rc.BY_ENV["VIDEO_DRAFT_ENGINE"].choices and "happywan" in rc.BY_ENV["VIDEO_FINAL_ENGINE"].choices
     assert rc.BY_ENV["HIGGSFIELD_KEY"].kind == "secret" and rc.BY_ENV["HIGGSFIELD_KEY"].service == "higgsfield"
 
 
-def test_project_settings_accept_magi2(api, api_project):
-    pid = api_project(draft_engine="magi2", final_engine="magi2")
+def test_magi2_is_gone_old_shots_go_to_the_draft_engine(ref_defaults):
+    from app import runtime_config as rc
+    assert "magi2" not in fal_plan.FAL_ENGINES and "magi2" not in rc.BY_ENV["VIDEO_DRAFT_ENGINE"].choices
+    assert "magi2" not in rc.BY_ENV["VIDEO_FINAL_ENGINE"].choices and "HIGGSFIELD_MAGI2_I2V_ENDPOINT" not in rc.BY_ENV
+    assert providers.route_engine(type("S", (), {"engine": "magi2"})()) == fal_plan.draft_engine()
+
+
+def test_project_settings_accept_happywan(api, api_project):
+    pid = api_project(draft_engine="happywan", final_engine="happywan", happywan_resolution="720p")
     cfg = api.get(f"/api/projects/{pid}").json()["settings"]
-    assert (cfg["draft_engine"], cfg["final_engine"]) == ("magi2", "magi2")
+    assert (cfg["draft_engine"], cfg["final_engine"], cfg["happywan_resolution"]) == ("happywan", "happywan", "720p")
 
 
 # ---------- tüm sahne planı (referans modu) ----------
 
-def test_noras_scene_is_one_magi2_reference_request(ref_defaults, mk_project, s3):
+def test_noras_scene_is_one_happywan_reference_request(ref_defaults, mk_project, s3):
     pid, ids = nora(mk_project)
-    plan = plan_for(ids["S001_SH02"], "magi2")
+    plan = plan_for(ids["S001_SH02"], "happywan")
     body = plan["body"]
     assert plan["part"] == ["S001_SH01", "S001_SH02", "S001_SH03"] and plan["endpoint"] == REF
-    assert plan["engine_label"] == "MAGI-2 (Higgsfield)" and body["duration"] == 10 and body["resolution"] == "1080p"
+    assert plan["engine_label"] == "Happy Wan (Higgsfield)" and body["duration"] == 10 and body["resolution"] == "480p"
     assert [(r["token"], r["name"]) for r in plan["references"]] == [
         ("Image 1", "Nora"), ("Image 2", "Pip"), ("Image 3", "Hens"), ("Image 4", "Farmyard Behind The Old Red Barn")]
     assert len(body["image_urls"]) == 4 and "image_url" not in body and validate(REF, body) == []
     assert "Nora is Image 1: a slim teenage girl" in body["prompt"] and "@Image" not in body["prompt"]
     assert [u["field"] for u in plan["uploads"]] == [f"image_urls[{i}]" for i in range(4)]
-    assert plan["cost"]["usd"] == pytest.approx(10 * 0.08)
+    assert plan["cost"]["usd"] == pytest.approx(10 * 0.05)
 
 
-def test_a_30_second_scene_stays_one_magi2_part(ref_defaults, mk_project, s3):
+def test_a_30_second_scene_stays_one_happywan_part(ref_defaults, mk_project, s3):
     long = [(c, 9.0, cast, props, tr, p) for c, _, cast, props, tr, p in NORA]
     pid, ids = nora(mk_project, shots=long)
     with session_scope() as s:
         for sid in ids.values():
-            s.get(Scene, sid).engine = "magi2"
+            s.get(Scene, sid).engine = "happywan"
     plan = plan_for(ids["S001_SH03"])
     assert plan["part"] == ["S001_SH01", "S001_SH02", "S001_SH03"] and plan["body"]["duration"] == 27
 
 
-def test_a_continuous_magi2_part_puts_the_previous_last_frame_first(ref_defaults, mk_project, s3):
+def test_a_continuous_happywan_part_puts_the_previous_last_frame_first(ref_defaults, mk_project, s3):
     long = [(c, 6.0, cast, props, "continuous" if c == "S001_SH03" else tr, p) for c, _, cast, props, tr, p in NORA]
     pid, ids = nora(mk_project, shots=long)
     winner = _winner(ids["S001_SH02"])
     with session_scope() as s:
-        s.get(Scene, ids["S001_SH03"]).engine = "magi2"
+        s.get(Scene, ids["S001_SH03"]).engine = "happywan"
     plan = plan_for(ids["S001_SH03"])
     body = plan["body"]
     assert body["image_urls"][0] == f"local:seam/{winner}.jpg" and "image_url" not in body
@@ -145,7 +167,7 @@ def test_a_continuous_magi2_part_puts_the_previous_last_frame_first(ref_defaults
 def test_free_mode_never_reaches_higgsfield(monkeypatch):
     monkeypatch.setattr(settings, "dry_run", True)
     monkeypatch.setattr(settings, "higgsfield_key", "id:secret")
-    assert isinstance(providers.get_provider("magi2"), providers.LocalProvider)
+    assert isinstance(providers.get_provider("happywan"), providers.LocalProvider)
     from app.live import guard
     with pytest.raises(PaidCallBlocked):
         guard("higgsfield_key")
@@ -154,13 +176,13 @@ def test_free_mode_never_reaches_higgsfield(monkeypatch):
 def test_paid_mode_without_a_higgsfield_key_is_blocked_even_with_a_fal_key(paid, monkeypatch):
     monkeypatch.setattr(settings, "higgsfield_key", "")
     with pytest.raises(PaidCallBlocked, match="HIGGSFIELD_KEY"):
-        providers.get_provider("magi2")
+        providers.get_provider("happywan")
 
 
-def test_paid_mode_routes_magi2_to_the_higgsfield_provider(paid):
+def test_paid_mode_routes_happywan_to_the_higgsfield_provider(paid):
     from app.live.higgsfield_video import HiggsfieldVideoProvider
-    provider = providers.get_provider("magi2")
-    assert isinstance(provider, HiggsfieldVideoProvider) and provider.engine == "magi2"
+    provider = providers.get_provider("happywan")
+    assert isinstance(provider, HiggsfieldVideoProvider) and provider.engine == "happywan"
     assert provider.key_name == "higgsfield_key"
 
 
@@ -361,7 +383,7 @@ def test_uploads_use_the_signed_url_without_the_key_and_are_cached(hf, tmp_path)
         cl.upload_file(str(tmp_path / "x.mov"))
 
 
-def test_a_paid_magi2_scene_uploads_references_and_sends_one_valid_request(ref_defaults, hf, s3, mk_project,
+def test_a_paid_happywan_scene_uploads_references_and_sends_one_valid_request(ref_defaults, hf, s3, mk_project,
                                                                           monkeypatch, tmp_path, api, fast):
     from sqlalchemy import text
 
@@ -379,10 +401,10 @@ def test_a_paid_magi2_scene_uploads_references_and_sends_one_valid_request(ref_d
         render_clip(path, 1, 160, 90, 10.5, 8, emotion="neutral", camera={"shot": "wide"}, characters=["Nora"])
         return path
     monkeypatch.setattr(fal_video, "_download", download)
-    pid, ids = nora(mk_project, draft_engine="magi2")
+    pid, ids = nora(mk_project, draft_engine="happywan")
     with session_scope() as s:
         for sid in ids.values():
-            s.get(Scene, sid).engine = "magi2"
+            s.get(Scene, sid).engine = "happywan"
     plan = api.get(f"/api/scenes/{ids['S001_SH01']}/fal-plan").json()
     assert api.post(f"/api/scenes/{ids['S001_SH01']}/plan/approve",
                     json={"plan_hash": plan["plan_hash"]}).status_code == 200
@@ -396,7 +418,7 @@ def test_a_paid_magi2_scene_uploads_references_and_sends_one_valid_request(ref_d
     with session_scope() as s:
         spent = s.execute(text("SELECT spent_usd FROM projects WHERE id = :p"), {"p": pid}).scalar()
         req = s.get(Scene, ids["S001_SH01"]).fal_request
-    assert float(spent) == pytest.approx(10 * 0.08, abs=0.01)
+    assert float(spent) == pytest.approx(10 * 0.05, abs=0.01)
     assert req["platform"] == "higgsfield" and req["status"] == "completed" and req["request_id"] == "req-1"
 
 
@@ -423,13 +445,13 @@ def test_a_key_without_its_secret_is_rejected_without_a_request():
     assert r["ok"] is False and "KEY_ID:KEY_SECRET" in r["message"] and seen == []
 
 
-def test_paid_mode_with_magi2_selected_needs_the_higgsfield_key(api, monkeypatch, tmp_path):
+def test_paid_mode_with_happywan_selected_needs_the_higgsfield_key(api, monkeypatch, tmp_path):
     from app import runtime_config as rc
     from app.api import services
     from tests.test_settings_page import ENV, SECRET
     path = tmp_path / ".env"
     base = (ENV.replace("FAL_KEY=", f"FAL_KEY={SECRET}") +
-            "VIDEO_DRAFT_ENGINE=magi2\n")
+            "VIDEO_DRAFT_ENGINE=happywan\n")
     path.write_text(base)
     for f in rc.FIELDS:
         monkeypatch.setattr(settings, f.attr, getattr(settings, f.attr))

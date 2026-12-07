@@ -64,9 +64,10 @@ def describe(label: str) -> Described:
         return Described("fal", "upscale", (settings.upscale_endpoint,), "1080p")
     if head == "seedance25" and purpose == "complete":
         return Described("fal", "complete", (settings.fal_seedance25_draft_complete_endpoint,), "1080p")
-    if head in ("magi2", "kling4"):            # Higgsfield
-        video = (settings.higgsfield_kling4_i2v_endpoint,) if head == "kling4" else \
-            (settings.higgsfield_magi2_i2v_endpoint, settings.higgsfield_magi2_ref_endpoint)
+    if head in ("happywan", "kling4", "magi2"):    # Higgsfield (magi2: kaldırılmış motorun eski kayıtları)
+        video = {"kling4": (settings.higgsfield_kling4_i2v_endpoint,),
+                 "happywan": (settings.higgsfield_happywan_i2v_endpoint, settings.higgsfield_happywan_ref_endpoint),
+                 "magi2": ("sand/magi-2/image-to-video", "sand/magi-2/reference-to-video")}[head]
         return Described("higgsfield", purpose or "video", video, resolution)
     if head in ("h3max", "seedance25", "flux3max"):   # fal.ai video motorları (taslak / final)
         video = {"h3max": (settings.fal_h3max_i2v_endpoint, settings.fal_h3max_ref_endpoint),

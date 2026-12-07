@@ -616,7 +616,7 @@ function H3({ sc, fal = false }: { sc: Scene; fal?: boolean }) {
   );
 }
 
-/** Planlı video motoru (fal.ai: H3 Max, Seedance 2.5; Higgsfield: Kling 4.0, MAGI-2): koşul (image-to-video /
+/** Planlı video motoru (fal.ai: H3 Max, Seedance 2.5; Higgsfield: Kling 4.0, Happy Wan): koşul (image-to-video /
     reference-to-video), çözünürlük, süre, model sesi, tahmini maliyet, referans numaralandırması, bekleyen iş ve kuru
     çalıştırma (istek gövdesi; servise gidilmez). */
 function FalVideo({ sc }: { sc: Scene }) {

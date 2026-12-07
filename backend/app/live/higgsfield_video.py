@@ -1,4 +1,4 @@
-"""ÜCRETLİ: Kling 4.0 ve MAGI-2 (Sand AI) Higgsfield kuyruğunda (https://api.higgsfield.ai). Bu modül testlerde yalnızca
+"""ÜCRETLİ: Kling 4.0 ve Happy Wan (Alibaba) Higgsfield kuyruğunda (https://api.higgsfield.ai). Bu modül testlerde yalnızca
 sahte httpx taşıyıcısıyla çalışır; canlı üretim yönetmenin ayrıca onayıyla yapılır. Her giriş noktası önce
 `guard("higgsfield_key")` çağırır: ücretsiz modda ya da anahtar boşken hiçbir istek gitmez.
 
@@ -11,8 +11,7 @@ bütçe fal.ai motorlarıyla ortaktır, yalnızca kuyruk farklıdır:
   istekte `public_url` kullanılır. Desteklenen türler: JPEG, PNG, WebP, GIF, MP4, WAV (başka ses türleri WAV'a çevrilir).
   Aynı içerik bir saat içinde yeniden yüklenmez (SHA-256 -> adres, Redis).
 - **Kuyruk:** `POST /{uç nokta}` (Idempotency-Key ile) -> `GET /requests/{id}/status` (2 sn'den 10 sn'ye artan aralık).
-  Bitiş durumları: completed (video.url), failed, nsfw (içerik denetimi), canceled. MAGI-2'de hesap başına aynı anda tek
-  üretim çalışır, fazlası kuyrukta bekler; kuyruk doluysa (429 account_queue_full) Retry-After kadar beklenip yeniden
+  Bitiş durumları: completed (video.url), failed, nsfw (içerik denetimi), canceled. Hesap kuyruğu doluysa (429 account_queue_full) Retry-After kadar beklenip yeniden
   gönderilir.
 - **Sürdürme:** gönderilen işin kimliği fal.ai yolundaki gibi Redis'e ve çekime (`scenes.fal_request`) yazılır
   (app/live/fal_queue: iş kaydı ortak). Görev yeniden teslim edilirse aynı gövde yeniden gönderilmez.
@@ -21,7 +20,8 @@ bütçe fal.ai motorlarıyla ortaktır, yalnızca kuyruk farklıdır:
   (aynı Idempotency-Key). Zaman aşımında aynı iş bir süre daha beklenir, yine bitmezse iptal edilir. İptal yalnızca
   kuyruktaki işte çalışır; başlamış iş biter ve ücretlenir: kaydı silinmez, çekim aynı istekle yeniden üretilince yeni iş
   gönderilmez, o iş sürdürülür. Kill-Switch dondurursa da öyle: kuyruktaki iş iptal edilir, başlamış iş sürdürülür.
-- **Bedel:** istenen video saniyesi × çözünürlüğün saniye ücreti (pricing.yaml › higgsfield_video).
+- **Bedel:** istenen video saniyesi × çözünürlüğün saniye ücreti (pricing.yaml › higgsfield_video); Happy Wan
+  reference-to-video'da referans videolarının saniyesi de eklenir.
   Higgsfield yanıtı fatura tutarı döndürmez: kesin tutar Higgsfield konsolundadır.
 - **Çıktı:** CDN adresi 7 gün sonra silinir: sonuç gelir gelmez indirilir (çağıran nesne deposuna yazar).
 """
@@ -422,11 +422,14 @@ class HiggsfieldVideoProvider(FalVideoProvider):
                              video_urls=keys("fal_video_refs"))
 
     def billed(self, req: GenRequest, args: dict, measured: dict) -> dict:
-        """İstenen süre faturalanır (model sayfası: "per second of requested video")."""
+        """İstenen süre faturalanır (model sayfası: "per second of requested video"); Happy Wan'da gönderilen referans
+        videolarının saniyesi de (girdi saniyesi; Higgsfield kendisi ölçer, burada rehberin bilinen süresi)."""
         from app.budget import pricing
+        video_in = self.video_seconds(req) if args.get("video_urls") else 0.0
         c = pricing.higgsfield_cost(self.engine, self.resolution(req.resolution), float(
-            args.get("duration") or fal_plan.billed_seconds(self.engine, req.duration_s)))
-        return {"usd": c["usd"], "seconds": c["duration_s"], "per_second_usd": c["per_second_usd"]}
+            args.get("duration") or fal_plan.billed_seconds(self.engine, req.duration_s)), input_video_s=video_in)
+        return {"usd": c["usd"], "seconds": c["duration_s"], "input_video_s": c["input_video_s"],
+                "per_second_usd": c["per_second_usd"]}
 
     def generate(self, req: GenRequest) -> GenResult:
         cl = self.client()

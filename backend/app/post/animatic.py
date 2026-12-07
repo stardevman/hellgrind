@@ -175,7 +175,7 @@ def staged_clip(s, sc: Scene, shot: dict, tmp: str, dummy: bool = False, label: 
 
 # ---------- kukla rehberi: video modeline hareket referansı ----------
 
-GUIDE_SECONDS = {"h3max": (2.0, 15.0), "seedance25": (1.8, 30.0), "magi2": (2.0, 30.0)}     # şema: tek video ve toplam süre sınırı
+GUIDE_SECONDS = {"h3max": (2.0, 15.0), "seedance25": (1.8, 30.0), "happywan": (2.0, 45.0)}   # şema: tek video ve toplam süre sınırı
 
 
 def guide_shot(sc: Scene) -> dict:

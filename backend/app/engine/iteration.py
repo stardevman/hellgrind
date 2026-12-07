@@ -536,7 +536,7 @@ def keyframe_of(scene, fp: str) -> str | None:
     yoksa Seedance her varyasyon için kendi Flux karesini üretir (önce görsel, sonra video)."""
     from app.engine.storyboard import SHARED_SOURCES, clean_key
     engine = scene.engine or "h3"
-    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2", "kling4"):
+    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "happywan", "kling4"):
         return None
     if scene.keyframe_key:
         return scene.keyframe_key
@@ -780,7 +780,7 @@ def keyframe_blocks(project_id: str, scene_id: str) -> bool:
         from app.engine.scene_parts import active, reference_mode
         if active(engine) or reference_mode():
             return False                                  # referans modu: hiçbir kare çizilmez
-        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "magi2", "kling4") \
+        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "happywan", "kling4") \
                 or (scene.method or "generate") != "generate" \
                 or (engine == "h3" and effective_mode(scene, chars, assets) == "ref2va"):
             return False                                  # Ref2VA ilk kareyi kullanmaz: kare çizilmez

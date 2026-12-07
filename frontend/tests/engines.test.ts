@@ -33,10 +33,16 @@ describe("video motorları", () => {
   it("Kling 4.0 seçilebilir, Higgsfield'da çalışır ve yalnızca ilk kareden üretir", () => {
     expect(ENGINE_CHOICES).toContain("kling4");
     expect(isFal("kling4")).toBe(true);
-    expect([platformOf("kling4"), platformOf("magi2"), platformOf("h3max")]).toEqual(["Higgsfield", "Higgsfield", "fal.ai"]);
-    expect([frameOnly("kling4"), frameOnly("magi2"), frameOnly("h3max")]).toEqual([true, false, false]);
+    expect([platformOf("kling4"), platformOf("happywan"), platformOf("h3max")]).toEqual(["Higgsfield", "Higgsfield", "fal.ai"]);
+    expect([frameOnly("kling4"), frameOnly("happywan"), frameOnly("h3max")]).toEqual([true, false, false]);
     expect(resolutionsFor("kling4", video)).toEqual(["720p", "1080p"]);
     expect(defaultResolution("kling4", video)).toBe("720p");
+  });
+  it("Happy Wan MAGI-2'nin yerinde: seçilebilir, Higgsfield'da, 480p varsayılan", () => {
+    expect(ENGINE_CHOICES).toContain("happywan");
+    expect(ENGINE_CHOICES as readonly string[]).not.toContain("magi2");
+    expect(resolutionsFor("happywan", video)).toEqual(["480p", "720p", "1080p"]);
+    expect(defaultResolution("happywan", video)).toBe("480p");
   });
   it("motorun çözünürlükleri ve Ayarlar'daki varsayılanı", () => {
     expect(resolutionsFor("h3max")).toEqual(["480P", "768P", "1080P"]);

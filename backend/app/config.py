@@ -72,12 +72,12 @@ class Settings(BaseSettings):
     # motor değildir; yalnızca draft_engine ayarı "flux3max" olan projelerde kullanılır.
     fal_flux3max_i2v_endpoint: str = "blackforestlabs/flux-3-max/image-to-video"
     flux3max_reasoning: str = "low"            # low | high (high: model istemi kendisi genişletir, daha yavaş)
-    # MAGI-2 (Sand AI) Higgsfield'da (Kasım 2026): image-to-video (ilk + son kare) ve reference-to-video (en çok 10
-    # görsel, 5 video, 5 ses); 4-30 sn, yalnızca 1080p. Ayrı anahtar (HIGGSFIELD_KEY); fal.ai'ye gitmez. Varsayılan motor
+    # Happy Wan (Alibaba) Higgsfield'da (Aralık 2026; MAGI-2'nin yerine): image-to-video (ilk ve / veya son kare) ve
+    # reference-to-video (en çok 50 görsel, 10 video, 10 ses); 2-45 sn, 480p / 720p / 1080p. Ayrı anahtar (HIGGSFIELD_KEY); fal.ai'ye gitmez. Varsayılan motor
     # değildir: VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE ya da projenin draft_engine / final_engine ayarıyla seçilir.
-    # Şemalar: https://open.higgsfield.ai/models/sand/magi-2/<mod>/api-reference
-    higgsfield_magi2_i2v_endpoint: str = "sand/magi-2/image-to-video"
-    higgsfield_magi2_ref_endpoint: str = "sand/magi-2/reference-to-video"
+    # Şemalar: https://open.higgsfield.ai/models/alibaba/happy-wan/<mod>/api-reference
+    higgsfield_happywan_i2v_endpoint: str = "alibaba/happy-wan/image-to-video"
+    higgsfield_happywan_ref_endpoint: str = "alibaba/happy-wan/reference-to-video"
     # Kling 4.0 Higgsfield'da (Aralık 2026): yalnızca image-to-video (ilk kare zorunlu, son kare isteğe bağlı), 3-30 sn,
     # 720p / 1080p. Çekimde ya da taslak / final motoru olarak seçilir. fal.ai'de de var, yaklaşık %25 daha pahalı.
     # Şema: https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video/api-reference
@@ -185,6 +185,7 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "seedance25_resolution": None, # proje: taslak kapalıyken Seedance çözünürlüğü; None = Ayarlar'daki SEEDANCE25_RESOLUTION
     "flux3max_resolution": None,   # proje: FLUX 3 Max çözünürlüğü (720p | 1080p); None = 720p
     "kling4_resolution": None,     # proje: Kling 4.0 çözünürlüğü (720p | 1080p); None = 720p
+    "happywan_resolution": None,   # proje: Happy Wan çözünürlüğü (480p | 720p | 1080p); None = 480p
     "on_twos": False,
     "fps_lock": None,              # kare hızı kilidi: None | "23.976" | "24" | "25" (renk aşamasında her çekim bu hıza)
     "voice_first": False,          # ses-önce: sesi kilitlenmemiş sekansta görüntü üretimi başlamaz

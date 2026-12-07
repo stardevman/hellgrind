@@ -84,7 +84,7 @@ export const PURGE_TR: Record<string, string> = {
 /** Video motorları: panelde görünen ad ve nerede çalıştığı. */
 export const ENGINE_TR: Record<string, string> = {
   h3max: "MiniMax H3 Max (fal.ai)", seedance25: "Seedance 2.5 (fal.ai)", flux3max: "FLUX 3 Max (fal.ai)", seedance: "Seedance 2.0 fast (fal.ai)",
-  kling4: "Kling 4.0 (Higgsfield)", magi2: "MAGI-2 (Higgsfield)", h3: "MiniMax H3 (eski)", fal_wan: "Wan 2.2 (fal.ai, eski)", higgsfield: "Higgsfield (eski)",
+  kling4: "Kling 4.0 (Higgsfield)", happywan: "Happy Wan (Higgsfield)", magi2: "MAGI-2 (Higgsfield, eski)", h3: "MiniMax H3 (eski)", fal_wan: "Wan 2.2 (fal.ai, eski)", higgsfield: "Higgsfield (eski)",
 };
 /** fal.ai video koşulu (fal_plan.MODE_TR); seçicide h3_mode değerleri: fl2va = image-to-video, ref2va = reference-to-video. */
 export const FAL_MODE_TR: Record<string, string> = { i2v: "image-to-video", ref: "reference-to-video" };
@@ -120,10 +120,10 @@ export const UPSCALE_TR: Record<string, string> = {
   "fal-ai/seedvr/upscale/video": "SeedVR2", "fal-ai/flashvsr/upscale/video": "FlashVSR",
   "blackforestlabs/flux-video-upscale": "FLUX Video Upscale",
 };
-export const ENGINE_CHOICES = ["h3max", "seedance25", "kling4", "magi2", "seedance"] as const;
+export const ENGINE_CHOICES = ["h3max", "seedance25", "kling4", "happywan", "seedance"] as const;
 
 export const KIND_TR: Record<string, string> = {
-  h3: "MiniMax H3", h3max: "MiniMax H3 Max", seedance25: "Seedance 2.5", flux3max: "FLUX 3 Max", kling4: "Kling 4.0", magi2: "MAGI-2", fal_wan: "Wan", seedance: "Seedance", higgsfield: "Higgsfield", flux_lora: "Flux kareleri", flux_kontext: "Referanslı kareler",
+  h3: "MiniMax H3", h3max: "MiniMax H3 Max", seedance25: "Seedance 2.5", flux3max: "FLUX 3 Max", kling4: "Kling 4.0", happywan: "Happy Wan", magi2: "MAGI-2", fal_wan: "Wan", seedance: "Seedance", higgsfield: "Higgsfield", flux_lora: "Flux kareleri", flux_kontext: "Referanslı kareler",
   v2v: "Previs aktarımı", fal: "Dudak senkronu", fal_qwen: "Görsel stüdyosu", elevenlabs: "ElevenLabs", anthropic: "Hermes (LLM)",
 };
 

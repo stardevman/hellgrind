@@ -1,5 +1,5 @@
 """Kling 4.0 Higgsfield'da: yalnızca image-to-video (çekimin ilk karesi, ör. kitap sayfası). Plan, istem, bütçe ve kalite
-kapısı fal.ai motorlarıyla, kuyruk MAGI-2 ile ortaktır (app/live/higgsfield_video). Hiçbir test Higgsfield'e gitmez;
+kapısı fal.ai motorlarıyla, kuyruk Happy Wan ile ortaktır (app/live/higgsfield_video). Hiçbir test Higgsfield'e gitmez;
 gönderilen her gövde API referansından aktarılan şemayla (tests/data/higgsfield_kling4.json, 2026-12-04) doğrulanır.
 """
 import json
@@ -20,7 +20,7 @@ from app.live import PaidCallBlocked
 from app.models import Scene, Variation
 from tests.fal_queue_fake import validate_object
 from tests.test_fal_engines import fal_defaults  # noqa: F401 — fikstür
-from tests.test_magi2 import hf  # noqa: F401 — fikstür
+from tests.test_happywan import hf  # noqa: F401 — fikstür
 from tests.test_reference_mode import _still, nora, plan_for, ref_defaults  # noqa: F401 — fikstür
 
 I2V = "kling-video/v4.0/image-to-video"
