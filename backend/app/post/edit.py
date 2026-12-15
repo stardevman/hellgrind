@@ -8,6 +8,7 @@ Bunlar yalnızca filmin birleştirilmesini etkiler; hiçbir çekim yeniden üret
     kanallar ve klipler filme girmez (çekimlerin kendi sesi bu ayardan etkilenmez).
 Varsayılan değerler özete (film anahtarına) girmez: eski filmlerin anahtarı değişmez."""
 import math
+import os
 
 # ---------- V1 çekimi ----------
 
@@ -104,8 +105,8 @@ TEXT_DEFAULTS = {"text": "Metin", "size": 7.0, "color": "#ffffff", "bold": True,
                  "box_color": "#000000", "box_opacity": 0.55, "outline": 0.0, "shadow": True, "opacity": 1.0,
                  "x": 0.5, "y": 0.82, "fade_in_s": 0.0, "fade_out_s": 0.0}
 INFO_KEYS = {"filename", "media", "kind", "source_s"}     # klibin kimliği; özete props olarak girmez
-FONTS = {True: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-         False: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"}
+_FONT_DIR = os.environ.get("HG_FONT_DIR", "/usr/share/fonts/truetype/dejavu")   # Mac uygulaması kendi kopyasını verir
+FONTS = {True: f"{_FONT_DIR}/DejaVuSans-Bold.ttf", False: f"{_FONT_DIR}/DejaVuSans.ttf"}
 
 
 def is_text(params: dict | None) -> bool:
