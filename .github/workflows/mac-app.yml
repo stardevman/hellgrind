@@ -41,6 +41,8 @@ jobs:
         run: |
           RT="$PWD/mac/build/Hell Grind.app/Contents/Resources/runtime"
           export HG_HOME="$RUNNER_TEMP/hg"
+          # Docker imajındaki gibi kalite modelleri de kurulu olsun (uygulamada Hat › Kalite Modellerini İndir).
+          "$RT/python/bin/python3" -B "$RT/hgctl.py" fetch-models | tail -5
           "$RT/python/bin/python3" -B "$RT/hgctl.py" run > "$RUNNER_TEMP/hgctl.out" 2>&1 &
           PID=$!
           for i in $(seq 1 300); do
@@ -99,3 +101,16 @@ jobs:
           path: mac/dist/*.dmg
           if-no-files-found: error
           compression-level: 0
+
+  # Karşılaştırma için: aynı duman testi bugünkü Docker kurulumunda (ubuntu). Mac paketindeki sonuçla aynı olmalı.
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up -d --build
+      - run: for i in $(seq 1 120); do curl -fsS localhost:8000/healthz && break; sleep 2; done
+      - run: docker compose exec -T api python -m scripts.smoke
+      - if: always()
+        run: docker compose logs --tail 80 api worker worker-gen
