@@ -60,24 +60,26 @@ parçacığı havuzu; kalite skorlayıcısı ~3,6 GB bir kez yüklenir), `beat`,
 | http://localhost:9001 | MinIO konsolu (kullanıcı `minio`, parola `minio12345`) |
 | http://localhost:5555 | Flower (görev kuyruğu) |
 
-### Mac uygulaması (DMG)
+### Mac uygulaması (DMG, Docker'sız)
 
-Panel bir Mac uygulaması olarak da kurulur: **Hell Grind.app** hattı yine Docker Desktop'ta çalıştırır (Docker'ı kendisi açar,
-`docker compose -p hellgrind up -d --build` çalıştırır, `/healthz` hazır olunca paneli kendi penceresinde gösterir).
-`make up` ile aynı proje adını kullandığı için aynı veritabanı ve MinIO birimlerini görür: mevcut projeler kaybolmaz.
+Panel, Docker gerektirmeyen bir Mac uygulaması olarak da kurulur (Apple silikonu, macOS 13+). **Hell Grind.app** bütün hattı
+içinde taşır (`Contents/Resources/runtime`): Python 3.12 ve backend paketleri (torch dahil), PostgreSQL 16, Valkey (Redis
+uyumlu), MinIO, FFmpeg/ffprobe, DejaVu yazı tipleri, derlenmiş panel ve ses modelleri (Okur, Duyu-small).
 
-- **Derleme:** macOS'ta `make dmg` (Xcode Command Line Tools) ya da GitHub'da **Actions › mac-app › Run workflow**;
-  DMG `mac/dist/` altına ya da çalıştırmanın Artifacts bölümüne düşer. Uygulama, derlendiği commit'teki hat dosyalarını
-  taşır (`.env` asla girmez).
-- **İlk açılış** iki yol sorar: *Bu Mac'te çalıştır* (mevcut repo klasörünü seçmek ya da uygulamanın kendi kopyasını
-  `~/Library/Application Support/Hellgrind/stack` altına kurmak; `.env` yoksa `.env.example`'dan, ücretsiz modda oluşur)
-  ya da *Sunucuya bağlan* (Docker'sız; başka bir bilgisayardaki Hell Grind'in adresi, ör. Tailscale ile `http://mac-adi:8000`).
-- **Sunucu kipi için sunucuda:** videolar MinIO'dan imzalı adresle gelir; sunucunun `.env`'inde
-  `S3_PUBLIC_ENDPOINT_URL=http://mac-adi:9000` olmalı. Stüdyo (8000) girişsizdir: yalnızca özel ağda, güvendiğin kişilerle paylaş.
-- **İmza:** uygulama ad-hoc imzalıdır (Apple Developer hesabı yok). İlk açılışta *Sistem Ayarları › Gizlilik ve Güvenlik ›
-  Yine de Aç* gerekir (DMG'deki `Önce oku.txt`).
-- Menüler: *Hat › Günlükler*, *Servisleri Durdur*, *Hattı Yeniden Kur ve Başlat*, *Hat Klasörünü Değiştir…*,
-  *Sunucuya Bağlan…*; *Hell Grind › Çıkarken servisleri durdur*. İndirmeler `~/Downloads`'a iner, dış bağlantılar tarayıcıda açılır.
+- **Servisler:** `runtime/hgctl.py` başlatır ve izler (Postgres, Valkey, MinIO, API, inceleme uygulaması, iki Celery işçisi
+  iş parçacığı havuzuyla, beat); çöken servisi yeniden başlatır, uygulama kapanınca hepsini düzgün kapatır. Yalnızca
+  127.0.0.1'de dinlerler; Docker kurulumuyla çakışmasın diye portlar farklıdır (panel `http://localhost:8700/panel/`,
+  Postgres 54329, Valkey 63799, MinIO 9700).
+- **Veri:** `~/Library/Application Support/Hellgrind/native` (veritabanı, depo, `.env`, `pricing.yaml`, modeller, günlükler).
+  `.env` yoksa `.env.example`'dan ücretsiz modla oluşur; paket hiçbir zaman `.env` taşımaz.
+- **Docker'dan aktarım:** *Hat › Docker'daki Projeleri Aktar…* `make up` ile çalışan kurulumun veritabanını (localhost:5433) ve
+  MinIO'sunu (localhost:9000) salt okunur kopyalar (`runtime/import_docker.py`); iki tarafta da bulunan sütunlar aktarılır.
+- **Kalite modelleri** (~3,6 GB) pakete girmez: *Hat › Kalite Modellerini İndir…* (ücretsiz modda gerekmez).
+- **Derleme:** GitHub'da **Actions › mac-app** (PR'da kendiliğinden ya da *Run workflow*): Apple silikonlu macOS makinesinde
+  çalışma ortamını derler, uygulamanın içinden hattı başlatıp duman testini koşar, DMG'yi Artifacts'e yükler. Yerelde `make dmg`.
+- **İmza:** ad-hoc (Apple Developer hesabı yok). İlk açılışta *Sistem Ayarları › Gizlilik ve Güvenlik › Yine de Aç* gerekir
+  (DMG'deki `Önce oku.txt`). *Hat › Sunucuya Bağlan…* başka bir bilgisayardaki Hell Grind'i açar.
+- espeak-ng pakette yoktur: konuşma Okur ile (ya da ElevenLabs), Okur yoksa yapay tonla yapılır.
 
 ## Kullanım
 

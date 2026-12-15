@@ -32,7 +32,7 @@ web-test:  ## Panelin tip denetimi ve birim testleri (Node 22)
 panel:     ## Paneli tarayıcıda aç (macOS/Linux)
 	@python3 -m webbrowser http://localhost:8000 || true
 
-dmg:       ## Mac uygulamasını ve DMG'sini derle (macOS + Xcode araçları; çıktı mac/dist/)
+dmg:       ## Docker'sız Mac uygulamasını ve DMG'sini derle (Apple silikonlu macOS; çıktı mac/dist/)
 	./mac/build.sh
 
 logs:

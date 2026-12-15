@@ -1,6 +1,9 @@
 Hell Grind — Mac kurulumu
 =========================
 
+Gereken: Apple silikonlu (M1 ve sonrası) bir Mac, macOS 13 ya da yenisi, ~6 GB boş disk.
+Docker gerekmez: veritabanı, depo, Python, FFmpeg ve panel uygulamanın içindedir.
+
 1) "Hell Grind" simgesini yanındaki "Applications" klasörüne sürükle.
 
 2) İlk açılış: uygulama Apple'a kayıtlı bir geliştirici imzası taşımadığı için macOS ilk seferde
@@ -10,12 +13,14 @@ Hell Grind — Mac kurulumu
        "Yine de Aç" düğmesine bas, parolanı gir.
    (Terminal'i biliyorsan aynısı: xattr -dr com.apple.quarantine "/Applications/Hell Grind.app")
 
-3) Uygulama açılınca iki yol sorar:
-   - Bu Mac'te çalıştır: Docker Desktop gerekir (kişisel kullanımda ücretsiz,
-     https://www.docker.com/products/docker-desktop/). Uygulama Docker'ı kendisi açar, hattı kurar ve paneli
-     kendi penceresinde gösterir. İlk kurulum 10–30 dakika sürebilir; sonraki açılışlar saniyeler.
-   - Sunucuya bağlan: Hell Grind başka bir bilgisayarda çalışıyorsa onun adresini yaz
-     (ör. Tailscale ile http://bilgisayar-adi:8000). Bu Mac'te Docker gerekmez.
+3) İlk açılışta veritabanı bu Mac'te kurulur (bir iki dakika), sonra panel açılır. Sonraki açılışlar
+   saniyeler sürer. Veriler: ~/Library/Application Support/Hellgrind/native
 
 Hell Grind her zaman ücretsiz modda başlar; ücretli moda geçiş yalnızca panelin Ayarlar sayfasından yapılır.
-Menüler: Hat › Günlükler (sorun olursa), Hat › Servisleri Durdur, Hell Grind › Çıkarken servisleri durdur.
+
+Hat menüsü:
+  - Docker'daki Projeleri Aktar…  Eskiden Docker ile (make up) kullandıysan projelerini ve videolarını taşır.
+  - Kalite Modellerini İndir…     Ücretli modda adayları puanlayan modeller (~3,6 GB, ücretsiz).
+  - Günlükler, Hattı Yeniden Başlat, Veri Klasörünü Göster, .env Dosyasını Aç.
+  - Sunucuya Bağlan…              Başka bir bilgisayarda çalışan Hell Grind'e bağlanır.
+Uygulamayı kapatınca bütün servisler de düzgünce kapanır.
