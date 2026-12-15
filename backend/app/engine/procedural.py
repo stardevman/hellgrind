@@ -58,7 +58,8 @@ AMBIENT_ZOOM = 0.025    # zoom salınımı (oran)
 AMBIENT_PAN = 0.012     # kayma (dünya boyutuna oranla)
 AMBIENT_HZ = 0.45       # salınım hızı (devir/sn)
 
-FONT_PATHS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+_FONT_DIR = os.environ.get("HG_FONT_DIR", "/usr/share/fonts/truetype/dejavu")   # Mac uygulaması kendi kopyasını verir
+FONT_PATHS = [f"{_FONT_DIR}/DejaVuSans-Bold.ttf", f"{_FONT_DIR}/DejaVuSans.ttf"]
 
 
 @lru_cache(maxsize=64)

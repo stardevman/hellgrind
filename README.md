@@ -60,6 +60,27 @@ parçacığı havuzu; kalite skorlayıcısı ~3,6 GB bir kez yüklenir), `beat`,
 | http://localhost:9001 | MinIO konsolu (kullanıcı `minio`, parola `minio12345`) |
 | http://localhost:5555 | Flower (görev kuyruğu) |
 
+### Mac uygulaması (DMG, Docker'sız)
+
+Panel, Docker gerektirmeyen bir Mac uygulaması olarak da kurulur (Apple silikonu, macOS 13+). **Hell Grind.app** bütün hattı
+içinde taşır (`Contents/Resources/runtime`): Python 3.12 ve backend paketleri (torch dahil), PostgreSQL 16, Valkey (Redis
+uyumlu), MinIO, FFmpeg/ffprobe, DejaVu yazı tipleri, derlenmiş panel ve ses modelleri (Okur, Duyu-small).
+
+- **Servisler:** `runtime/hgctl.py` başlatır ve izler (Postgres, Valkey, MinIO, API, inceleme uygulaması, iki Celery işçisi
+  iş parçacığı havuzuyla, beat); çöken servisi yeniden başlatır, uygulama kapanınca hepsini düzgün kapatır. Yalnızca
+  127.0.0.1'de dinlerler; Docker kurulumuyla çakışmasın diye portlar farklıdır (panel `http://localhost:8700/panel/`,
+  Postgres 54329, Valkey 63799, MinIO 9700).
+- **Veri:** `~/Library/Application Support/Hellgrind/native` (veritabanı, depo, `.env`, `pricing.yaml`, modeller, günlükler).
+  `.env` yoksa `.env.example`'dan ücretsiz modla oluşur; paket hiçbir zaman `.env` taşımaz.
+- **Docker'dan aktarım:** *Hat › Docker'daki Projeleri Aktar…* `make up` ile çalışan kurulumun veritabanını (localhost:5433) ve
+  MinIO'sunu (localhost:9000) salt okunur kopyalar (`runtime/import_docker.py`); iki tarafta da bulunan sütunlar aktarılır.
+- **Kalite modelleri** (~3,6 GB) pakete girmez: *Hat › Kalite Modellerini İndir…* (ücretsiz modda gerekmez).
+- **Derleme:** GitHub'da **Actions › mac-app** (PR'da kendiliğinden ya da *Run workflow*): Apple silikonlu macOS makinesinde
+  çalışma ortamını derler, uygulamanın içinden hattı başlatıp duman testini koşar, DMG'yi Artifacts'e yükler. Yerelde `make dmg`.
+- **İmza:** ad-hoc (Apple Developer hesabı yok). İlk açılışta *Sistem Ayarları › Gizlilik ve Güvenlik › Yine de Aç* gerekir
+  (DMG'deki `Önce oku.txt`). *Hat › Sunucuya Bağlan…* başka bir bilgisayardaki Hell Grind'i açar.
+- espeak-ng pakette yoktur: konuşma Okur ile (ya da ElevenLabs), Okur yoksa yapay tonla yapılır.
+
 ## Kullanım
 
 Panel DaVinci Resolve'un düzenini izler: çalışma alanı en üstten başlar, bütün denetimler tek **alt banttadır**. Solda
