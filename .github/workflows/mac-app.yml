@@ -61,6 +61,25 @@ jobs:
           tail -3 "$RUNNER_TEMP/hgctl.out"
           grep -q '^HG-STOPPED' "$RUNNER_TEMP/hgctl.out"
           ! pgrep -f "$RT/" >/dev/null
+      - name: Uygulamayı aç, hattın kendiliğinden kalktığını ve kapanınca durduğunu denetle
+        run: |
+          APP="$PWD/mac/build/Hell Grind.app"
+          rm -rf "$HOME/Library/Application Support/Hellgrind"
+          "$APP/Contents/MacOS/Hellgrind" > "$RUNNER_TEMP/app.out" 2>&1 &
+          APID=$!
+          ok=0
+          for i in $(seq 1 240); do
+            if curl -fsS http://127.0.0.1:8700/healthz >/dev/null 2>&1; then ok=1; break; fi
+            kill -0 $APID 2>/dev/null || break
+            sleep 1
+          done
+          tail -n 40 "$HOME/Library/Application Support/Hellgrind/native/logs/api.log" 2>/dev/null || true
+          [ $ok = 1 ] || { cat "$RUNNER_TEMP/app.out"; exit 1; }
+          curl -fsS -o /dev/null http://127.0.0.1:8700/panel/
+          kill -TERM $APID
+          for i in $(seq 1 90); do pgrep -f "Hell Grind.app/Contents/Resources/runtime" >/dev/null || break; sleep 1; done
+          ! pgrep -fl "Hell Grind.app/Contents/Resources/runtime"
+          echo "uygulama hattı açtı ve kapanınca bütün servisler durdu"
       - name: Günlükler
         if: always()
         run: |
