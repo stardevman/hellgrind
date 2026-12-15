@@ -312,3 +312,25 @@ def test_motion_tests_are_composed_with_the_active_style(api, api_project, fast,
         params = s.get(Variation, vid).params
     assert params["prompt"].startswith(GOLDEN) and params["style_version"] == version and params["lighting"] == GOLDEN
     assert "Prop Fener: " + STYLE_TEXT["clean_3d"] in params["prompt"]
+
+
+# ---------- durum sözcükleri ----------
+
+@pytest.mark.parametrize("text", [
+    "Sincap on the rock stands up, shakes the water off itself and looks around.",
+    "He shakes the water off and walks away.", "She jumps off the rock.", "The wind blows the lantern off the roof.",
+    "Sincap looks from behind the half-open wooden door.",
+])
+def test_off_as_a_preposition_and_half_states_are_not_states(text):
+    from app.style.composer import state_list
+    assert state_list(text) == []
+
+
+@pytest.mark.parametrize("text, states", [
+    ("The lamp is off.", [("lamp", "off")]), ("lamp off", [("lamp", "off")]), ("Bolt sits with its eyes off.", [("eyes", "off")]),
+    ("Bolt is still switched off, eyes dark and unlit.", [("bolt", "switched off"), ("eyes", "dark"), ("eyes", "unlit")]),
+    ("A small broken tooth flies.", [("tooth", "broken")]), ("A broken lamp.", [("lamp", "broken")]),
+])
+def test_real_states_still_count(text, states):
+    from app.style.composer import state_list
+    assert state_list(text) == states

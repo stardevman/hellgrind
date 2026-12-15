@@ -26,7 +26,7 @@ def test_without_a_password_admin_mode_is_open(api):
 
 def test_settings_and_history_need_the_admin_cookie(api, locked):
     assert api.get("/api/admin").json() == {"required": True, "admin": False}
-    for path in ("/api/settings", "/api/settings/pricing", "/api/settings/runpod", "/api/history", "/api/history/summary",
+    for path in ("/api/settings", "/api/settings/pricing", "/api/history", "/api/history/summary",
                  "/api/history.csv"):
         r = api.get(path)
         assert r.status_code == 401, path
@@ -90,6 +90,6 @@ def test_every_settings_and_history_route_is_admin_only(api, locked):
 
     guarded = [(method, re.sub(r"\{[^}]*\}", "x", path)) for path, ops in app.openapi()["paths"].items()
                if path.startswith(("/api/settings", "/api/history")) for method in ops]
-    assert len(guarded) > 15
+    assert len(guarded) >= 9
     for method, path in guarded:
         assert api.request(method.upper(), path).status_code == 401, (method, path)

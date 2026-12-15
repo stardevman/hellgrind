@@ -138,7 +138,8 @@ def board_upgrade(s: Session, sc: Scene) -> bool:
     """Ücretli modda karakterli çekimin karesi metinden (Qwen-Image) ya da ücretsiz moddan kalma yerel çizilmişse ve
     karakter referansından çizilebiliyorsa: kare STORYBOARD aşamasında yeniden çizilir."""
     from app.config import settings
-    if sc.keyframe_key or (sc.engine or "h3") not in ("h3", "seedance", "h3max", "seedance25", "flux3max") or not sc.board_key:
+    if sc.keyframe_key or not sc.board_key \
+            or (sc.engine or "h3") not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "happywan", "kling4"):
         return False
     from app.engine.scene_parts import reference_mode
     if reference_mode():
@@ -257,7 +258,7 @@ def plan_and_dispatch(s: Session, sc: Scene, *, force_visual: bool = False, reru
         if batch_holding(sc.id):
             raise Busy(f"{sc.scene_code} toplu üretimde: önce bütün storyboard kareleri çiziliyor, video kareler bitince "
                        "kendiliğinden başlayacak.")
-        raise Busy(f"{sc.scene_code} için üretim zaten sıraya alındı; birkaç saniye sonra yeniden dene.")
+        raise Busy(f"{sc.scene_code} için üretim zaten sırada.")
     try:
         if force_visual and locked:
             sc.prompt_revision += 1
@@ -329,7 +330,8 @@ def _plan_all(s: Session, project_id: str, mode: str, allowed: Stage | None, bat
               blocked: dict, capped: list, awaiting: list, plans: list | None = None, post_only: bool = False,
               restyle: bool = False, voice: list | None = None) -> bool:
     frozen = False
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order)).all():
+    # senaryodan çıkan çekim kendiliğinden üretilmez (para harcanmasın); tek çekim isteği yine çalışır
+    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order)).all():
         if frozen or killswitch.is_frozen(project_id):
             frozen, planned[sc.scene_code] = True, []
             continue

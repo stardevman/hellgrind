@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 const root = join(__dirname, "..", "src");
 const CSS = readFileSync(join(root, "app", "globals.css"), "utf8");
 const LAYOUT = readFileSync(join(root, "app", "layout.tsx"), "utf8");
-const SOURCES = readdirSync(join(root, "components")).map((f) => readFileSync(join(root, "components", f), "utf8")).join("\n")
+// bileşenler alt klasörleriyle (ör. components/timeline)
+const SOURCES = readdirSync(join(root, "components"), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f))
+  .map((f) => readFileSync(join(root, "components", f), "utf8")).join("\n")
   + readFileSync(join(root, "lib", "text.ts"), "utf8") + readFileSync(join(root, "lib", "steps.ts"), "utf8") + readFileSync(join(root, "lib", "tour.ts"), "utf8")
   + readFileSync(join(root, "lib", "voice.ts"), "utf8") + readFileSync(join(root, "lib", "client.ts"), "utf8")
   + readFileSync(join(root, "lib", "delivery.ts"), "utf8") + readFileSync(join(root, "lib", "safe.ts"), "utf8");
@@ -57,11 +59,28 @@ describe("design contract", () => {
   });
 });
 
+describe("new project form", () => {
+  const PAGE = readFileSync(join(root, "components", "ScriptPage.tsx"), "utf8");
+  it("asks only for a name and a budget (20 USD); the cost estimate, format guide and template buttons are gone", () => {
+    expect(PAGE).toContain('const BUDGET = "20"');
+    for (const x of ["Tahmini maliyet", 'title="Biçim"', "Üretim yoğunluğu", "Örnek senaryo", "Kitap şablonu", "Deneme senaryosu", "<textarea"]) expect(PAGE).not.toContain(x);
+  });
+});
+
+describe("edit page", () => {
+  it("has no button that assembles the film: that lives on the Teslim page", () => {
+    for (const f of ["EditPage.tsx", "ShotMenu.tsx", "timeline/Timeline.tsx", "timeline/FilmStatus.tsx"]) {
+      expect(readFileSync(join(root, "components", f), "utf8"), f).not.toContain("/assemble");
+    }
+    expect(readFileSync(join(root, "components", "DeliverPage.tsx"), "utf8")).toContain("/assemble");
+  });
+});
+
 describe("documented Turkish texts", () => {
   it.each([
     // Faz 9
     "Ücretsiz mod: hiçbir ücretli servis çağrılmaz", "Yeni proje", "Üretimi durdur", "Üretime devam et", "Senaryoyu işle ve üret",
-    "Bunu kullan", "Filmde kullan", "elenen adayı göster", "çekimi tamamla", "Müziği değiştir", "Bu sahneyi baştan üret", "Rafine havuz", "Diyalog", "Olay akışı",
+    "Bunu kullan", "Filmde kullan", "elenen adayı göster", "Müziği değiştir", "Bu sahneyi baştan üret", "Rafine havuz", "Diyalog", "Olay akışı",
     "sahneyi birleştir", "Sonuca dön",
     // Faz 11–17
     "Sekansın tamamı", "Yalnızca bu çekim", "Bütçe tavanı", "Tavanı kaydet", "Stem yükle", "Tavan doldu", "Sekanssız",
@@ -76,6 +95,8 @@ describe("documented Turkish texts", () => {
     // Karşılaştırma
     "Karşılaştır", "Adayları karşılaştır", "Perde (1 ↔ 2)", "Bir kare geri", "Denetçide aç",
     // Stüdyo sayfaları ve kalite skoru
+    // Etkileşimli senaryo düzenleyicisi
+    "SEKANS", "SAHNE", "KONUŞMA", "KARAKTER", "NESNE", "Nerede geçiyor?", "Kim konuşuyor?", "Taslak kaydedildi", "Video modeline giden İngilizce", "Filmi kaydet", "Taslağı sil", "Eskisine dön", "Geri getir", "Değişiklikleri işle", "Diğer üretim ayarları", "Üretim ayarları",
     "Senaryo", "Stil", "Varlıklar", "Storyboard", "Kurgu", "Renk", "Teslim", "Zaman çizelgesi", "İzleyici", "Klip şeridi",
     // Sayfa çubuğu, Proje yöneticisi, görünüm anahtarı ve rehber turu
     "Proje yöneticisi", "Yeni film", "Yeni dizi", "Yeni bölüm", "Bağımsız filmler", "Henüz proje yok.", "önce senaryo işlenmeli",
@@ -84,8 +105,8 @@ describe("documented Turkish texts", () => {
     // Ayarlar (ücretli servisler)
     "Ayarlar", "Çalışma modu", "Ücretli moda geç", "Ücretsiz moda dön", "Bağlantıyı sına", "Anahtarı kaydet", "Hesap paneli",
     "Model ve uç noktalar", "Fiyat tablosu", "Doğrula ve kaydet", "Değişiklik kaydı",
-    "MiniMax H3 denemesi", "Deneme senaryosu", "Yalnızca MiniMax H3 (", "RunPod uç noktası", "gerekmez",
-    "MiniMax H3 · vast.ai", "yalnızca seçtiğiniz çekimlerde", "Video motoru", "makinenin boşta geçen süresi",
+    "gerekmez",
+    "yalnızca seçtiğiniz çekimlerde", "Video motoru",
     // Animasyon dizisi: çizim türü ve kare tutma
     "Çizim türü", "On twos (12 çizim/sn görünümü)", "Kareler", "her çizim iki kare",
     // Ses-önce akışı

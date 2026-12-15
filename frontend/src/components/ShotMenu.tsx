@@ -3,6 +3,7 @@
    açılır (menü tuşu ya da Shift+F10); oklar gezer, Esc kapatır. X kısayolu seçili çekimi filmden çıkarır ya da geri alır. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { api } from "@/lib/api";
+import { WORKING } from "@/lib/i18n";
 import { usePanel, type Page } from "@/lib/panel";
 import { resultText } from "@/lib/text";
 import type { Scene, StageResult } from "@/lib/types";
@@ -11,12 +12,26 @@ import { useDismiss } from "./ui";
 type Act = ReturnType<typeof usePanel>["act"];
 type Note = ReturnType<typeof usePanel>["note"];
 
-/** Çekimi filmden çıkarır ya da geri alır (video ve kayıtlar durur; filmi yeniden birleştirince görünür). */
-export const toggleCut = (sc: Scene, act: Act, note: Note) => act(async () => {
-  const r = await api.post<{ in_cut: boolean }>(`/scenes/${sc.id}/cut`, { included: sc.in_cut === false });
-  note("inspector", r.in_cut ? `${sc.scene_code} filme geri alındı. Filmi yeniden birleştirince görünür.`
-    : `${sc.scene_code} filmden çıkarıldı; videosu silinmedi. Filmi yeniden birleştirince export'ta yer almaz.`, "ok");
-}, "inspector");
+/** Çekimi filmden çıkarır ya da geri alır (video ve kayıtlar durur; film kendiliğinden yeniden birleşir). */
+export const toggleCut = (sc: Scene, act: Act, note: Note, noteKey = "inspector") => act(async () => {
+  const r = await api.post<{ in_cut: boolean; stages: string[] }>(`/scenes/${sc.id}/cut`, { included: sc.in_cut === false });
+  const film = r.stages.includes("ASSEMBLE") ? " Film yeniden birleştiriliyor." : "";
+  note(noteKey, (r.in_cut ? `${sc.scene_code} filme geri alındı.` : `${sc.scene_code} filmden çıkarıldı; videosu silinmedi.`) + film, "ok");
+}, noteKey);
+
+/** Kurgu ekranından eklenen (senaryoda olmayan) çekim mi: tamamen silinebilir. Senaryodaki çekim filmden çıkarılır
+    (silinse senaryo yeniden işlenince geri gelirdi). */
+export const addedShot = (sc: Scene) => !(sc.heading || "").trim();
+
+/** Delete tuşu ve menü: eklenen çekim (onayla) silinir, senaryodaki çekim filmden çıkarılır ya da geri alınır. */
+export function removeShot(sc: Scene, act: Act, note: Note, noteKey = "inspector") {
+  if (!addedShot(sc)) { void toggleCut(sc, act, note, noteKey); return; }
+  if (!window.confirm(`${sc.scene_code} silinsin mi? Klip zaman çizelgesinden kalkar; bu geri alınamaz.`)) return;
+  void act(async () => {
+    const r = await api.del<{ stages: string[] }>(`/scenes/${sc.id}`);
+    note(noteKey, `${sc.scene_code} silindi.${r.stages.includes("ASSEMBLE") ? " Film yeniden birleştiriliyor." : ""}`, "ok");
+  }, noteKey);
+}
 
 interface Item { label: string; hint?: string; run: () => void; danger?: boolean; disabled?: boolean; sep?: boolean }
 
@@ -36,7 +51,7 @@ export function useShotMenu(): [(e: ReactMouseEvent, sc: Scene) => void, React.R
 }
 
 function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number; close: () => void }) {
-  const { ov, projectId, selectScene, setPage, act, note, busy, frozen, setAssembling } = usePanel();
+  const { ov, selectScene, setPage, act, note, busy, frozen } = usePanel();
   const sc = ov?.scenes.find((s) => s.id === stale.id) ?? stale;
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -59,8 +74,9 @@ function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number;
   const go = (page: Page) => { selectScene(sc.id); setPage(page); };
   const items: Item[] = [
     { label: "İzleyicide aç", run: () => selectScene(sc.id) },
-    { label: sc.in_cut === false ? "Filme geri al" : "Filmden çıkar", hint: "X", disabled: busy,
+    { label: sc.in_cut === false ? "Filme geri al" : "Filmden çıkar", hint: addedShot(sc) ? "X" : "X / Del", disabled: busy,
       run: () => void toggleCut(sc, act, note) },
+    ...(addedShot(sc) ? [{ label: "Çekimi sil…", hint: "Del", danger: true, disabled: busy, run: () => removeShot(sc, act, note) }] : []),
   ];
   if (sc.cut_tier === "draft" || sc.upgrade_requested) {
     items.push({ label: sc.upgrade_requested ? "İyileştirme işaretini kaldır" : "İyileştir olarak işaretle", disabled: busy,
@@ -75,13 +91,7 @@ function ShotMenu({ sc: stale, x, y, close }: { sc: Scene; x: number; y: number;
         .then(() => note("inspector", `${sc.scene_code} panoya kopyalandı.`, "ok"), () => undefined) },
     { label: "Storyboard karesine git", sep: true, run: () => go("board") },
     { label: "Renk ayarına git", run: () => go("color") },
-    { label: "Filmi yeniden birleştir", sep: true, disabled: busy || !ov?.scenes.some((s) => s.status === "done" && s.in_cut !== false),
-      run: () => void act(async () => {
-        await api.post(`/projects/${projectId}/assemble`);
-        setAssembling({ before: ov?.timeline?.url ?? null, at: Date.now() });
-        note("inspector", "Film birleştirmeye alındı.", "ok");
-      }, "inspector") },
-    { label: "Bu sahneyi baştan üret…", danger: true, disabled: busy || frozen,
+    { label: "Bu sahneyi baştan üret…", sep: true, danger: true, disabled: busy || frozen || sc.method === "external" || WORKING.has(sc.status) || Boolean(sc.queued),
       run: () => {
         if (!window.confirm(`${sc.scene_code} baştan üretilsin mi? Ücretli modda para harcar; kuru çalıştırma planı onay isteyebilir.`)) return;
         void act(async () => {

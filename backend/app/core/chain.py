@@ -265,7 +265,7 @@ def transition_of(scene) -> str:
 def neighbours(s, scene) -> tuple:
     """(önceki, sonraki) çekim: aynı proje ve aynı sekans, seq_order sırasıyla."""
     from app.models import Scene
-    q = select(Scene).where(Scene.project_id == scene.project_id)
+    q = select(Scene).where(Scene.project_id == scene.project_id, Scene.left_script.is_(False))          # senaryodan çıkan çekim komşu değildir
     if getattr(scene, "sequence_id", None) is not None:
         q = q.where(Scene.sequence_id == scene.sequence_id)
     shots = list(s.scalars(q.order_by(Scene.seq_order, Scene.scene_code)))
@@ -333,7 +333,8 @@ def sequence_shots(s, project_id) -> dict:
     """{sekans (ya da proje) kimliği: [çekim, ...]} seq_order sırasıyla."""
     from app.models import Scene
     groups: dict = {}
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)):
+    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False))
+                        .order_by(Scene.seq_order, Scene.scene_code)):
         groups.setdefault(sc.sequence_id or sc.project_id, []).append(sc)
     return groups
 

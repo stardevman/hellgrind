@@ -14,13 +14,14 @@ from sqlalchemy.orm import Session
 
 from app import storage
 from app.api import assets as assets_api
-from app.api.deps import ImageId, ProjectId, ensure_not_frozen, project_or_404
+from app.api.deps import ImageId, ProjectId, ensure_not_frozen, paid_errors, project_or_404
 from app.config import settings
 from app.core import series
 from app.core.hashing import seed_for
 from app.curation import curated
 from app.db import get_session, session_scope
 from app.engine import references, studio
+from app.hermes import translate
 from app.models import Asset, StudioImage
 from app.schemas import StudioAssignIn, StudioGenerateIn, StudioPatch
 from app.style import bible
@@ -145,12 +146,10 @@ def generate_images(project_id: ProjectId, body: StudioGenerateIn, s: Session = 
                                  f"{max(left, 0):.2f} USD.")
     style = bible.active(s, project_id) if body.apply_style else None
     try:
-        composed = studio.compose(body.prompt, body.kind, asset, style)
-    except Exception as e:                              # çeviri modeli yok gibi: istem kurulamadı, hiçbir şey başlamaz
-        from app.hermes.translate import TranslationUnavailable
-        if isinstance(e, TranslationUnavailable):
-            raise HTTPException(409, str(e))
-        raise
+        with translate.billing(project_id), paid_errors():       # görsele giden istem burada kurulur: Türkçe kalamaz
+            composed = studio.compose(body.prompt, body.kind, asset, style)
+    except translate.TranslationUnavailable as e:       # istem kurulamadı, hiçbir şey başlamaz
+        raise HTTPException(409, str(e))
     _, w, h = studio.ASPECTS[body.aspect]
     batch = uuid.uuid4()
     rows = []

@@ -33,11 +33,11 @@ from sqlalchemy import select
 
 from app import storage
 from app.config import settings
-from app.core.hashing import grade_settings
+from app.core.hashing import grade_settings, stable_hash
 from app.db import session_scope
 from app.models import Project, Scene
 from app.post import color
-from app.post.grade import clamp, mid_frame
+from app.post.grade import clamp, mid_frame, mid_frames
 from app.quality.anomaly import probe_duration
 
 log = logging.getLogger("hellgrind.consistency")
@@ -49,6 +49,7 @@ FINE_EXPOSURE_STEPS = (-0.125, 0.0, 0.125)
 TEMPERATURES = (3000, 3500, 4000, 5000, 6500, 8000, 10000, 12000)
 SATURATIONS = (0.6, 0.8, 1.0, 1.2, 1.4)
 SEAM_CONTENT_MIN = 0.6         # continuous dikişte son kare / ilk kare yapısal benzerliğinin alt sınırı
+CHECK_VERSION = 1              # ölçüm ya da öneri yöntemi değişince artırılır: saklanan kesme sonuçları yenilenir
 
 
 # ---------- ölçüm ----------
@@ -137,13 +138,17 @@ def suggest(target: dict, source: str, at: float, current: dict, lut: str | None
     GRADE aşamasıyla aynı filtreyle uygulanıp ölçülür. bounds: otomatik eşleştirmenin sınırları. (ayar, o ayarla skor)."""
     cache: dict[str, float] = {}
 
-    def cost(g: dict) -> float:
-        key = repr(sorted(g.items()))
-        if key not in cache:
-            d = color.difference(target["lab"], frame_stats(mid_frame(source, at, g, lut))["lab"])
+    def key_of(g: dict) -> str:
+        return repr(sorted(g.items()))
+
+    def cheapest(candidates: list[dict]) -> dict:
+        """En düşük bedelli aday (eşitlikte ilki); ölçülmemişler tek FFmpeg sürecinde birlikte ölçülür."""
+        new = list({key_of(g): g for g in candidates if key_of(g) not in cache}.values())
+        for g, frame in zip(new, mid_frames(source, at, new, lut)):
+            d = color.difference(target["lab"], frame_stats(frame)["lab"])
             # parlaklık önce (atlamanın ana sebebi ve renk ayarının en iyi düzelttiği), sonra ΔE ve sapma
-            cache[key] = abs(d["L"]) + d["E"] + 0.3 * abs(d["sdL"])
-        return cache[key]
+            cache[key_of(g)] = abs(d["L"]) + d["E"] + 0.3 * abs(d["sdL"])
+        return min(candidates, key=lambda g: cache[key_of(g)])
 
     best = _bounded(current, bounds)
     for _ in range(2):                                   # iki tur: sıcaklık değişince pozlamanın en iyisi de kayar
@@ -151,8 +156,8 @@ def suggest(target: dict, source: str, at: float, current: dict, lut: str | None
                               ("contrast", CONTRASTS + (best["contrast"],)),
                               ("temperature", TEMPERATURES + (best["temperature"],)),
                               ("saturation", SATURATIONS + (best["saturation"],))):
-            best = min((_bounded({**best, field: v}, bounds) for v in values), key=cost)
-    best = min((_bounded({**best, "exposure": best["exposure"] + d}, bounds) for d in FINE_EXPOSURE_STEPS), key=cost)
+            best = cheapest([_bounded({**best, field: v}, bounds) for v in values])
+    best = cheapest([_bounded({**best, "exposure": best["exposure"] + d}, bounds) for d in FINE_EXPOSURE_STEPS])
     graded = frame_stats(mid_frame(source, at, best, lut))
     return best, compare(target, graded)["score"]
 
@@ -185,9 +190,19 @@ def seam_frames(path: str) -> tuple[np.ndarray, np.ndarray]:
     return first, np.frombuffer(out[-size:], np.uint8).reshape(FRAME_H, FRAME_W, 3)
 
 
-def check_project(project_id: str, only_scene: str | None = None) -> dict:
-    """Süreklilik raporunu üretir ve projeye yazar. only_scene: yalnızca o çekimin komşu geçişleri yeniden ölçülür.
-    continuous dikişlerde içerik benzerliği de ölçülür (content, content_jump)."""
+def pair_basis(a: Scene, b: Scene, lut_key: str | None) -> str:
+    """Kesmenin sonucunu belirleyen her şeyin özeti. Montajlı video anahtarı içerik-adreslidir: görüntü, ses ya da renk
+    değişince anahtar da değişir."""
+    from app.core.chain import transition_of
+    return stable_hash([CHECK_VERSION, a.final_video_key, b.final_video_key, b.lipsync_video_key, grade_settings(b.grade),
+                        lut_key, camera_changed(a, b), transition_of(b)])
+
+
+def check_project(project_id: str) -> dict:
+    """Süreklilik raporunu üretir ve projeye yazar. Yalnızca klipleri, sırası ya da kamerası değişen kesmeler ölçülür; diğerleri
+    önceki rapordan gelir: film her kurgu değişikliğinde (geçiş, kırpma, ses) yeniden birleşir ve bütün kesmeleri baştan
+    ölçmek (sıçramalarda renk önerisi aramak) uzun filmde worker'ı dakikalarca tutardı. continuous dikişlerde içerik
+    benzerliği de ölçülür (content, content_jump)."""
     from app.core.chain import transition_of
     with session_scope() as s:
         project = s.get(Project, project_id)
@@ -217,16 +232,16 @@ def check_project(project_id: str, only_scene: str | None = None) -> dict:
             return stats_cache[key]
 
         for a, b in pairs:
-            ids = (str(a.id), str(b.id))
+            ids, basis = (str(a.id), str(b.id)), pair_basis(a, b, lut_key)
             old = previous.get(ids)
-            if only_scene and only_scene not in ids and old is not None and old.get("final") == [a.final_video_key, b.final_video_key] \
-                    and ("content" in old) == (transition_of(b) == "continuous"):
-                out.append(old)
+            if old is not None and old.get("basis") in (basis, None) and old.get("seam") == transition_of(b) \
+                    and old.get("final") == [a.final_video_key, b.final_video_key]:      # özeti olmayan: eski rapor, aynı klipler
+                out.append({**old, "basis": basis})
                 continue
             result = compare(measured(a.final_video_key), measured(b.final_video_key), camera_changed(a, b),
                              new_scene=transition_of(b) == "new_scene")
             pair = {"from": a.scene_code, "to": b.scene_code, "from_id": ids[0], "to_id": ids[1],
-                    "final": [a.final_video_key, b.final_video_key], **result,
+                    "final": [a.final_video_key, b.final_video_key], "basis": basis, **result,
                     "suggestion": None, "suggestion_score": None, "seam": transition_of(b)}
             if transition_of(b) == "continuous":                # dikiş: A'nın son karesi B'nin ilk karesine uymalı
                 pair["content"] = content_similarity(edges(a.final_video_key)[1], edges(b.final_video_key)[0])
@@ -253,9 +268,14 @@ AUTO_MIN_DE = 2.0              # referansa bundan yakın çekime dokunulmaz (ger
 
 
 def _manual(sc) -> bool:
-    """Yönetmenin renk ayarı (otomatik eşleştirmenin uyguladığı değil) ya da eşleştirmesi geri alınmış çekim."""
+    """Yönetmenin renk ayarı (otomatik eşleştirmenin uyguladığı değil), eşleştirmesi geri alınmış çekim ya da Kurgu'dan
+    eklenmiş hazır klip (logo, kapanış kartı): rengi filme uydurulmaz."""
     auto = sc.grade_auto or {}
-    return bool(auto.get("disabled")) or (bool(sc.grade) and not auto.get("applied"))
+    return bool(auto.get("disabled")) or (bool(sc.grade) and not auto.get("applied")) or _added_clip(sc)
+
+
+def _added_clip(sc) -> bool:
+    return getattr(sc, "method", None) == "external" and not (getattr(sc, "script_text", None) or "").strip()
 
 
 def auto_match(project_id: str) -> list[str]:
@@ -279,7 +299,9 @@ def auto_match_report(project_id: str) -> dict:
     skipped: list[dict] = []
     references: dict = {}
     for sc in scenes:
-        if sc.status == "done" and sc.final_video_key and sc.lipsync_video_key:
+        if _added_clip(sc):                                # logo, kapanış kartı: ne renklenir ne referans olur
+            skipped.append({"code": sc.scene_code, "reason": "eklenen hazır klip"})
+        elif sc.status == "done" and sc.final_video_key and sc.lipsync_video_key:
             groups.setdefault(sc.sequence_id, []).append(sc)
         else:
             skipped.append({"code": sc.scene_code, "reason": "bitmedi (final video yok)"})

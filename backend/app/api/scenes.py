@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -5,6 +7,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.core.series import episode_characters_q
 from app.api.deps import SceneId, VariationId, ensure_not_frozen, scene_or_404
+from app.api.finishing import ensure_not_upscaling
 from app.api.plan import dispatch_result, ensure_idle
 from app.core.hashing import film_grade_token, stable_hash
 from app.curation import curated
@@ -61,6 +64,9 @@ def patch_scene(scene_id: SceneId, body: ScenePatch, s: Session = Depends(get_se
     if "video_audio_ref" in changes:
         value = changes.pop("video_audio_ref")
         opts.update(audio_ref=True) if value == "on" else opts.pop("audio_ref", None)
+    if "video_turbo" in changes:
+        value = changes.pop("video_turbo")
+        opts.update(turbo=True) if value == "on" else opts.pop("turbo", None)
     if "video_end_frame" in changes:
         value = changes.pop("video_end_frame")
         opts.update(end_frame="start") if value == "start" else opts.pop("end_frame", None)
@@ -101,6 +107,7 @@ def render(scene_id: SceneId, force_visual: bool = False, thaw: bool = False, dr
     if dry_run:
         from app.api.render_plan import scene_dry_run
         return scene_dry_run(s, sc, force_visual=force_visual)
+    ensure_not_upscaling(s, scene_id)
     if thaw:
         from app.budget import killswitch
         killswitch.thaw_for_scene(str(sc.project_id), scene_id)
@@ -174,6 +181,27 @@ def replace_audio(scene_id: SceneId, body: AudioIn, s: Session = Depends(get_ses
     return {"version": version, "track_id": str(track.id), **dispatch_result(s, sc, post_only=True)}
 
 
+@router.delete("/scenes/{scene_id}/audio/{line_id}")
+@curated("dialogue_remove")
+def remove_dialogue(scene_id: SceneId, line_id: UUID, s: Session = Depends(get_session)):
+    """Repliği kaldırır: kanal silinmez, kapanır (params.removed). Senaryo yeniden işlenince aynı replik geri gelmez;
+    metni değişirse yeni replik olarak gelir. Görüntü yeniden üretilmez, yalnızca ses ve montaj çalışır."""
+    sc = scene_or_404(s, scene_id)
+    ensure_not_frozen(str(sc.project_id))
+    ensure_idle(sc)
+    try:
+        voice.ensure_editable(s, sc)                  # kilitli sekansta replik değişmez
+    except voice.VoiceLocked as e:
+        raise HTTPException(409, str(e))
+    t = s.get(AudioTrack, line_id)
+    if t is None or t.scene_id != sc.id or t.kind != "dialogue" or not t.is_active:
+        raise HTTPException(404, "Kaldırılacak replik bu sahnede yok")
+    t.is_active = False
+    t.params = {**(t.params or {}), "removed": True}
+    s.commit()
+    return {"removed": str(t.id), "text": t.text, **dispatch_result(s, sc, post_only=True)}
+
+
 @router.get("/scenes/{scene_id}/variations")
 def list_variations(scene_id: SceneId, s: Session = Depends(get_session)):
     scene_or_404(s, scene_id)
@@ -194,6 +222,7 @@ def promote(scene_id: SceneId, variation_id: VariationId, override: bool = False
     override: yönetmen geçersiz kılması: kapıdan kalan (eski olmayan) aday da seçilebilir. full: seçilen adayın seed'iyle
     tam tur çözünürlüğünde (720p) yeni klip üretilir ve o klip 1. sıraya girer."""
     sc = scene_or_404(s, scene_id)
+    ensure_not_upscaling(s, scene_id)
     v = s.get(Variation, variation_id)
     if v is None or str(v.scene_id) != scene_id:
         raise HTTPException(404, "Bu sahnenin böyle bir varyasyonu yok")
@@ -261,7 +290,7 @@ def _override(s: Session, sc: Scene, v: Variation, full: bool) -> dict:
                               bible.active_version(s, sc.project_id), film_grade_token(project.lut_hash, project.settings))
         post_stages = Stage.LIPSYNC | Stage.MUX | (Stage.GRADE if fp.grade is not None else Stage.NONE)
         if not claim_dispatch(sc.id):
-            raise HTTPException(409, f"{sc.scene_code} için üretim zaten sıraya alındı.")
+            raise HTTPException(409, f"{sc.scene_code} için üretim zaten sırada.")
         sc.status, sc.last_error = "pending", None
         s.commit()
         post = build_chain(str(sc.project_id), str(sc.id), post_stages)
@@ -316,6 +345,7 @@ def more_candidates_estimate(scene_id: SceneId, n: int = 1, s: Session = Depends
 def more_candidates(scene_id: SceneId, n: int = 1, s: Session = Depends(get_session)):
     """Yönetmenin onayıyla n yeni aday üretir (her biri yeni tohumla, ayrı rezervasyonla). En yüksek skorlu aday
     kurguya girer; önceki kazanan silinmez. Ardından yalnızca ses ve montaj çalışır. Hat bunu kendiliğinden yapmaz."""
+    ensure_not_upscaling(s, scene_id)
     from app.core.rerender import Stage, plan_rerender, stage_names
     from app.core.state import load_assets, load_characters
     from app.engine import candidates
@@ -339,7 +369,7 @@ def more_candidates(scene_id: SceneId, n: int = 1, s: Session = Depends(get_sess
                           bible.active_version(s, sc.project_id), film_grade_token(project.lut_hash, project.settings))
     post_stages = Stage.LIPSYNC | Stage.MUX | (Stage.GRADE if fp.grade is not None else Stage.NONE)
     if not claim_dispatch(sc.id):
-        raise HTTPException(409, f"{sc.scene_code} için üretim zaten sıraya alındı.")
+        raise HTTPException(409, f"{sc.scene_code} için üretim zaten sırada.")
     sc.status, sc.last_error = "pending", None
     s.commit()
     post = build_chain(str(sc.project_id), str(sc.id), post_stages)

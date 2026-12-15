@@ -133,8 +133,8 @@ def _write(scene_id: str) -> dict:
         shot = _shot(s, sc)
         images, info = animatic.shot_images(s, sc)
         if not images:
-            raise HTTPException(409, "Çekimin görseli yok (ilk kare, onaylı kare ya da kadro/mekân referansı): Claude'un "
-                                     "sahneleyeceği bir şey bulunamadı.")
+            raise HTTPException(409, "Çekimin görseli yok (ilk kare, onaylı kare ya da kadro/mekân referansı): "
+                                     "sahnelenecek bir şey bulunamadı.")
         frame = None
         if "frame" in images and storage.exists(images["frame"]):
             frame = storage.download(images["frame"], os.path.join(tmp, "frame" + (os.path.splitext(images["frame"])[1] or ".jpg")))
@@ -153,7 +153,7 @@ def _write(scene_id: str) -> dict:
             if not errs:
                 break
     if errs:
-        raise HTTPException(422, f"Claude'un planı geçersiz kaldı ({usd:.3f} $ harcandı, plan değişmedi): " + " ".join(errs))
+        raise HTTPException(422, f"Yazılan plan geçersiz kaldı ({usd:.3f} $ harcandı, plan değişmedi): " + " ".join(errs))
     with session_scope() as s:
         sc = s.get(Scene, scene_id)
         sc.staging = sw.finalize(plan, model, usd)

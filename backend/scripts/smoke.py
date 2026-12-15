@@ -36,14 +36,8 @@ Kontroller:
      stem'ler çekim süresindedir; baştan üretim isteği de kaydedilir
   G. Servis geçmişi: projenin her sanal çağrısı tek satır; tutarlar harcamayla tutar, her satırın modeli var
   T. Sekans tavanı dolunca yalnızca o sekans durur, diğer sekans üretmeye devam eder (Faz 11)
-  7. Küçük bütçeli (0,05 USD; MiniMax H3 bir klibi birkaç sentlik GPU süresiyle üretir) projede sahne `frozen`, proje
+  7. Küçük bütçeli (0,05 USD; ana projenin eski h3 motoru klip başına birkaç sent tutar) projede sahne `frozen`, proje
      `paused` olur; harcama bütçeyi aşmaz, yeni render isteği 423 döner
-  P. Yinelenen RunPod gönderimi yok (scripts/smoke_runpod.py): 4 çekim, sahte RunPod; aynı işler yeniden teslim edilince
-     yenisi gönderilmez, 3 dk boyunca iş sayısı sabit kalır ve proje sınırını aşmaz; Kill-Switch bekleyen işleri iptal eder
-  Q. Kuyruk sırası: kare + video karışık 4 çekimde RunPod'a önce kareler (Qwen-Image, Qwen-Image-Edit) sonra videolar
-     gider, en çok 2 model değişimi
-  Z. Anahtar kare zinciri: 4 çekimlik continuous sekansta kareler sırayla, her biri öncekinden çizilir; video
-     isteklerinde last_frame (sonraki çekimin karesi) vardır, son çekimde yoktur
 Duman testi geliştirme veritabanına "duman-testi" başlıklı projeler ekler; hiçbir şey silmez.
 """
 import os
@@ -96,9 +90,24 @@ def wait_scene(sid: str, changed_from: str | None = None, timeout: float = 300) 
     raise TimeoutError(sid)
 
 
-# MiniMax H3 (kendi GPU sunucumuz) bir klibi birkaç sentlik GPU süresiyle üretir (sanal): tavanlar birkaç klipte dolar.
+# Eski h3 motoru klip başına birkaç sent tutar (sanal): tavanlar birkaç klipte dolar.
 TINY_BUDGET = 0.05
 SEQUENCE_CAP = 0.10
+
+
+def wait_film(pid: str, timeout: float = 240) -> dict:
+    """Film kurguyla aynı olana dek bekler: kurgu değişince film kendiliğinden birleşir (elle birleştirme de böyle izlenir)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        ov = overview(pid)
+        st = ov["film_state"]["final"]
+        if not st["updating"] and not st["waiting"] and ov["timeline"] and ov["timeline"]["cut"]:
+            if st["error"]:
+                break
+            return ov["timeline"]
+        time.sleep(1)
+    print("   film:", overview(pid)["film_state"]["final"])
+    return overview(pid)["timeline"]
 
 
 def spent(pid: str) -> float:
@@ -286,6 +295,25 @@ def main() -> int:
     check(plans_now == [[]] * 4 and after == finals and spent(pid) == before_spent,
           "hiçbir sahne yeniden üretilmedi, sahne videoları ve harcama aynı")
 
+    print("Z) Kurgu: düz kesmeden sonra geçiş, art arda değişiklik, filmden çıkarma")
+    plain = wait_film(pid)
+    shots = {sc["scene_code"]: sc["id"] for sc in overview(pid)["scenes"]}
+    for kind in ("fade", "wipeleft", "fadeblack"):                       # art arda üç karar: filme yalnızca sonuncusu girer
+        r = c.patch(f"/scenes/{shots[CODES[2]]}/edit", json={"transition": {"type": kind, "duration": 0.5}}).json()
+    check(r["stages"] == ["ASSEMBLE"], f"plan yalnızca film birleştirme: {r['stages']}")
+    film = wait_film(pid)
+    clip = next(x for x in film["cut"]["clips"] if x["scene_code"] == CODES[2])
+    check(clip.get("transition") == {"type": "fadeblack", "duration": 0.5}
+          and abs(plain["cut"]["duration_s"] - film["cut"]["duration_s"] - 0.5) < 0.1,
+          f"üçüncü kesmedeki geçiş filmde ({plain['cut']['duration_s']} → {film['cut']['duration_s']} sn)")
+    r = c.post(f"/scenes/{shots[CODES[1]]}/cut", json={"included": False}).json()
+    film = wait_film(pid)
+    check(r["stages"] == ["ASSEMBLE"] and [x["scene_code"] for x in film["cut"]["clips"]] == [CODES[0], CODES[2], CODES[3]],
+          "filmden çıkarılan çekim filmden kendiliğinden kalktı")
+    c.post(f"/scenes/{shots[CODES[1]]}/cut", json={"included": True}).raise_for_status()
+    c.patch(f"/scenes/{shots[CODES[2]]}/edit", json={"transition": None}).raise_for_status()
+    check(wait_film(pid)["url"] == plain["url"] and spent(pid) == before_spent, "geri alınca aynı film döndü, harcama değişmedi")
+
     print("S) Stil değişikliği: önce önizleme, onay olmadan üretim yok")
     v2 = c.post(f"/projects/{pid}/style", json={**c.get(f"/projects/{pid}/style").json()["example"],
                                                 "lighting_prefix": "Cold moonlight night, deep blue shadows."}).json()["version"]
@@ -409,11 +437,6 @@ def main() -> int:
 
     check_fal(meta)
 
-    from scripts import smoke_runpod                # en sonda: süreç içinde, sahte RunPod'la (ağ yok)
-    smoke_runpod.run(c, check, new_project, meta["sample_script"])
-    smoke_runpod.run_order(c, check, new_project, meta["sample_script"])
-    smoke_runpod.run_chain(c, check, new_project)
-
     print(f"\n{time.time() - t0:.0f} sn")
     if FAILS:
         print("BAŞARISIZ KONTROLLER:\n - " + "\n - ".join(FAILS))
@@ -442,8 +465,8 @@ def check_fal(meta: dict) -> None:
     çalıştırma fal'e gitmeden şemaya uygun gövde verir; "Seedance 2.5 ile yükselt" aynı çekimi final motoruyla üretir,
     eski klip varyasyon olarak kalır."""
     print("V) fal.ai motorları: referans + senaryo, tüm sahne tek istekte; taslak H3 Max, Seedance 2.5 ile yükselt (sanal)")
-    check(meta["h3_platform"] == "kapali" and meta["video"]["draft_engine"] == "h3max"
-          and meta["video"]["final_engine"] == "seedance25", "RunPod kapalı; taslak h3max, final seedance25")
+    check(meta["video"]["draft_engine"] == "h3max" and meta["video"]["final_engine"] == "seedance25"
+          and "h3" not in [e["id"] for e in meta["video"]["engines"]], "taslak h3max, final seedance25; kendi H3 motorumuz yok")
     check(meta["video_input_mode"] == "reference" and meta["scene_render_mode"] == "whole_scene",
           "varsayılan: referans modu (kare üretimi yok), tüm sahne tek istekte")
     pid = new_project("duman-testi-fal", 100.0, lint_strictness="off", draft_engine=None, fal_clip_attempts=3)
@@ -550,14 +573,10 @@ def check_history(pid: str) -> None:
     check(bool(calls) and abs(total - spent(pid)) < 1e-3,
           f"{len(calls)} çağrının işlenen toplamı harcamayla aynı (${total:.4f} / ${spent(pid):.4f})")
     check(all(x["mode"] == "virtual" for x in calls), "hepsi sanal: ücretsiz modda hiçbir servis çağrılmadı")
-    check(all(x["model"] and x["service"] in ("runpod", "fal") for x in calls), "her satırda ücretli modda çağrılacak model var")
+    check(all(x["model"] and x["service"] in ("h3", "fal") for x in calls), "her satırda ücretli modda çağrılacak model var")
     h3 = [x for x in calls if x["operation"] == "video"]
-    check(bool(h3) and all(x["service"] == "runpod" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
-          f"video MiniMax H3'e (RunPod Serverless) yazıldı ({len(h3)} çağrı)")
-    rp = c.get("/settings/runpod").json()
-    check(rp["platform"] == "kapali" and rp["disabled"] and rp["disabled_message"].startswith("RunPod: kapalı")
-          and rp["allowed_datacenters"] == ["CA-MTL-1", "CA-MTL-2", "CA-MTL-3"],
-          f"RunPod kapalı (endpoint silindi); izinli bölgeler yine yalnızca Kanada ({', '.join(rp['allowed_datacenters'])})")
+    check(bool(h3) and all(x["service"] == "h3" and x["model"] == "MiniMaxAI/MiniMax-H3" for x in h3),
+          f"ana projenin videoları eski H3 motoruna yazıldı ({len(h3)} sanal çağrı)")
     ov = overview(pid)
     modes = {sc["scene_code"]: (sc["h3_mode"], sc["keyframe_model"]) for sc in ov["scenes"]}
     check(all(sc["h3_mode"] == "fl2va" and sc["keyframe_url"] for sc in ov["scenes"])
@@ -608,14 +627,7 @@ def check_curation_and_exports(pid: str) -> None:
                and promote and promote["variation_id"] and promote["payload"]["variation"]["score"] is not None),
           "kararlar sahne, varyasyon, not ve skor bağlamıyla kaydedildi")
 
-    before_film = overview(pid)["timeline"]["url"]
-    c.post(f"/projects/{pid}/assemble").raise_for_status()           # revizyon ve renk sonrası güncel film
-    film = None
-    for _ in range(120):
-        film = overview(pid)["timeline"]
-        if film["url"] != before_film and film["cut"]:
-            break
-        time.sleep(1)
+    film = wait_film(pid)                                              # revizyon ve renk sonrası film kendiliğinden güncel
     cut = film["cut"]
     ov = overview(pid)
     m = c.get(f"/projects/{pid}/metrics").json()

@@ -14,8 +14,8 @@ import zipfile
 import pytest
 from sqlalchemy import select, text
 
-from app.api import (assets, budget, delivery, grade, methods, panel, projects, review, scenes, sequences, series, storyboard,
-                     style, voice)
+from app.api import (assets, budget, delivery, editing, grade, methods, overlays, panel, projects, review, scenes,
+                     sequences, series, storyboard, style, voice)
 from app.curation import ACTIONS_TR
 from app.db import session_scope
 from app.hermes import rules
@@ -25,9 +25,10 @@ from tests.media_utils import pcm, probe, rms
 
 SMALL = dict(probe_n=2, full_n=2, wave_size=2, refined_k=2, max_correction_rounds=1, max_spend_per_10min=10_000)
 MODULES = (projects, scenes, methods, grade, sequences, storyboard, assets, style, budget, panel, voice, review, delivery,
-           series)
+           series, overlays, editing)
 READ_ONLY_POSTS = {"preview_style",          # POST ama hiçbir şey yazmaz: karar değildir
                    "estimate",               # tahmini maliyet: yalnızca hesap
+                   "match_files",            # kayıt eşleme önerisi: karar yükleme anında (voice_upload, voice_take)
                    "delete_project",         # olayın bağlı olduğu proje silinir; kayıt da CASCADE ile gider
                    "add_note", "decide",     # müşterinin belirteçli uçları: kürasyon olayını kendileri yazar (curation.record)
                    "create_series", "create_season"}   # yapı: projesi yok; kararlar bölüm eylemlerinde kaydedilir
@@ -106,16 +107,75 @@ def test_the_otio_timeline_has_contiguous_video_and_audio_tracks():
     assert timeline.duration().to_seconds() == pytest.approx(13.0)
 
 
+# Kurgu ekranında düzenlenmiş kesme: ikinci çekim yarım saniyelik siyahtan geçişle girer, baştan 1 sn kırpılmış ve 2 kat hızlı
+EDITED = {"duration_s": 7.5, "clips": [
+    {"scene_code": "S001_SH01", "in_s": 0.0, "out_s": 3.0},
+    {"scene_code": "S001_SH02", "in_s": 2.5, "out_s": 5.5, "source_in_s": 1.0, "speed": 2.0,
+     "transition": {"type": "fadeblack", "duration": 0.5}},
+    {"scene_code": "S002_SH01", "in_s": 5.5, "out_s": 7.5}]}
+
+
+def test_the_edl_writes_a_transition_as_a_dissolve_and_keeps_trims_and_speed():
+    lines = export.edl(EDITED, "Film").splitlines()
+    assert "001  S001SH01 AA/V  C        00:00:00:00 00:00:02:12 00:00:00:00 00:00:02:12" in lines      # geçişin başında biter
+    i = lines.index("002  S001SH01 AA/V  C        00:00:02:12 00:00:02:12 00:00:02:12 00:00:02:12")      # çıkan klip
+    assert lines[i + 1] == "002  S001SH02 AA/V  D    012 00:00:01:00 00:00:07:00 00:00:02:12 00:00:05:12"
+    assert lines[i + 2:i + 5] == ["* EFFECT NAME: FADEBLACK", "* FROM CLIP NAME: 001_S001_SH01/final.mp4",
+                                  "* TO CLIP NAME: 002_S001_SH02/final.mp4"]
+    assert "M2   S001SH02 048.0                00:00:01:00" in lines
+    assert "003  S002SH01 AA/V  C        00:00:00:00 00:00:02:00 00:00:05:12 00:00:07:12" in lines
+
+
+def test_the_otio_timeline_with_a_transition_is_as_long_as_the_film():
+    video, audio = export.otio(EDITED, "Film")["tracks"]["children"]
+    kinds = [c["OTIO_SCHEMA"] for c in video["children"]]
+    assert kinds == ["Clip.1", "Transition.1", "Clip.1", "Clip.1"] == [c["OTIO_SCHEMA"] for c in audio["children"]]
+    a, t, b, c = video["children"]
+    span = lambda x: (x["source_range"]["start_time"]["value"], x["source_range"]["duration"]["value"])      # noqa: E731
+    assert (span(a), span(b), span(c)) == ((0.0, 66.0), (36.0, 66.0), (0.0, 48.0))       # geçişin ortasında buluşurlar
+    assert sum(span(x)[1] for x in (a, b, c)) == export.frames(7.5)
+    assert (t["in_offset"]["value"], t["out_offset"]["value"], t["name"]) == (6.0, 6.0, "fadeblack")
+    assert b["effects"][0]["time_scalar"] == 2.0 and a["effects"] == []
+
+
 # ---------- uçtan uca ----------
 
-@pytest.fixture
-def film(api, api_project, fast, eager):
-    pid = api_project(1000.0, **SMALL)
+def _film(api, pid: str) -> tuple[str, dict]:
     assert api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT}).status_code == 200
     assert api.post(f"/api/projects/{pid}/assemble").status_code == 200
     with session_scope() as s:
-        ids = {sc.scene_code: str(sc.id) for sc in s.scalars(select(Scene).where(Scene.project_id == pid))}
-    return pid, ids
+        return pid, {sc.scene_code: str(sc.id) for sc in s.scalars(select(Scene).where(Scene.project_id == pid))}
+
+
+@pytest.fixture
+def film(api, api_project, fast, eager):
+    return _film(api, api_project(1000.0, **SMALL))
+
+
+@pytest.fixture(scope="module")
+def finished_film(pg, s3, tmp_path_factory):
+    """Bir kez üretilen film: yalnızca onu OKUYAN testler paylaşır (değiştiren test kendi filmini `film` ile üretir)."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.celery_app import celery
+    from tests.conftest import BOLUM_A, apply_fast
+    api = TestClient(app)
+    keys = ("task_always_eager", "task_eager_propagates")
+    before = {k: celery.conf.get(k) for k in keys}
+    with pytest.MonkeyPatch.context() as mp:
+        apply_fast(mp, tmp_path_factory.mktemp("film"))
+        celery.conf.update({k: True for k in keys})
+        try:
+            r = api.post("/api/projects", json={"title": "pytest-finished-film", "budget_limit_usd": 1000.0,
+                                                "settings": {**BOLUM_A, **SMALL}})
+            made = _film(api, r.json()["id"])
+        finally:
+            celery.conf.update(before)
+    yield made
+    with session_scope() as s:
+        s.execute(text("DELETE FROM service_calls WHERE project_id = :p"), {"p": made[0]})
+        s.execute(text("DELETE FROM projects WHERE id = :p"), {"p": made[0]})
 
 
 def curation(api, pid) -> list[dict]:
@@ -152,16 +212,16 @@ def test_panel_actions_become_curation_events_with_training_context(api, film):
         "killswitch_resume", "killswitch_freeze"]
 
 
-def test_a_refused_request_records_nothing(api, film):
-    pid, ids = film
+def test_a_refused_request_records_nothing(api, finished_film):
+    pid, ids = finished_film
     before = len(curation(api, pid))
     assert api.post(f"/api/scenes/{ids['S001_SH01']}/board", json={"status": "maybe"}).status_code == 422
     assert api.post(f"/api/projects/{pid}/lut?filename=x.cube", content=b"LUT_3D_SIZE 2\n").status_code == 422
     assert len(curation(api, pid)) == before
 
 
-def test_metrics_are_consistent(api, film):
-    pid, _ = film
+def test_metrics_are_consistent(api, finished_film):
+    pid, _ = finished_film
     m = api.get(f"/api/projects/{pid}/metrics").json()
     with session_scope() as s:
         n = s.execute(text("SELECT count(*) FROM variations v JOIN scenes sc ON sc.id = v.scene_id "
@@ -187,8 +247,8 @@ def test_export_needs_an_assembled_film(api, api_project):
     assert api.get(f"/api/projects/{pid}/export?format=zip").status_code == 422
 
 
-def test_the_exported_edl_matches_the_film(api, film):
-    pid, _ = film
+def test_the_exported_edl_matches_the_film(api, finished_film):
+    pid, _ = finished_film
     cut = api.get(f"/api/projects/{pid}/overview").json()["timeline"]["cut"]
     events = edl_events(api.get(f"/api/projects/{pid}/export?format=edl").text)
     assert [e[1] for e in events] == [export.reel(c["scene_code"]) for c in cut["clips"]]
@@ -199,8 +259,8 @@ def test_the_exported_edl_matches_the_film(api, film):
     assert [c["name"] for c in doc["tracks"]["children"][0]["children"]] == [c["scene_code"] for c in cut["clips"]]
 
 
-def test_the_package_opens_and_its_stems_last_as_long_as_their_shots(api, film, tmp_path):
-    pid, _ = film
+def test_the_package_opens_and_its_stems_last_as_long_as_their_shots(api, finished_film, tmp_path):
+    pid, _ = finished_film
     cut = api.get(f"/api/projects/{pid}/overview").json()["timeline"]["cut"]
     r = api.get(f"/api/projects/{pid}/export?format=package")
     assert r.status_code == 200 and r.headers["content-type"] == "application/zip"

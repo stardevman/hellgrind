@@ -34,8 +34,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
   { target: "pages", title: "Sekme menüsü", text: "Her sekmede grup adının altında o an açık (ya da en son açtığın) sayfa yazar. Birden çok sayfası olan sekmeye basınca sayfaları ne işe yaradıklarıyla birlikte sekmenin üstünde bir menüde açılır; tek sayfalı sekme doğrudan açar. Esc ya da dışarı tıklamak menüyü kapatır." },
   { target: "home", title: "Proje yöneticisi", text: "Alt bandın solundaki ev simgesi ya da proje adı Proje yöneticisini açar: diziler sezon sezon, bağımsız filmler, \"Yeni film\" ve \"Yeni dizi\". Bir karta tıklamak o projeyi açar; hiç proje yokken bu ekran kendiliğinden gelir." },
   { target: "project", title: "Dizi, sezon ve bölüm", text: "Kırıntı yolu Dizi › Sezon › Bölüm biçimindedir: dizi adı Proje yöneticisini, sezon ve bölüm parçaları kendi menülerini açar (sezonlar, numaralı bölümler, \"Yeni bölüm\"). Bölüm bir projedir: kendi sanal bütçesi, onay kapıları ve teslimi vardır. Bağımsız film tek parça görünür." },
-  { page: "script", target: "script-form", when: "no-project", title: "1. Senaryoyu işle", text: "Bir ad, bütçe ve üretim yoğunluğu yeter. \"Örnek senaryo\" düğmesi hazır bir metin yükler; \"Senaryoyu işle ve üret\" senaryoyu çekimlere ayırır ve üretimi başlatır." },
-  { page: "script", target: "script-text", title: "Senaryo", text: "Sahne başlıkları (İÇ., DIŞ.), aksiyon paragrafları ve büyük harfli konuşmacı adları çekimlere dönüşür. Biçim kuralları sayfanın sağında durur. Yalnızca değişen çekimler yeniden üretilir." },
+  { page: "script", target: "script-form", when: "no-project", title: "1. Senaryoyu işle", text: "Bir ad yeter; sanal bütçe 20 dolar gelir, istersen değiştir. Senaryoyu yanındaki düzenleyiciye yaz; \"Senaryoyu işle ve üret\" onu çekimlere ayırır ve üretimi başlatır." },
+  { page: "script", target: "script-text", title: "Senaryo", text: "Ne olduğunu düz paragraflarla yaz; her paragraf ayrı bir çekim olur, Enter yenisini açar. Hazır bir senaryoyu yapıştırırsan başlıkları ve replikleri kendiliğinden tanınır. İşlenmiş bir senaryoyu değiştirince yeni paragraf yeşil, değişen sarı, silinen kırmızı görünür; yalnızca onların çekimleri etkilenir." },
+  { page: "script", target: "script-format", title: "Biçim ekle", text: "Bu düğmeler imlecin olduğu paragrafa biçim ekler: CUT TO: kesmeyle yeni açı, SEKANS filmin yeni bölümü, SAHNE yer ve zaman, KONUŞMA replik, KARAKTER ve NESNE çekimde görünenler. Eklenen biçime metnin içinde tıklayıp değiştirebilir, × ile kaldırabilirsin." },
   { page: "voice", target: "voice", when: "project", title: "Ses: önce diyalog", text: "Sektörde diyalog animasyondan önce kaydedilir. Replikler sekans ve çekim altında; geçici ses (yerel Okur modeli) ya da final kayıt, ölçülen süre ve çekimdeki yeri yan yana. Fark 0,5 saniyeyi aşarsa amber uyarı çıkar." },
   { page: "voice", target: "voice-upload", when: "project", title: "Toplu ses yükleme", text: "Kayıtları buraya sürükle. S001_SH01_2.wav gibi adlandırılmış dosya ilgili repliğe kendiliğinden eşlenir; eşlenemeyenleri listeden elle ata." },
   { page: "voice", target: "voice-lock", when: "project", title: "Sesi kilitle", text: "Sekansın sesi kilitlenince replik düzenleme kapanır ve henüz üretilmemiş çekimlerin süresi ölçülen sesten hesaplanır (sesten). Kilidi açmak ayrı bir onay ister; ikisi de kürasyon kaydına düşer." },
@@ -49,7 +50,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   { page: "board", target: "board-animatic", when: "project", title: "Animatik", text: "Animatik sekmesi onaylı kareleri geçici ya da final sesle, sesin süresine göre dizer. Toplam süre ve sekans süreleri görünür; ücretsiz modda yerel olarak birleştirilir." },
   { page: "board", target: "board", when: "project", title: "2. Storyboard onayı", text: "Her çekimin bir karesi vardır. Onaylamak ya da değişiklik istemek en ucuz revizyon noktasıdır; onay zorunluysa onaysız çekim üretilmez." },
   { page: "edit", target: "edit-bin", when: "project", title: "3. Kurgu", text: "Soldaki havuz çekimleri listeler, ortadaki izleyici seçili çekimi oynatır. Altındaki şerit aynı çekim için üretilen adaylardır: filmde oynayan \"filmde\" etiketlidir; bir adaya tıklayıp izle, beğenirsen \"Bu adayı filmde kullan\" ya da zaman çizelgesindeki çekimin üstüne sürükle." },
-  { page: "edit", target: "inspector", when: "project", title: "Denetçi", text: "Seçili çekimin ayrıntıları sekmelerde: Çekim (durum, adaylar, \"Bunu kullan\"), Ses (replikler, müzik) ve Üretim (motor, yöntem, elle düzeltme). Her eylemden sonra hangi aşamaların çalışacağı yazılır; yalnızca ses değişirse görüntü motoru çağrılmaz." },
+  { page: "edit", target: "inspector", when: "project", title: "Denetçi", text: "Üret sekmesi üretmek için yeter: görseli yükle, Durağan ya da Hareketli'yi seç, düğmeye bas; fiyat düğmenin üstünde yazar. Kurgu ve Ses sekmeleri çekimin kurgusu ve sesidir, diğer bütün ayarlar Ayrıntı'dadır. Her eylemden sonra hangi aşamaların çalışacağı yazılır; yalnızca ses değişirse görüntü motoru çağrılmaz." },
   { page: "deliver", target: "deliver", when: "project", title: "4. Teslim", text: "Tamamlanan çekimler tek filme birleşir; kaba kurgu ve final ayrı sekmelerde izlenir. EDL, OpenTimelineIO ve çekim paketi buradan indirilir." },
   { page: "board", target: "board-more", when: "project", title: "Güvenli alanlar ve diğerleri", text: "Taslak ve iyileştirme geçişleri, PDF, kare onayı ayarı ve güvenli alanlar Diğer menüsündedir. Yayın güvenli alanları (action safe %93, title safe %90) storyboard karelerinin ve izleyicinin üstüne çizilir. G tuşu her sayfada açıp kapatır." },
   { page: "color", target: "color-script", when: "project", title: "Renk betiği", text: "Her sekansın baskın paleti yan yana, altında çekimlerinki; sağda stil kılavuzunun hedef paleti. ΔE, sekans paletinin hedefe uzaklığıdır: yüksekse sekans hedef paletten kaymıştır." },
@@ -67,20 +68,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
 export const tourStepsFor = (hasProject: boolean, id: TourId = "panel"): TourStep[] =>
   (id === "book" ? BOOK_STEPS : TOUR_STEPS)
     .filter((s) => !(s.when === "no-project" && hasProject) && !(s.when === "project" && !hasProject));
-
-/** Senaryo sayfasındaki "Kitap şablonu": konuşmasız, her kitap sayfası ayrı bir sahne (zincir yok, ilk kare sayfanın
-    kendisi). Aynı başlık tek bir mekân varlığı açar; bağı çekimlerden kaldırılır. */
-export const BOOK_TEMPLATE = `# SEKANS: Kitap
-
-DIŞ. KİTAP - GÜN
-Sayfa 1. Ponpon bahçede oturur, kuyruğunu yavaşça sallar ve gözlerini kırpar. Kamera sabit. [KARAKTER: Ponpon]
-
-DIŞ. KİTAP - GÜN
-Sayfa 2. Ponpon çitin üstünden hafifçe sıçrar, kelebeğe pati uzatır. Kamera sabit. [KARAKTER: Ponpon]
-
-DIŞ. KİTAP - GÜN
-Sayfa 3. Pamuk Nine pencereden bakar, başını sallayıp gülümser. Kamera sabit. [KARAKTER: Pamuk Nine]
-`;
 
 const scenes = (c: TourCtx): Scene[] => c.ov?.scenes ?? [];
 const allScenes = (c: TourCtx, f: (s: Scene) => boolean) => (scenes(c).length ? scenes(c).every(f) : null);
@@ -100,11 +87,11 @@ export const BOOK_STEPS: readonly TourStep[] = [
   { page: "script", target: "script-form", title: "Yeni proje",
     text: "Proje yöneticisinden (sol alttaki ev) \"Yeni film\" de ya da buradan bir ad ve sanal bütçe ver. Ücretsiz modda hiçbir ücretli servis çağrılmaz; çekimler yerel taslak olarak üretilir, böylece akışı para harcamadan deneyebilirsin.",
     check: (c) => Boolean(c.ov) },
-  { page: "script", target: "book-template", fallback: "script-text", title: "Senaryo: sayfa başına bir çekim",
-    text: "\"Kitap şablonu\" düğmesi örneği yükler. Her sayfa için \"DIŞ. KİTAP - GÜN\" başlığı ve tek paragraf yaz: sayfada ne kıpırdayacak, kısa ve sakin bir eylem, \"Kamera sabit\". Sayfada açıkça görünen karakterleri [KARAKTER: Ad] ile işaretle; karede küçük ya da kesik duranın adını yazma, model onu büyütüp yeniden çizer. Konuşma yazma: anlatım dışarıdan gelecek. Sonra \"Senaryoyu işle ve üret\".",
+  { page: "script", target: "script-format", fallback: "script-text", title: "Senaryo: sayfa başına bir çekim",
+    text: "Kitabın her sayfası için SAHNE düğmesine bas, yerine KİTAP yaz ve altına tek paragraf ekle: sayfada ne kıpırdayacak, kısa ve sakin bir eylem, \"Kamera sabit\". Sayfada açıkça görünen karakterleri KARAKTER düğmesiyle ekle; karede küçük ya da kesik duranın adını yazma, model onu büyütüp yeniden çizer. Konuşma yazma: anlatım dışarıdan gelecek. Sonra \"Senaryoyu işle ve üret\".",
     check: (c) => (c.ov ? c.ov.scenes.length > 0 : false) },
-  { page: "script", target: "intensity", fallback: "script-form", admin: true, when: "project", title: "Yoğunluk ve eşikler",
-    text: "Kitap çizimlerinde kalite kapısı fazla katıdır. Benzerlik eşiğini 0,65 civarına çek (Ponpon'da işe yaradı), insan karakterlerde Kimlik eşiğini düşür. H3 sesi kapalı kalsın: videoda konuşma ya da anlatıcı olmaz." },
+  { page: "settings", click: "settings-production", target: "intensity", fallback: "settings", admin: true, when: "project", title: "Kalite eşikleri",
+    text: "Ayarlar › Üretim ayarları. Kitap çizimlerinde kalite kapısı fazla katıdır. Benzerlik eşiğini 0,65 civarına çek (Ponpon'da işe yaradı), insan karakterlerde Kimlik eşiğini düşür. H3 sesi kapalı kalsın: videoda konuşma ya da anlatıcı olmaz." },
   { page: "assets", target: "assets", when: "project", title: "Karakterler",
     text: "Senaryodaki her karakter burada bir kart. Referansı kilitlenmemiş karakteri içeren çekim üretime girmez; model eksik bilgiyi uydurur. Soldaki listeden karakteri seç.",
     check: (c) => { const r = scenes(c).flatMap((s) => s.assets.filter((a) => a.type === "character")); return r.length ? r.every((a) => a.status === "locked") : null; } },
@@ -112,21 +99,21 @@ export const BOOK_STEPS: readonly TourStep[] = [
     text: "Referans türü Durağan görsel; dosya olarak kitapta karakterin en net, tam boy göründüğü sayfayı ya da kesitini yükle. Yüz ve kıyafet o görselden okunur; bölüm boyunca değişen bir durum (ör. saç kesildi) karta değil, o çekimin paragrafına yazılır." },
   { page: "assets", target: "asset-lifecycle", fallback: "assets", when: "project", title: "Onayla ve kilitle",
     text: "\"Durağanı onayla\", sonra \"Kilitle\". Ücretsiz modda hareket testi yoktur; ücretli modda kilitten önce kısa bir hareket testi üretilir ve onaylanır. Her karakter için tekrarla." },
-  { page: "edit", scene: true, click: "insp-shot", target: "shot-assets", fallback: "inspector", when: "project", title: "Mekân bağını kaldır",
-    text: "İlk kare zaten kitap sayfası olduğu için mekân varlığı gerekmez; bağlı kalırsa model sahneyi o mekâna göre yeniden kurar. Denetçi › Çekim › Varlıklar'da mekân etiketinin × düğmesine bas. Soldaki havuzdan çekim seçip her çekimde tekrarla.",
+  { page: "edit", scene: true, click: "insp-detail", target: "shot-assets", fallback: "inspector", when: "project", title: "Mekân bağını kaldır",
+    text: "İlk kare zaten kitap sayfası olduğu için mekân varlığı gerekmez; bağlı kalırsa model sahneyi o mekâna göre yeniden kurar. Denetçi › Ayrıntı › Varlıklar'da mekân etiketinin × düğmesine bas. Soldaki havuzdan çekim seçip her çekimde tekrarla.",
     check: (c) => allScenes(c, (s) => !s.assets.some((a) => a.type === "location")) },
-  { page: "edit", scene: true, click: "insp-gen", target: "first-frame", fallback: "inspector", when: "project", title: "Kitap sayfası = ilk kare",
-    text: "Denetçi › Üretim › \"Kendi ilk kareni yükle\": çekimin kitap sayfasını kırpmadan, sayfanın tamamını yükle. Yakınlaştırıp kırpma; küçük kalan karakteri model büyütür. Yüklenen kare onaylı sayılır. Her çekime kendi sayfasını ver.",
+  { page: "edit", scene: true, click: "insp-make", target: "first-frame", fallback: "inspector", when: "project", title: "Kitap sayfası = ilk kare",
+    text: "Denetçi › Üret: görsel alanına tıkla ya da dosyayı üstüne bırak. Çekimin kitap sayfasını kırpmadan, sayfanın tamamını yükle. Yakınlaştırıp kırpma; küçük kalan karakteri model büyütür. Yüklenen kare onaylı sayılır. Her çekime kendi sayfasını ver.",
     check: (c) => allScenes(c, (s) => s.keyframe_source === "upload") },
-  { page: "edit", scene: true, click: "insp-gen", target: "end-frame", fallback: "first-frame", when: "project", title: "Son kare = kitap sayfası",
-    text: "Kare yüklenince altında \"Son kare\" seçimi çıkar: \"İlk kareyle aynı\" de. Video aynı sayfayla başlar ve biter; çizim iki uçta da sayfaya bağlı kalır, model sahneyi yeniden çizmez. Sayfadaki eylem büyükse (biri yürüyüp gidiyorsa) Otomatik'te bırak.",
+  { page: "edit", scene: true, click: "insp-make", target: "end-frame", fallback: "first-frame", when: "project", title: "Durağan mı, hareketli mi?",
+    text: "Görselin altında Durağan'ı seç: kamera sabit kalır, video aynı sayfayla başlar ve biter; çizim iki uçta da sayfaya bağlı kalır, model sahneyi yeniden çizmez. Sayfadaki eylem büyükse (biri yürüyüp gidiyorsa) Hareketli'yi seç.",
     check: (c) => allScenes(c, (s) => s.keyframe_source !== "upload" || s.video_opts?.end_frame === "start") },
-  { page: "edit", scene: true, click: "insp-gen", target: "shot-transition", fallback: "inspector", when: "project", title: "Zincir yok: yeni sahne",
+  { page: "edit", scene: true, click: "insp-detail", target: "shot-transition", fallback: "inspector", when: "project", title: "Zincir yok: yeni sahne",
     text: "Çekime geçiş \"Yeni sahne\" olsun (şablondaki her başlık bunu kendiliğinden yapar). Zincirde video bir sonraki sayfanın karesinde biter ve karakter vaktinden önce hareket eder; kitapta her sayfa kendi başına durur." },
-  { page: "edit", scene: true, click: "insp-gen", target: "shot-video", fallback: "inspector", when: "project", title: "Süre ve model sesi",
+  { page: "edit", scene: true, click: "insp-detail", target: "shot-video", fallback: "inspector", when: "project", title: "Süre ve model sesi",
     text: "Çekimin süresini o sayfanın anlatımına göre ayarla (2–15 sn). Model sesi Kapalı: videolarda konuşma, anlatıcı ya da replik olmaz; sesin tamamı senin dosyalarından gelir." },
-  { page: "edit", target: "retry-blocked", fallback: "edit-bin", when: "project", title: "Üret",
-    text: "Karakterler kilitlenince \"Engellenen çekimleri yeniden dene\" üretimi başlatır (düğme yalnızca engelli çekim varken görünür). Ücretsiz modda yerel taslak klipler çıkar; gerçek üretim için ücretli mod Ayarlar › Çalışma modu'ndadır ve onayını ister.",
+  { page: "edit", scene: true, click: "insp-make", target: "produce-go", fallback: "inspector", when: "project", title: "Üret",
+    text: "Karakterler kilitlenince çekimi seç, Üret sekmesindeki düğmeye bas. Ücretsiz modda yerel taslak klipler çıkar; gerçek üretim için ücretli mod Ayarlar › Çalışma modu'ndadır ve onayını ister.",
     check: (c) => (scenes(c).length ? scenes(c).some((s) => s.status === "done") : null) },
   { page: "edit", target: "viewer", fallback: "edit-bin", when: "project", title: "İzle ve seç",
     text: "İzleyici seçili çekimi oynatır, altındaki şerit adaylarıdır: beğendiğine tıklayıp \"Bu adayı filmde kullan\". Çekime sağ tıkla: Filmden çıkar, İyileştir, yeniden üret. Kötü çıkan çekimde önce paragrafı sadeleştir, karakter adını gerekmiyorsa çıkar." },

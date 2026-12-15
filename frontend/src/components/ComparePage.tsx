@@ -142,7 +142,7 @@ function Slot({ v, idx, lead, bind, onMeta, solo, onSolo, onRemove, onPin, sc }:
           {lead != null && v.score != null && v.score !== lead ? ` · ${deltaFrom(v.score, lead)}` : ""}</span>
         <div className="row">
           {v.rank === 1 ? <span className="tag ok">Kullanımda</span>
-            : v.rank ? <button className="btn good" type="button" disabled={busy || frozen} onClick={promote}>Bunu kullan</button>
+            : v.rank ? <button className="btn good" type="button" disabled={busy || frozen || sc.upscaling} onClick={promote}>Bunu kullan</button>
             : null}
           <button className="btn ghost" type="button" onClick={() => { setVar(v.id, sc.id); setPage("edit"); }}>Denetçide aç</button>
           <button className="btn ghost" type="button" onClick={onRemove} aria-label={`${idx + 1}. adayı karşılaştırmadan çıkar`}>Çıkar</button>

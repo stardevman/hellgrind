@@ -150,7 +150,7 @@ def impact(s, project_id, version: int) -> dict:
     current = active_version(s, project_id)
     affected, pending = [], []
     expected_total = worst_total = 0.0
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)):
+    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order, Scene.scene_code)):
         if sc.visual_hash is None:
             pending.append(sc.scene_code)
             continue

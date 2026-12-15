@@ -2,7 +2,7 @@
    Saf fonksiyonlar (DOM yok; tests/finishing.test.ts ile sınanır). */
 import { UPSCALE_TR } from "./i18n";
 import { usdTr } from "./text";
-import type { CompleteResult, SeedanceDraft, UpscalePlan, Variation } from "./types";
+import type { CompleteResult, SeedanceDraft, Sequence, UpscalePlan, Variation } from "./types";
 
 /** Kalan süre: "kalan 6 gün 23 sa", "kalan 5 sa 12 dk", "kalan 12 dk"; bittiyse "süresi doldu". */
 export function remainingText(seconds: number | null | undefined): string {
@@ -83,3 +83,15 @@ export function resolutionBadge(v: Pick<Variation, "resolution" | "upscaled_from
 
 /** Upscale gerekir mi: 1080p olmayan klip. */
 export const needsUpscale = (v: Pick<Variation, "resolution" | "upscaled_from" | "completed_from">) => !resolutionBadge(v);
+
+/** Teslim › 1080p: sekans başına büyütülecek sahne sayısı ve tahmini, kuyrukta olanlar; hepsi 1080p ise ready. */
+export interface SequenceUpscale { id: string; label: string; shots: number; usd: number; running: number; ready: boolean }
+
+export function sequenceUpscales(sequences: Pick<Sequence, "id" | "code" | "title" | "seq_order">[], plan: Pick<UpscalePlan, "items" | "running"> | undefined): SequenceUpscale[] {
+  return [...sequences].sort((a, b) => a.seq_order - b.seq_order).map((q) => {
+    const mine = (plan?.items ?? []).filter((x) => x.sequence_id === q.id);
+    const running = (plan?.running ?? []).filter((x) => x.sequence_id === q.id).length;
+    const usd = Math.round(mine.reduce((a, x) => a + Number(x.cost.reserve_usd ?? x.cost.usd ?? 0), 0) * 10000) / 10000;
+    return { id: q.id, label: `${q.code} · ${q.title}`, shots: mine.length, usd, running, ready: Boolean(plan) && !mine.length && !running };
+  });
+}

@@ -91,6 +91,11 @@ def size_of(key: str) -> int:
     return int(client().head_object(Bucket=settings.s3_bucket, Key=key)["ContentLength"])
 
 
+def etag(key: str) -> str:
+    """Nesnenin içeriğini tanıtan ETag (aynı anahtara başka dosya yazılırsa değişir)."""
+    return client().head_object(Bucket=settings.s3_bucket, Key=key)["ETag"].strip('"')
+
+
 def sha256_of(key: str) -> str:
     """Depodaki nesnenin SHA-256'sı (akışla okunur): yazılan kopyanın doğrulanması için."""
     import hashlib

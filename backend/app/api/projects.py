@@ -12,6 +12,7 @@ from app.db import get_session
 from app.engine.providers import route_engine
 from app.hermes.ingest import AssetBook, ensure_character
 from app.models import Character, Project, Scene, SceneCharacter, Sequence
+from app.post import film_state
 from app.schemas import CharacterIn, ProjectIn, ProjectPatch, SceneIn
 
 router = APIRouter(tags=["projects"])
@@ -89,7 +90,13 @@ def patch_project(project_id: ProjectId, body: ProjectPatch, s: Session = Depend
     if body.settings:
         p.settings = {**(p.settings or {}), **body.settings}
     s.commit()
-    return project_out(p, s)
+    if body.budget_limit_usd is not None or "soft_budget_ratio" in (body.settings or {}):
+        killswitch.refresh_soft(str(p.id))
+    out = project_out(p, s)
+    if body.settings and "timeline_lanes" in body.settings:     # iz gizlendi/susturuldu: film yeniden birleşir
+        from app.api.sequences import reassemble              # sequences -> projects döngüsünü önlemek için geç import
+        out["stages"] = reassemble(str(p.id))
+    return out
 
 
 @router.delete("/projects/{project_id}")
@@ -107,6 +114,7 @@ def delete_project(project_id: ProjectId, s: Session = Depends(get_session)):
     r = killswitch.r()
     r.delete(*(k.format(pid) for k in (killswitch.FROZEN, killswitch.SOFT, killswitch.TASKS, killswitch.EVENTS,
                                        killswitch.RESUMED_AT)))
+    film_state.forget(pid)
     return {"deleted": pid, "title": title}
 
 

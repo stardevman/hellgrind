@@ -69,15 +69,13 @@ interface PanelState {
   act: (fn: () => Promise<unknown>, noteKey: string) => Promise<boolean>;
   notes: Record<string, Note>;
   note: (key: string, text: string, kind?: NoteKind) => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 
   flashAsset: string | null;
   gotoAsset: (id: string) => void;
   clearFlash: () => void;
   filmKind: FilmKind;
   setFilmKind: (k: FilmKind) => void;
-  assembling: { before: string | null; at: number } | null;
-  setAssembling: (a: { before: string | null; at: number } | null) => void;
 
   /** Yönetici modu: Ayarlar (ücretli servisler, mod, fiyat tablosu), servis geçmişi, motor, plan, yükseltme ve elle düzeltme
       yalnızca açıkken görünür. Şifre tanımlıysa (ADMIN_PASSWORD) sunucu girişi ister; seçim tarayıcıda hatırlanır. */
@@ -123,7 +121,6 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<Record<string, Note>>({});
   const [flashAsset, setFlash] = useState<string | null>(null);
   const [filmKind, setFilmKind] = useState<FilmKind>("final");
-  const [assembling, setAssembling] = useState<PanelState["assembling"]>(null);
   const [remembered, setRemembered] = useState<string | null>(null);
   const [wantAdmin, setWantAdmin] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -219,7 +216,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
 
   const note = useCallback((key: string, text: string, kind: NoteKind = "") =>
     setNotes((n) => ({ ...n, [key]: { text, kind } })), []);
-  const refresh = useCallback(() => { void mutate(() => true); }, [mutate]);
+  const refresh = useCallback(() => mutate(() => true), [mutate]);
 
   const busyRef = useRef(false);
   const act = useCallback(async (fn: () => Promise<unknown>, noteKey: string) => {
@@ -228,7 +225,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     try { await fn(); return true; }
     catch (e) { note(noteKey, (e as Error).message, "err"); return false; }
-    finally { busyRef.current = false; setBusy(false); refresh(); }
+    finally { busyRef.current = false; setBusy(false); void refresh(); }
   }, [note, refresh]);
 
   const gotoAsset = useCallback((id: string) => { setFlash(id); update({ page: "assets", a: id }, true); }, [update]);
@@ -239,7 +236,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
     setCreating, selectProject, page, setPage, assetId: search.get("a"), selectAsset, scene, sequence, selectScene, varId, setVar,
     compareRaw: search.get("cmp"), openCompare, setCompare, history, setHistory,
     busy, frozen: Boolean(ov?.project.frozen), act, notes, note, refresh,
-    flashAsset, gotoAsset, clearFlash, filmKind, setFilmKind, assembling, setAssembling,
+    flashAsset, gotoAsset, clearFlash, filmKind, setFilmKind,
     admin, adminState, setAdmin, login, loginOpen, setLoginOpen, tour, setTour, safeAreas, setSafeAreas,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

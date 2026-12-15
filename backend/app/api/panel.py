@@ -37,8 +37,10 @@ from app.core.chain import camera_of
 from app.engine.storyboard import chain_enabled, clean_key, parent_token
 from app.hermes import lint
 from app.style import bible
-from app.models import Asset, AudioTrack, Character, Revision, Scene, SceneAsset, SceneCharacter, Variation
-from app.post import delivery, voice
+from app.models import Asset, AudioTrack, Character, ClipReview, Revision, Scene, SceneAsset, SceneCharacter, Variation
+from app.post import delivery, film_state, voice
+from app.post.edit import shot_edit
+from app.quality import clip_review
 from app.schemas import EstimateIn, ScriptIn
 
 router = APIRouter(tags=["panel"])
@@ -111,11 +113,10 @@ def fal_request_view(req: dict | None) -> dict | None:
 def meta():
     return {"dry_run": settings.dry_run, "motion_test": not settings.dry_run or settings.local_motion_test,
             "hermes_mode": settings.hermes_mode, "tts_engine": settings.tts_engine,
-            "h3_platform": settings.h3_platform, "keyframe_platform": settings.keyframe_platform,
             "video_input_mode": settings.video_input_mode, "scene_render_mode": settings.scene_render_mode,
             "video": {"draft_engine": settings.video_draft_engine, "final_engine": settings.video_final_engine,
-                      "engines": [{"id": e, "label": fal_plan.ENGINE_TR[e], "disabled": h3_disabled(e)}
-                                  for e in ("h3max", "seedance25", "seedance", "h3")],
+                      "engines": [{"id": e, "label": fal_plan.ENGINE_TR[e]}
+                                  for e in ("h3max", "seedance25", "kling4", "happywan", "seedance")],
                       "h3max_resolutions": list(fal_plan.H3_RESOLUTIONS),
                       "seedance25_resolutions": list(fal_plan.SEEDANCE_RESOLUTIONS),
                       "h3max_resolution": settings.h3max_resolution,
@@ -135,6 +136,7 @@ def upload_script(project_id: ProjectId, body: ScriptIn, s: Session = Depends(ge
     project_or_404(s, project_id)
     series.ensure_unlocked(s, project_id)           # teslim edilmiş bölüm: sürüm sabit
     ensure_not_frozen(project_id)
+    had_shots = bool(s.scalar(select(func.count()).select_from(Scene).where(Scene.project_id == project_id)))
     try:
         summary = ingest(project_id, body.text, auto_music=body.auto_music)
     except consent.ConsentRequired:                   # LLM ile ayrıştırma izin bekliyor: 428, panel yineler
@@ -142,9 +144,17 @@ def upload_script(project_id: ProjectId, body: ScriptIn, s: Session = Depends(ge
     except killswitch.ProjectFrozen:                  # LLM modunda ayrıştırma sırasında bütçe dolabilir
         raise HTTPException(423, "Bütçe limiti doldu ya da proje donduruldu")
     result = {"planned": {}, "busy": [], "blocked": {}, "capped": [], "awaiting_board": [], "frozen": False}
-    if body.auto_render:
+    if body.auto_render and had_shots and not settings.dry_run:
+        # Ücretli modda senaryonun yeniden işlenmesi video üretmez: yalnızca ses ve montaj (izinle) güncellenir; yeni ve
+        # metni değişen çekimleri yönetmen Üret düğmesiyle (fiyatı görerek) başlatır.
+        s.expire_all()
+        result = {**dispatch_all(s, project_id, post_only=True), "video_held": [*summary["created"], *summary["changed"]]}
+    elif body.auto_render:
         s.expire_all()
         result = dispatch_all(s, project_id)
+    if summary["orphaned"]:                           # senaryodan çıkan çekim filmden de çıksın (film varsa; para harcamaz)
+        from app.api.sequences import reassemble
+        reassemble(project_id)
     return {**summary, **result}
 
 
@@ -162,7 +172,7 @@ def estimate(body: EstimateIn, s: Session = Depends(get_session)):
     result = costs.from_script(body.text, cfg) if body.text is not None else costs.from_project(s, body.project_id, cfg)
     return {**result, "settings": {k: cfg[k] for k in ("probe_n", "probe_resolution", "full_n", "full_resolution",
                                                          "max_correction_rounds", "candidate_mode")},
-            "platform": settings.h3_platform, "dry_run": settings.dry_run}
+            "dry_run": settings.dry_run}
 
 
 @router.post("/projects/{project_id}/finish-pending")
@@ -201,7 +211,7 @@ def _film(key: str | None) -> dict | None:
         cut = json.loads(storage.read_bytes(key.rsplit(".", 1)[0] + ".json"))
     except Exception:                                 # kesme listesi henüz yok ya da okunamıyor
         cut = None
-    return {"url": _media(key), "cut": cut}
+    return {"url": _media(key), "cut": cut, "clean_url": _media((cut or {}).get("clean_key"))}    # clean: üst izsiz görüntü
 
 
 def chain_info(scenes: list, enabled: bool = True, scaled: set | None = None) -> dict:
@@ -254,6 +264,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
     carried = defaultdict(list)                       # sahne -> zincirden gelen karakterler
     scaled: set = set()                               # gerçek boyutu yazılı karakter ya da nesnesi olan sahneler
     revisions = defaultdict(dict)                     # varyasyon -> {revizyon: sürüm}
+    fixed: dict = {}                                  # revizyon -> düzeltilmiş videonun anahtarı
     names = dict(s.execute(series.episode_characters_q(project_id).with_only_columns(Character.id, Character.name)).all())
     if ids:
         for v in s.scalars(select(Variation).where(Variation.scene_id.in_(ids))
@@ -263,6 +274,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
         if all_vids:
             for r in s.scalars(select(Revision).where(Revision.variation_id.in_(all_vids))):
                 revisions[r.variation_id][r.id] = r.version
+                fixed[r.id] = r.video_key
         for t in s.scalars(select(AudioTrack).where(AudioTrack.scene_id.in_(ids), AudioTrack.is_active)
                            .order_by(AudioTrack.start_offset_s, AudioTrack.kind)):
             tracks[t.scene_id].append(t)
@@ -290,6 +302,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
             if type_ == "location":                    # Qwen-Image-Edit karesinin mekân görseli
                 places[scene_id].append(SimpleNamespace(id=aid, type=type_, name=name, status=status,
                                                         references=references or {}))
+    comments = clip_review.by_clip(s.scalars(select(ClipReview).where(ClipReview.project_id == project_id)))
     check = cfg["lint_strictness"] != "off"
 
     strict = strict_refs(cfg)
@@ -306,8 +319,13 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
     winners_of = {sc.id: next((v for v in variations[sc.id] if v.refined_rank == 1), None) for sc in scenes}
     mixed = generations({sc.scene_code: ((w.params or {}).get("part"), (w.params or {}).get("part_codes"), w.engine,
                                          str(w.id)) for sc in scenes if (w := winners_of[sc.id]) is not None})
+    from app.worker.dispatch import queued
+    waiting = queued(ids)
+    from app.engine.finishing import scenes_upscaling
+    scaling = scenes_upscaling(s, ids)
     scenes_out = [{
-        "id": str(sc.id), "scene_code": sc.scene_code, "status": sc.status, "engine": sc.engine,
+        "id": str(sc.id), "scene_code": sc.scene_code, "status": sc.status, "queued": str(sc.id) in waiting, "engine": sc.engine,
+        "upscaling": str(sc.id) in scaling,
         "engine_label": fal_plan.ENGINE_TR.get(sc.engine or "", sc.engine), "engine_disabled": h3_disabled(sc.engine),
         "video_opts": sc.video_opts or {}, "fal_request": fal_request_view(sc.fal_request),
         "plan_approval": sc.plan_approval,
@@ -317,7 +335,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                              and sc.engine != fal_plan.final_engine(cfg),
         "sequence_id": str(sc.sequence_id) if sc.sequence_id else None,
         "board_status": sc.board_status, "board_note": sc.board_note, "board_url": _media(sc.board_key, sc.board_sha or sc.board_hash),
-        "upgrade_requested": sc.upgrade_requested, "in_cut": sc.in_cut is not False, "cut_tier": sc.cut_tier, "draft_url": _media(sc.draft_video_key),
+        "upgrade_requested": sc.upgrade_requested, "in_cut": sc.in_cut is not False, "left_script": bool(sc.left_script), "edit": shot_edit(sc.edit), "cut_tier": sc.cut_tier, "draft_url": _media(sc.draft_video_key),
         "method": sc.method, "method_hint": suggest_method(sc), "external_url": _media(sc.external_key),
         "h3_mode": effective_mode(sc, refs[sc.id], shot_assets(sc.id)),
         "h3_mode_explicit": sc.h3_mode,
@@ -345,6 +363,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
         # Renk önizleme adreslerinin önbellek anahtarı: kaynak video değişince (yeni kazanan, bölme) eski kare görünmesin
         "grade_rev": hashlib.sha1(sc.lipsync_video_key.encode()).hexdigest()[:10] if sc.lipsync_video_key else None,
         "heading": (sc.script_text or "").split("\n")[0], "description": sc.description, "emotion": sc.emotion,
+        "prompt_lang": (sc.prompt_spec or {}).get("lang"),
         "camera": sc.camera, "camera_plan": sc.camera_plan, "camera_effective": camera_of(sc), "entry_mode": sc.entry_mode,
         "entering": (seams.get(sc.id) or {}).get("entering") or [],
         "entry_options": ["cut", "walk_in"] if (seams.get(sc.id) or {}).get("entering") else None,
@@ -392,6 +411,8 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
             "video_url": _media(v.video_key or (v.params or {}).get("quarantine_key")),   # karantinadakiler de önizlenir
             "source": (v.params or {}).get("source", "generate"), "revisions": len(revisions[v.id]),
             "revision": revisions[v.id].get(v.revision_id) if v.revision_id else None,   # etkin revizyonun sürümü
+            "claude": clip_review.view(comments.get((v.id, clip_review.same_clip(
+                fixed.get(v.revision_id) or v.video_key or (v.params or {}).get("quarantine_key")))), sc),
         } for v in variations[sc.id]],
     } for sc in scenes]
 
@@ -404,6 +425,7 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                     "budget_limit_usd": float(p.budget_limit_usd), "spent_usd": float(p.spent_usd),
                     "reserved_usd": float(p.reserved_usd), "frozen": killswitch.is_frozen(project_id),
                     "soft_limited": killswitch.is_soft_limited(project_id), "settings": cfg,
+                    "claude_review": {"reason": clip_review.unavailable(), "clip_usd": clip_review.estimate(10.0)},
                     "dry_run": settings.dry_run, "style_version": bible.active_version(s, project_id),
                     "style_medium": bible.medium_of(bible.active(s, project_id)),
                     "lipsync": voice.lipsync_state(cfg),
@@ -413,7 +435,8 @@ def overview(project_id: ProjectId, s: Session = Depends(get_session)):
                     "asset_counts": dict(s.execute(series.episode_assets_q(project_id)
                                                    .with_only_columns(Asset.status, func.count()).group_by(Asset.status)).all())},
         "scenes": scenes_out, "sequences": sequences_out(s, project_id), "events": events, "timeline": timeline,
-        "draft_timeline": draft_timeline, "animatic": animatic, "client": review.summary(s, project_id),
+        "draft_timeline": draft_timeline, "film_state": {k: film_state.view(project_id, k) for k in film_state.KINDS},
+        "animatic": animatic, "client": review.summary(s, project_id),
         "delivery": delivery.overview(s, p),
     }
 
@@ -494,8 +517,10 @@ def media(request: Request, key: str = Query(min_length=1, max_length=512), redi
 
 @router.post("/projects/{project_id}/assemble")
 @curated("assemble")
-def assemble(project_id: ProjectId, kind: Literal["final", "draft"] = "final", s: Session = Depends(get_session)):
+def assemble(project_id: ProjectId, kind: Literal["final", "draft"] = "final", rematch: bool = True,
+             s: Session = Depends(get_session)):
     """Tamamlanan sahneleri tek filmde birleştirir; kind=draft kaba kurguyu (taslak geçişin klipleri) birleştirir.
+    rematch=false: yalnızca birleştirir, otomatik renk eşleme turu açmaz (kurgu değişikliğini filme yeniden işlemek).
     Para harcamaz: donmuş projede de çalışır."""
     project_or_404(s, project_id)
     rows = s.execute(select(Scene.status, Scene.final_video_key, Scene.draft_video_key)
@@ -504,9 +529,6 @@ def assemble(project_id: ProjectId, kind: Literal["final", "draft"] = "final", s
                 if (st == "done" and final) or (kind == "draft" and draft))
     if not count:
         raise HTTPException(409, "Henüz tamamlanmış sahne yok")
-    from app.worker.tasks import assemble_timeline
-    if kind == "draft":
-        assemble_timeline.delay(project_id, "draft")
-    else:
-        assemble_timeline.delay(project_id)
+    from app.worker.tasks import queue_film
+    queue_film(project_id, *([kind] if kind == "draft" or not rematch else []), *([] if rematch else [False]))
     return {"queued": True, "scenes": count, **({"kind": kind} if kind == "draft" else {})}

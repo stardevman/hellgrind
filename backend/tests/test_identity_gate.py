@@ -1,4 +1,4 @@
-"""Kimlik kapısı ve H3 koşulunun otomatik seçimi (ilk gerçek RunPod testlerinden):
+"""Kimlik kapısı ve H3 koşulunun otomatik seçimi (ilk gerçek H3 testlerinden):
 - yüzü hiç görünmeyen aday, yüzü kötü benzeyen adaydan avantajlı olmasın (faces_seen 0 + karakterli çekim = başarısız);
 - kimlik eşiğinin (identity_threshold, varsayılan 0.60) altındaki aday rafine havuza giremez;
 - sırt çekimi / silüet / aşırı geniş plan: face_expected false, ceza yok;

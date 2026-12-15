@@ -7,7 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Emotion = Literal["neutral", "joy", "anger", "fear", "sadness", "surprise", "disgust", "tension"]
-Engine = Literal["h3max", "seedance25", "flux3max", "seedance", "h3", "fal_wan", "higgsfield"]
+Engine = Literal["h3max", "seedance25", "flux3max", "happywan", "kling4", "seedance", "h3", "fal_wan", "higgsfield",
+                 "magi2"]     # magi2: kaldırılmış motor (Happy Wan'a geçti), yalnızca eski kayıtların etiketi
 Shot = Literal["extreme_wide", "wide", "pov", "medium", "over_shoulder", "close_up", "extreme_close_up"]
 Movement = Literal["static", "dolly_in", "dolly_out", "pan", "tilt", "crane", "orbit", "tracking", "handheld"]
 Angle = Literal["low", "eye", "high"]
@@ -23,6 +24,33 @@ def _num(lo, hi, open_low=False):
 
 
 # Ayar değerlerinin geçerli aralıkları. wave_size=0 üretimi sonsuz döngüye sokardı; refined_k, veritabanında
+LANE_ID = re.compile(r"^[VA]\d{1,2}$")
+MARKER_COLORS = ("orange", "red", "yellow", "green", "blue", "purple")
+
+
+def _lanes(v) -> bool:
+    """Kurgu ekranının izleri: üst görüntü izi sayısı, ek ses izleri (A4 …), gizlenen/susturulan/kilitli izler."""
+    if not isinstance(v, dict) or set(v) - {"video", "audio", "hidden", "muted", "locked"}:
+        return False
+    video, audio = v.get("video", 0), v.get("audio", [])
+    if type(video) is not int or not 0 <= video <= 8 or not isinstance(audio, list) or len(audio) > 9:
+        return False
+    for key in ("hidden", "muted", "locked"):
+        ids = v.get(key, [])
+        if not isinstance(ids, list) or len(ids) > 30 or not all(isinstance(x, str) and LANE_ID.match(x) for x in ids):
+            return False
+    return all(isinstance(a, dict) and set(a) == {"n", "kind"} and type(a["n"]) is int and 4 <= a["n"] <= 12
+               and a["kind"] in ("music", "sfx", "dialogue") for a in audio)
+
+
+def _markers(v) -> bool:
+    """Zaman çizelgesi işaretçileri: [{"t": saniye, "label": metin, "color": renk}] (en çok 200)."""
+    return isinstance(v, list) and len(v) <= 200 and all(
+        isinstance(m, dict) and set(m) <= {"t", "label", "color"} and isinstance(m.get("t"), (int, float))
+        and 0 <= m["t"] <= 36000 and isinstance(m.get("label", ""), str) and len(m.get("label", "")) <= 80
+        and m.get("color", "orange") in MARKER_COLORS for m in v)
+
+
 # refined_rank CHECK (1..3) ile sınırlıdır; loudnorm hedefi -70..-5 LUFS dışında FFmpeg'de hata verir.
 SETTING_RULES = {
     "clip_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
@@ -39,7 +67,6 @@ SETTING_RULES = {
     "seam_mode": (lambda v: v in ("keyframe", "exact"), "keyframe ya da exact"),
     "seam_crossfade_frames": (_int(0, 6), "0 ile 6 arasında tam sayı"),
     "qwen_edit_mode": (lambda v: v in (None, "full", "medium", "lightning"), "full, medium, lightning ya da boş"),
-    "audio": (lambda v: v in ("on", "off"), "on ya da off"),
     "excellent_threshold": (_num(0, 1), "0 ile 1 arasında bir sayı"),
     "min_pass_rate": (_num(0, 1), "0 ile 1 arasında bir sayı"),
     "probe_n": (_int(1, 200), "1 ile 200 arasında tam sayı"),
@@ -57,21 +84,29 @@ SETTING_RULES = {
     "paid_audio": (lambda v: type(v) is bool, "true ya da false"),
     "asset_min_status": (lambda v: v in ("still_approved", "motion_tested", "locked"),
                          "still_approved, motion_tested ya da locked"),
-    # fal.ai video motorları: boş = Ayarlar'daki VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE
-    "draft_engine": (lambda v: v in (None, "h3max", "seedance25", "flux3max", "seedance", "h3"),
-                     "h3max, seedance25, flux3max, seedance, h3 ya da boş"),
-    "final_engine": (lambda v: v in (None, "seedance25", "h3max", "seedance"), "seedance25, h3max, seedance ya da boş"),
+    # video motorları: boş = Ayarlar'daki VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE. h3: kaldırılmış motor, eski projelerin değeri
+    "draft_engine": (lambda v: v in (None, "h3max", "seedance25", "flux3max", "happywan", "kling4", "seedance", "h3"),
+                     "h3max, seedance25, flux3max, happywan, kling4, seedance, h3 ya da boş"),
+    "final_engine": (lambda v: v in (None, "seedance25", "h3max", "happywan", "kling4", "seedance"),
+                     "seedance25, h3max, happywan, kling4, seedance ya da boş"),
     "fal_clip_attempts": (_int(1, 5), "1 ile 5 arasında tam sayı"),
     "candidate_mode": (lambda v: v in ("single", "multi"), "single ya da multi"),
+    "clip_review": (lambda v: type(v) is bool, "true ya da false"),
     "require_plan_approval": (lambda v: v is None or type(v) is bool, "true, false ya da boş (ücretli modda açık)"),
     "h3max_resolution": (lambda v: v in (None, "480P", "768P", "1080P"), "480P, 768P, 1080P ya da boş"),
     "seedance25_draft": (lambda v: v is None or type(v) is bool, "true, false ya da boş"),
     "seedance25_resolution": (lambda v: v in (None, "480p", "720p", "1080p"), "480p, 720p, 1080p ya da boş"),
     "flux3max_resolution": (lambda v: v in (None, "720p", "1080p"), "720p, 1080p ya da boş"),
+    "kling4_resolution": (lambda v: v in (None, "720p", "1080p"), "720p, 1080p ya da boş"),
+    "happywan_resolution": (lambda v: v in (None, "480p", "720p", "1080p"), "480p, 720p, 1080p ya da boş"),
     "on_twos": (lambda v: type(v) is bool, "true ya da false"),
     "fps_lock": (lambda v: v in (None, "23.976", "24", "25"), "23.976, 24, 25 ya da boş"),
     "voice_first": (lambda v: type(v) is bool, "true ya da false"),
     "revision_rounds": (_int(0, 20), "0 ile 20 arasında tam sayı"),
+    # Kurgu ekranında elle açılan izler (boş izler de görünsün): üst görüntü izi sayısı ve ek ses izleri (A4 …)
+    "timeline_lanes": (lambda v: _lanes(v), '{"video": 0–8, "audio": [{"n": 4–12, "kind": "music|sfx|dialogue"}], '
+                                            '"hidden"/"muted"/"locked": ["V2", "A4" …]}'),
+    "timeline_markers": (lambda v: _markers(v), '[{"t": saniye, "label": metin, "color": renk}] (en çok 200)'),
 }
 
 
@@ -158,6 +193,7 @@ class ScenePatch(BaseModel):
     video_resolution: Literal["auto", "480P", "768P", "1080P", "480p", "720p", "1080p"] | None = None
     video_audio: Literal["auto", "true", "false"] | None = None
     video_audio_ref: Literal["on", "off"] | None = None     # ses-önce: diyalog karışımı video isteğine ses referansı
+    video_turbo: Literal["on", "off"] | None = None           # H3 Max Turbo (yalnızca image-to-video, yarı fiyat)
     video_end_frame: Literal["auto", "start"] | None = None  # start: video yüklenen ilk karede biter (kitap sayfası)
     h3_mode: Literal["fl2va", "ref2va", "auto"] | None = None          # auto: otomatik seçim (core/h3mode.py)
     face_expected: Literal["auto", "true", "false"] | None = None
@@ -204,7 +240,7 @@ class KillSwitchIn(BaseModel):
 
 
 class IdleRefundIn(BaseModel):
-    """[start, end] aralığındaki boşta bekleme kayıtlarının iadesi (RunPod'un faturalamadığı hayalet boşta süre)."""
+    """[start, end] aralığındaki boşta bekleme kayıtlarının iadesi (faturalanmamış hayalet boşta süre)."""
     start: datetime
     end: datetime
     reason: str = Field(min_length=3, max_length=500)
@@ -359,6 +395,21 @@ class VoiceLockIn(BaseModel):
     locked: bool                                     # true: sekansın sesi kilitlenir; false: kilit açılır
 
 
+class VoiceFileIn(BaseModel):
+    key: str = Field(..., max_length=300)            # POST /projects/{id}/voice/upload yanıtındaki anahtar
+    filename: str = Field(..., max_length=200)
+
+
+class VoiceMatchIn(BaseModel):
+    """Yüklenmiş kayıtları repliklere eşleme (yalnızca öneri; hiçbir şey değişmez)."""
+    files: list[VoiceFileIn] = Field(..., min_length=1, max_length=200)
+
+
+class VoiceTakeIn(VoiceFileIn):
+    """Birden çok repliği taşıyan kayıt: sessizliklerden bölünür, parçalar sırayla repliklerin yerine geçer."""
+    track_ids: list[UUID] = Field(..., min_length=1, max_length=50)
+
+
 class FpsLockIn(BaseModel):
     fps: Literal["23.976", "24", "25"] | None        # None: kilit kapalı (çekimler kaynak hızında)
 
@@ -400,6 +451,97 @@ class TrackPatch(BaseModel):
     gain_db: float | None = Field(None, ge=-60, le=20)
     fade_in_s: float | None = Field(None, ge=0, le=60)
     fade_out_s: float | None = Field(None, ge=0, le=60)
+    # Kurgu ekranı: kaynağın başından atlanan süre (kırpma/bölme), aç/kapat, iz (A4 …; null = türün izi), sekans, tür
+    in_s: float | None = Field(None, ge=0, le=36000)
+    enabled: bool | None = None
+    lane: int | None = Field(None, ge=4, le=12)
+    sequence_id: UUID | None = None
+    kind: Literal["music", "sfx", "ambience", "dialogue"] | None = None
+
+
+class TrackCopyIn(BaseModel):
+    """Kanalın kopyası (çoğaltma, yapıştırma, bölmenin ikinci parçası): verilmeyen alanlar kaynaktan alınır."""
+    start_s: float | None = Field(None, ge=0, le=36000)
+    end_s: float | None = Field(None, gt=0, le=36000)
+    in_s: float | None = Field(None, ge=0, le=36000)
+    lane: int | None = Field(None, ge=4, le=12)
+    sequence_id: UUID | None = None
+
+
+# ---------- Kurgu ekranı: V1 çekimi, üst iz klipleri, metin ----------
+
+Transition = Literal["fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright",
+                     "smoothleft", "circleopen", "zoomin"]
+
+
+class TransitionIn(BaseModel):
+    type: Transition
+    duration: float = Field(0.5, ge=0.1, le=3)
+
+
+class ShotEditIn(BaseModel):
+    """Çekimin kurgu ayarları (verilenler değişir; transition null = geçişi kaldır). Yalnızca film yeniden birleşir."""
+    transition: TransitionIn | None = None
+    trim_in: float | None = Field(None, ge=0, le=600)
+    trim_out: float | None = Field(None, ge=0, le=600)
+    speed: float | None = Field(None, ge=0.25, le=4)
+    gain_db: float | None = Field(None, ge=-60, le=12)
+    muted: bool | None = None
+
+
+class OrderIn(BaseModel):
+    scene_ids: list[UUID] = Field(min_length=1, max_length=2000)
+    moved: UUID | None = None            # sürüklenen çekim: yalnızca o başka bir sekansa geçebilir
+    # Geri alma: çekimlerin sekanslarını aynen geri yazar (verilirse moved kuralı uygulanmaz)
+    sequences: dict[UUID, UUID] | None = None
+
+
+HEX = r"^#[0-9a-fA-F]{6}$"
+
+
+class OverlayProps(BaseModel):
+    """Üst iz klibinin özellikleri (verilenler değişir). Görsel/video ve metin için ortak; metin alanları yalnızca metinde."""
+    opacity: float | None = Field(None, ge=0, le=1)
+    scale: float | None = Field(None, ge=0.05, le=4)
+    x: float | None = Field(None, ge=-0.5, le=1.5)
+    y: float | None = Field(None, ge=-0.5, le=1.5)
+    rotation: float | None = Field(None, ge=-360, le=360)
+    fade_in_s: float | None = Field(None, ge=0, le=30)
+    fade_out_s: float | None = Field(None, ge=0, le=30)
+    fit: Literal["contain", "cover"] | None = None
+    in_s: float | None = Field(None, ge=0, le=36000)
+    enabled: bool | None = None
+    text: str | None = Field(None, min_length=1, max_length=500)
+    size: float | None = Field(None, ge=1, le=40)
+    color: str | None = Field(None, pattern=HEX)
+    bold: bool | None = None
+    align: Literal["left", "center", "right"] | None = None
+    box: bool | None = None
+    box_color: str | None = Field(None, pattern=HEX)
+    box_opacity: float | None = Field(None, ge=0, le=1)
+    outline: float | None = Field(None, ge=0, le=0.3)
+    shadow: bool | None = None
+
+
+class OverlayPatch(OverlayProps):
+    start_s: float | None = Field(None, ge=0, le=36000)
+    duration_s: float | None = Field(None, gt=0, le=36000)
+    lane: int | None = Field(None, ge=2, le=9)
+    sequence_id: UUID | None = None
+
+
+class OverlayCopyIn(BaseModel):
+    start_s: float | None = Field(None, ge=0, le=36000)
+    duration_s: float | None = Field(None, gt=0, le=36000)
+    in_s: float | None = Field(None, ge=0, le=36000)
+    lane: int | None = Field(None, ge=2, le=9)
+    sequence_id: UUID | None = None
+
+
+class TextIn(OverlayProps):
+    lane: int = Field(2, ge=2, le=9)
+    start_s: float = Field(0.0, ge=0, le=36000)
+    duration_s: float = Field(3.0, gt=0, le=600)
 
 
 # ---------- storyboard ve taslak geçiş (Faz 14) ----------
@@ -441,6 +583,19 @@ class EstimateIn(BaseModel):
 
 class MethodIn(BaseModel):
     method: Literal["generate", "previs_guide", "external"]
+
+
+class AnimateIn(BaseModel):
+    """Kurgu'dan eklenen görseli canlandırma: videoda ne olacağı (yönetmenin kısa tarifi)."""
+    prompt: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("prompt")
+    @classmethod
+    def _text(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Tarif boş olamaz")
+        return v
 
 
 class RevisionActiveIn(BaseModel):

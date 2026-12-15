@@ -26,6 +26,8 @@ OPERATIONS = {                       # işlem -> panelde ve CSV'de görünen ad
     "lipsync": "Dudak senkronu",
     "tts": "Diyalog seslendirme",
     "script_parse": "Senaryo ayrıştırma",
+    "translate": "Senaryo çevirisi (Türkçe → İngilizce)",
+    "clip_review": "Klip yorumu",
     "idle": "GPU makinesi boşta",
     "upscale": "Upscale (1080p)",
     "complete": "Taslağı 1080p'ye tamamlama",
@@ -33,7 +35,7 @@ OPERATIONS = {                       # işlem -> panelde ve CSV'de görünen ad
 }
 PURPOSES = ("first_frame", "storyboard", "reference", "motion_test", "previs", "revision", "lipsync", "idle", "complete",
             "studio")
-VIDEO_ENGINES = ("fal_wan", "seedance", "higgsfield")      # fal.ai motorları; MiniMax H3 kendi sunucumuzda ("vast")
+VIDEO_ENGINES = ("fal_wan", "seedance", "higgsfield")      # fal.ai motorları
 MAX_ERROR = 600
 
 
@@ -49,8 +51,7 @@ class Described:
         return " + ".join(self.models) or None
 
 
-QWEN_IMAGE = "Qwen/Qwen-Image-2512"             # comfy-workflows/keyframe.json (metinden ilk kare)
-QWEN_EDIT = "Qwen/Qwen-Image-Edit-2511"         # comfy-workflows/edit_keyframe.json (karakter referansından ilk kare)
+H3_MODEL = "MiniMaxAI/MiniMax-H3"               # kaldırılan kendi H3 motorumuz (eski çekimler, ücretsiz modda yerel çizim)
 
 
 def describe(label: str) -> Described:
@@ -63,26 +64,32 @@ def describe(label: str) -> Described:
         return Described("fal", "upscale", (settings.upscale_endpoint,), "1080p")
     if head == "seedance25" and purpose == "complete":
         return Described("fal", "complete", (settings.fal_seedance25_draft_complete_endpoint,), "1080p")
+    if head in ("happywan", "kling4", "magi2"):    # Higgsfield (magi2: kaldırılmış motorun eski kayıtları)
+        video = {"kling4": (settings.higgsfield_kling4_i2v_endpoint,),
+                 "happywan": (settings.higgsfield_happywan_i2v_endpoint, settings.higgsfield_happywan_ref_endpoint),
+                 "magi2": ("sand/magi-2/image-to-video", "sand/magi-2/reference-to-video")}[head]
+        return Described("higgsfield", purpose or "video", video, resolution)
     if head in ("h3max", "seedance25", "flux3max"):   # fal.ai video motorları (taslak / final)
         video = {"h3max": (settings.fal_h3max_i2v_endpoint, settings.fal_h3max_ref_endpoint),
                  "flux3max": (settings.fal_flux3max_i2v_endpoint,),
                  "seedance25": (settings.fal_seedance25_i2v_endpoint, settings.fal_seedance25_ref_endpoint)}[head]
         return Described("fal", purpose or "video", video, resolution)
-    if head == "h3":                           # MiniMax H3: RunPod Serverless ya da vast.ai (deneysel); kareler fal.ai'de
-        service = "vast" if settings.h3_platform == "vast" else "runpod"
+    if head == "h3":                           # eski MiniMax H3 çekimleri; kare etiketleri (h3:storyboard...) fal.ai'de
         if purpose == "storyboard" or (purpose == "reference" and "qwen" in rest):   # görsel modeli
-            if settings.keyframe_platform == "fal":
-                model = (settings.fal_qwen_edit_lora_endpoint if "angles" in rest else settings.fal_qwen_edit_endpoint) \
-                    if ("qwen_edit" in rest or "angles" in rest or "compose" in rest or "cut_in" in rest) \
-                    else settings.fal_qwen_image_endpoint
-                return Described("fal", purpose, (model,), resolution)
-            return Described(service, purpose, (QWEN_EDIT if "qwen_edit" in rest else QWEN_IMAGE,), resolution)
-        return Described(service, purpose or "video", (settings.h3_model,), resolution)
+            model = (settings.fal_qwen_edit_lora_endpoint if "angles" in rest else settings.fal_qwen_edit_endpoint) \
+                if ("qwen_edit" in rest or "angles" in rest or "compose" in rest or "cut_in" in rest) \
+                else settings.fal_qwen_image_endpoint
+            return Described("fal", purpose, (model,), resolution)
+        return Described("h3", purpose or "video", (H3_MODEL,), resolution)
     if head == "fal_qwen":                     # görsel stüdyosu: metinden (Qwen-Image) ya da kaynaklardan (Qwen-Image-Edit)
         model = settings.fal_qwen_edit_endpoint if "qwen_edit" in rest else settings.fal_qwen_image_endpoint
         return Described("fal", purpose or "studio", (model,), resolution)
     if head == "elevenlabs":
         return Described("elevenlabs", "tts", (settings.elevenlabs_model,))
+    if head == "anthropic" and "translate" in rest:
+        return Described("anthropic", "translate", (settings.translation_model or settings.hermes_model,))
+    if head == "anthropic" and "clip_review" in rest:
+        return Described("anthropic", "clip_review", (settings.review_model,))
     if head == "anthropic":
         return Described("anthropic", "script_parse", (settings.hermes_model,))
     if head == "fal" and purpose == "lipsync":

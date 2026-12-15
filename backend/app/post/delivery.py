@@ -301,18 +301,21 @@ def _srt_tc(seconds: float) -> str:
 
 
 def subtitles(s, project_id: str, cut: dict) -> str:
-    """SRT: filmdeki her replik, kesme listesindeki çekim başlangıcı + repliğin ofseti; süre ölçülen sesten (yoksa tahmin)."""
+    """SRT: filmdeki her replik, kesme listesindeki çekim başlangıcı + repliğin ofseti (çekimin kırpması ve hızıyla); süre
+    ölçülen sesten (yoksa tahmin). Kurgu ekranında sessize alınan çekimin repliği duyulmaz, altyazısı da yoktur."""
+    from app.post.edit import film_offset
     from app.post.voice import dialogue
     codes = {c["scene_code"]: c for c in cut.get("clips") or []}
     entries = []
     for sc in s.scalars(select(Scene).where(Scene.project_id == project_id)):
         clip = codes.get(sc.scene_code)
-        if not clip:
+        if not clip or clip.get("muted"):
             continue
         for t in dialogue(s, sc.id):
-            start = clip["in_s"] + float(t.start_offset_s)
+            at = float(t.start_offset_s)
             length = float(t.duration_s) if t.duration_s else max(0.8, len((t.text or "").split()) / 2.5 + 0.3)
-            end = min(clip["out_s"], start + length)
+            start = max(clip["in_s"], clip["in_s"] + film_offset(clip, at))
+            end = min(clip["out_s"], clip["in_s"] + film_offset(clip, at + length))
             if end > start and (t.text or "").strip():
                 entries.append((start, end, t.text.strip()))
     entries.sort()
@@ -378,36 +381,38 @@ def _silence(out: str, seconds: float) -> str:
 
 def stems(project_id: str, cut: dict, work: str) -> dict:
     """Film boyunca üç stem (wav, 48 kHz stereo): diyalog, müzik, efekt (sfx + ortam). Çekim kanalları kesme listesindeki
-    çekim başlangıcına, sekans kanalları sekans aralıklarına yerleşir (filmin birleşmesiyle aynı kural)."""
-    from app.post.mux import AudioInput, mix_audio
+    çekim başlangıcına (kırpma, hız, ses düzeyiyle), sekans kanalları sekans aralıklarına yerleşir; susturulan izler girmez
+    (filmin birleşmesiyle aynı kural)."""
+    from app.post.edit import film_offset, lanes_off
+    from app.post.mux import mix_audio
     from app.post.pipeline import ensure_bed_audio
-    from app.post.timeline import active_tracks, place_tracks, track_file
+    from app.post.timeline import active_tracks, place_tracks, placed_input, shot_input
     total = float(cut["duration_s"])
     with session_scope() as s:
         scenes = {sc.scene_code: sc for sc in s.scalars(select(Scene).where(Scene.project_id == project_id))}
         tracks = {code: list(s.scalars(select(AudioTrack).where(AudioTrack.scene_id == sc.id, AudioTrack.is_active)
                                        .order_by(AudioTrack.start_offset_s))) for code, sc in scenes.items()}
         seqs = {q.id: q for q in s.scalars(select(Sequence).where(Sequence.project_id == project_id))}
-        film_tracks = active_tracks(s, project_id, seqs)
+        film_tracks = active_tracks(s, project_id, seqs, lanes_off(s.get(Project, project_id).settings))
         s.expunge_all()
     groups = {"dialogue": [], "music": [], "effects": []}
     for clip in cut.get("clips") or []:
         sc = scenes.get(clip["scene_code"])
-        for i, t in enumerate(tracks.get(clip["scene_code"], [])):
-            at, room = clip["in_s"] + float(t.start_offset_s), clip["out_s"] - clip["in_s"] - float(t.start_offset_s)
-            if room <= 0:
+        for t in tracks.get(clip["scene_code"], []):
+            offset, spoken = float(t.start_offset_s), t.kind == "dialogue"
+            room = clip["out_s"] - clip["in_s"] - film_offset(clip, offset)
+            if room <= 0 or (spoken and not t.file_key):
                 continue
-            if t.kind == "dialogue":
-                if t.file_key:
-                    path = storage.download(t.file_key, os.path.join(work, f"d_{t.id}{os.path.splitext(t.file_key)[1]}"))
-                    groups["dialogue"].append(AudioInput(path, at, float(t.gain_db)))
-                continue
-            path = ensure_bed_audio(t, sc, work)
-            groups["music" if t.kind == "music" else "effects"].append(AudioInput(path, at, float(t.gain_db), room))
+            path = (storage.download(t.file_key, os.path.join(work, f"d_{t.id}{os.path.splitext(t.file_key)[1]}")) if spoken
+                    else ensure_bed_audio(t, sc, work))
+            a = shot_input(path, clip, offset, float(t.gain_db), work, None if spoken else room)
+            if a:
+                a.offset_s += clip["in_s"]
+                groups["dialogue" if spoken else "music" if t.kind == "music" else "effects"].append(a)
     spans = {q["code"]: (q["in_s"], q["out_s"]) for q in cut.get("sequences") or []}
     for p in place_tracks(film_tracks, spans, total):
         groups["dialogue" if p["kind"] == "dialogue" else "music" if p["kind"] == "music" else "effects"].append(
-            AudioInput(track_file(p, work), p["at"], p["gain_db"], p["length"], p["fade_in_s"], p["fade_out_s"]))
+            placed_input(p, work))
     return {name: (mix_audio(inputs, os.path.join(work, f"{name}.wav"), total) if inputs
                    else _silence(os.path.join(work, f"{name}.wav"), total)) for name, inputs in groups.items()}
 

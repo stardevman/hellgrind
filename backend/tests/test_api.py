@@ -271,19 +271,48 @@ def test_a_project_frozen_while_dispatching_skips_the_rest_instead_of_failing_th
     assert [v for k, v in body["planned"].items() if k != "S001_SH01"] == [[], [], []] and len(dispatched) == 1
 
 
-def test_the_dispatch_lock_is_released_when_the_visual_task_starts(sample, api, dispatched):
-    """Kilit yalnızca "kuyruğa verildi, görev başlamadı" aralığı içindir; sahne bitince baştan üret engellenmemeli."""
-    from app.worker.dispatch import DISPATCH_LOCK
+def test_a_queued_shot_cannot_be_produced_twice_until_its_visual_task_ends(sample, api, dispatched, monkeypatch):
+    """İki kez basılan düğme iki kez ödetmez: kilit kuyrukta beklerken de, görev çalışırken de durur; görev bitince kalkar."""
+    from app.worker import dispatch, tasks
     pid, ids = sample
     sid = ids["S002_SH01"]
-    assert api.post(f"/api/scenes/{sid}/render").status_code == 200
-    assert ks.r().exists(DISPATCH_LOCK.format(sid))
-    from app.worker import tasks
-    tasks.release_dispatch(sid)                       # generate_scene'in ilk işi
-    assert not ks.r().exists(DISPATCH_LOCK.format(sid))
+    key = dispatch.DISPATCH_LOCK.format(sid)
+    shot = lambda: next(x for x in api.get(f"/api/projects/{pid}/overview").json()["scenes"] if x["id"] == sid)
+    again = lambda: api.post(f"/api/scenes/{sid}/render?force_visual=true").status_code
+    assert shot()["queued"] is False
+    assert api.post(f"/api/scenes/{sid}/render?force_visual=true").status_code == 200
+    assert shot()["queued"] is True and again() == 409 and len(dispatched) == 1
+
+    monkeypatch.setattr(dispatch, "_broker_idle", lambda r: False)     # kuyruk dolu, 10 dakikadır sırada
+    ks.r().expire(key, dispatch.DISPATCH_LOCK_TTL_S - 600)
+    assert shot()["queued"] is True and again() == 409 and len(dispatched) == 1
+
+    seen = []
+    monkeypatch.setattr(tasks, "_guard", lambda *a: seen.append(ks.r().exists(key)) or "refined")
+    tasks.generate_scene.run(pid, sid)
+    assert seen == [1] and not ks.r().exists(key) and shot()["queued"] is False
     with session_scope() as s:
         s.get(Scene, sid).status = "done"
-    assert api.post(f"/api/scenes/{sid}/render?force_visual=true").status_code == 200
+    assert again() == 200 and len(dispatched) == 2
+
+
+def test_a_lock_whose_task_was_lost_does_not_block_the_shot_forever(sample, api, dispatched, monkeypatch):
+    from app.worker import dispatch, tasks
+    pid, ids = sample
+    sid = ids["S002_SH01"]
+    key = dispatch.DISPATCH_LOCK.format(sid)
+    monkeypatch.setattr(dispatch, "_broker_idle", lambda r: True)
+    assert dispatch.claim_dispatch(sid) and not dispatch.claim_dispatch(sid)       # taze kilit: boş kuyruk yetmez
+    ks.r().expire(key, dispatch.DISPATCH_LOCK_TTL_S - 600)
+    assert dispatch.queued([sid]) == set()
+    assert dispatch.claim_dispatch(sid) and not dispatch.claim_dispatch(sid)       # yalnızca bir istek devralır
+
+    def boom(*a):
+        raise RuntimeError("kare çizilemedi")
+    monkeypatch.setattr(tasks, "_guard", boom)                                     # zincir kırıldı: video çalışmaz
+    with pytest.raises(RuntimeError):
+        tasks.storyboard_scene.run(pid, sid)
+    assert not ks.r().exists(key)
 
 
 def test_render_all_queues_every_scene_and_respects_the_kill_switch(sample, api, dispatched):
@@ -465,6 +494,61 @@ def test_a_dialogue_without_replaces_adds_a_line(sample, api):
     sid = ids["S001_SH01"]
     api.put(f"/api/scenes/{sid}/audio", json={"kind": "dialogue", "text": "Bir de ben.", "start_offset_s": 3.0})
     assert [t.text for t in track_rows(sid) if t.kind == "dialogue"][-1] == "Bir de ben." and len([t for t in track_rows(sid) if t.kind == "dialogue"]) == 2
+
+
+def test_removing_a_dialogue_line_runs_only_sound_and_mux_and_survives_a_script_reload(sample, api, dispatched):
+    pid, ids = sample
+    sid = ids["S001_SH01"]
+    mark_finished(pid)
+    line, = [t for t in track_rows(sid) if t.kind == "dialogue"]
+    r = api.delete(f"/api/scenes/{sid}/audio/{line.id}")
+    assert r.status_code == 200, r.text
+    assert r.json()["stages"] == ["LIPSYNC", "MUX"]
+    assert not [t for t in track_rows(sid) if t.kind == "dialogue"]
+    assert api.delete(f"/api/scenes/{sid}/audio/{line.id}").status_code == 404       # zaten kapalı
+    with session_scope() as s:
+        assert s.scalar(text("select count(*) from curation_events where scene_id = :s and action = 'dialogue_remove'"),
+                        {"s": sid}) == 1
+    # aynı senaryo yeniden işlenince kaldırılan replik geri gelmez; metni değişirse yeni replik olarak gelir
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT, "auto_render": False, "auto_music": False})
+    assert not [t for t in track_rows(sid) if t.kind == "dialogue"]
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT.replace(line.text, "Başka bir söz."),
+                                                  "auto_render": False, "auto_music": False})
+    assert [t.text for t in track_rows(sid) if t.kind == "dialogue"] == ["Başka bir söz."]
+
+
+def test_removing_a_dialogue_line_refuses_a_locked_sequence_and_a_stranger_line(sample, api):
+    _, ids = sample
+    sid, other = ids["S001_SH01"], ids["S002_SH01"]
+    line, = [t for t in track_rows(sid) if t.kind == "dialogue"]
+    assert api.delete(f"/api/scenes/{other}/audio/{line.id}").status_code == 404
+    with session_scope() as s:
+        s.execute(text("update sequences set voice_locked_at = now() where id = (select sequence_id from scenes where id = :s)"),
+                  {"s": sid})
+    assert api.delete(f"/api/scenes/{sid}/audio/{line.id}").status_code == 409
+    assert [t.id for t in track_rows(sid) if t.kind == "dialogue"] == [line.id]
+
+
+def test_a_line_added_outside_the_script_survives_a_script_reload_but_a_line_cut_from_the_script_goes(sample, api):
+    pid, ids = sample
+    sid = ids["S001_SH01"]
+    api.put(f"/api/scenes/{sid}/audio", json={"kind": "dialogue", "text": "Anlatıcının sözü.", "start_offset_s": 3.0})
+    scripted, = [t for t in track_rows(sid) if t.kind == "dialogue" and t.text != "Anlatıcının sözü."]
+    api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT, "auto_render": False, "auto_music": False})
+    assert sorted(t.text for t in track_rows(sid) if t.kind == "dialogue") == sorted([scripted.text, "Anlatıcının sözü."])
+    cut = rules.SAMPLE_SCRIPT.replace(scripted.text, "Başka bir söz.")
+    api.post(f"/api/projects/{pid}/script", json={"text": cut, "auto_render": False, "auto_music": False})
+    assert sorted(t.text for t in track_rows(sid) if t.kind == "dialogue") == ["Anlatıcının sözü.", "Başka bir söz."]
+
+
+def test_in_paid_mode_reprocessing_the_script_starts_no_video(sample, api, dispatched, paid):
+    pid, ids = sample
+    mark_finished(pid)
+    line, = [t for t in track_rows(ids["S001_SH01"]) if t.kind == "dialogue"]
+    r = api.post(f"/api/projects/{pid}/script", json={"text": rules.SAMPLE_SCRIPT.replace(line.text, "Başka bir söz.")})
+    assert r.status_code == 200, r.text
+    assert r.json()["video_held"] == ["S001_SH01"]
+    assert not [job for job in dispatched if "VISUAL" in job[2]]
 
 
 def test_uploaded_audio_needs_an_existing_file(sample, api, tmp_path, s3):

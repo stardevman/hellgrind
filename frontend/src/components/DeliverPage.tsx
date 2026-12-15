@@ -1,10 +1,11 @@
 "use client";
 /* Teslim sayfası (dışa aktarma sayfaları gibi): solda birleştirme ve dışa aktarma kuyruğu, ortada film ve kesme şeridi,
    sağda sekmeler: Müşteri (onay kapıları, sürümler, inceleme bağlantıları) ve Rapor (verimlilik, son kürasyon kararları). */
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import useSWR from "swr";
 import { api, fetcher } from "@/lib/api";
 import { EMOTION_COLOR, KIND_TR, PURGE_TR } from "@/lib/i18n";
+import { assembleQuery } from "@/lib/filmState";
 import { POLL_MS, usePanel } from "@/lib/panel";
 import { pct, ratio, usd } from "@/lib/text";
 import { timecode } from "@/lib/timeline";
@@ -12,6 +13,8 @@ import type { CurationItem, Metrics } from "@/lib/types";
 import { ClientPanel } from "./ClientPanel";
 import { DeliveryPanel } from "./DeliveryPanel";
 import { Icon } from "./icons";
+import { FilmAlert, useFilmLine } from "./timeline/FilmStatus";
+import { UpscaleBatch } from "./UpscaleBatch";
 import { NoteBox, Panel, Section } from "./ui";
 
 function Share({ x, label }: { x: number | null; label: string }) {
@@ -39,7 +42,7 @@ const SPEND_TR: Record<string, string> = {
 };
 
 export function DeliverPage() {
-  const { ov, projectId, filmKind, setFilmKind, assembling, setAssembling, busy, act, note } = usePanel();
+  const { ov, projectId, filmKind, setFilmKind, busy, act, note } = usePanel();
   const { data: m } = useSWR<Metrics>(projectId ? `/projects/${projectId}/metrics` : null, fetcher, { refreshInterval: POLL_MS });
   const { data: curation } = useSWR<CurationItem[]>(projectId ? `/projects/${projectId}/curation?limit=40` : null, fetcher, { refreshInterval: POLL_MS });
   const video = useRef<HTMLVideoElement | null>(null);
@@ -47,22 +50,19 @@ export function DeliverPage() {
   const [side, setSide] = useState<"client" | "delivery" | "report">("client");
   const draft = filmKind === "draft";
   const film = (draft ? ov?.draft_timeline : ov?.timeline) ?? null;
-  const waiting = Boolean(assembling && !(film && film.url !== assembling.before) && Date.now() - assembling.at < 90000);
-  useEffect(() => { if (assembling && !waiting) setAssembling(null); }, [assembling, waiting, setAssembling]);
+  const line = useFilmLine();
+  const waiting = line?.tone === "work";
   if (!ov) return null;
 
-  const done = draft ? ov.scenes.filter((s) => s.draft_url || s.status === "done").length : ov.scenes.filter((s) => s.status === "done").length;
+  const done = ov.scenes.filter((s) => s.in_cut !== false && (s.status === "done" || (draft && s.draft_url))).length;
   const clips = film?.cut?.clips ?? [];
   const bands = film?.cut?.sequences ?? [];
   const jumpsTo = new Set((ov.project.continuity?.pairs ?? []).filter((x) => x.jump).map((x) => x.to));
   const hasFilm = Boolean(ov.timeline);
   const length = clips.length ? clips[clips.length - 1].out_s : 0;
   const assemble = () => {
-    const before = film?.url ?? null;
     void act(async () => {
-      if (draft) await api.post(`/projects/${projectId}/assemble?kind=draft`);
-      else await api.post(`/projects/${projectId}/assemble`);
-      setAssembling({ before, at: Date.now() });
+      await api.post(`/projects/${projectId}/assemble?${assembleQuery(filmKind, line, Boolean(film))}`);
       note("deliver", draft ? "Kaba kurgu birleştirmeye alındı." : "Film birleştirmeye alındı.", "ok");
     }, "deliver");
   };
@@ -80,8 +80,10 @@ export function DeliverPage() {
           <button className="btn primary lg" type="button" disabled={done === 0 || waiting || busy} onClick={assemble} data-tour="assemble">
             {waiting ? "Birleştiriliyor…" : draft ? `Kaba kurguyu birleştir (${done} sahne)` : `Tamamlanan ${done} sahneyi birleştir`}
           </button>
+          <FilmAlert />
           <NoteBox id="deliver" />
         </div>
+        <UpscaleBatch />
         <div className="side-h">Profesyonel dışa aktarma</div>
         <ul className="queue" data-tour="exports">
           {EXPORTS.map(([f, label, name, about, ico]) => {

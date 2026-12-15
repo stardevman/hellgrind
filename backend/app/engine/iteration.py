@@ -31,6 +31,7 @@ import subprocess
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field, replace
 from statistics import mean
 
@@ -165,7 +166,8 @@ def compose_for_scene(scene, chars, assets, style, frame: str | None = None, ent
     (core/states.frame_states; SH05 "eyes flicker and light up": ilk karede gözler karanlık, son karede yanık)."""
     from app.core.h3mode import is_human
     spec = scene.prompt_spec or {}
-    return compose_prompt({"prompt": spec.get("prompt", ""), "negative": spec.get("negative", ""), "lang": spec.get("lang"),
+    return compose_prompt({"prompt": spec.get("prompt", ""), "description": getattr(scene, "description", None),
+                           "negative": spec.get("negative", ""), "lang": spec.get("lang"),
                            "camera": prompt_camera(scene), "characters": [ch.name for ch in chars],
                            "note": getattr(scene, "director_note", None), "frame": frame,
                            "entering": list(entering or []) if getattr(scene, "entry_mode", None) == "walk_in" else [],
@@ -365,12 +367,13 @@ def _generate(c: Ctx, req: GenRequest, vid):
 
 def run_wave(c: Ctx, tier: str, wave_no: int, n: int, resolution: str) -> list[VarResult]:
     """n varyasyonu `gen_concurrency` iş parçacığıyla üretir. Donma ya da başka hata, dalga bitince yükseltilir.
-    Kuyruklu sağlayıcı (RunPod Serverless, `whole_wave`) dalganın bütün işlerini birlikte gönderir: soğuk başlatma işler
-    arasında paylaşılır, eşzamanlılığı uç noktanın worker sayısı belirler."""
+    Kuyruklu sağlayıcı (`whole_wave`) dalganın bütün işlerini birlikte gönderir; eşzamanlılığı sağlayıcının kuyruğu
+    belirler."""
     results, frozen, error = [], None, None
     workers = n if getattr(c.provider, "whole_wave", False) else settings.gen_concurrency
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = [pool.submit(run_one, c, tier, wave_no, i, resolution) for i in range(n)]
+        # bağlam iş parçacığına taşınır: eksik çeviri orada da projenin bütçesinden yapılır (hermes/translate.py)
+        futures = [pool.submit(copy_context().run, run_one, c, tier, wave_no, i, resolution) for i in range(n)]
         for f in futures:
             try:
                 results.append(f.result())
@@ -399,12 +402,9 @@ def fal_setup(s, ctx: Ctx, scene, chars, assets, style, composed, cfg: dict) -> 
     engine/fal_plan.py). (ilk kare, son kare, son karenin türü)."""
     from app.core.h3mode import strict_refs
     engine = scene.engine
-    refs = fal_plan.references(scene, chars, assets, strict_refs(cfg),
-                               fal_plan.H3_MAX_REFERENCES if engine == "h3max" else fal_plan.SEEDANCE_MAX_REFERENCES)
+    refs = fal_plan.references(scene, chars, assets, strict_refs(cfg), fal_plan.max_references(engine))
     frame_key, frame_source = fal_plan.start_frame(scene, ctx.visual_hash)
-    mode, reason = fal_plan.choose_mode(scene, frame_key, frame_source, refs)
-    if engine in fal_plan.I2V_ONLY:
-        mode = "i2v"
+    mode, reason = fal_plan.choose_mode(scene, frame_key, frame_source, refs, engine)
     if mode == "i2v" and not frame_key:
         frame_key = keyframe_of(scene, ctx.visual_hash)   # açık i2v: kalite kapısından geçmiş güncel kare
     last_key, last_kind = last_frame_of(s, scene, style.version if style else None, cfg) \
@@ -417,7 +417,8 @@ def fal_setup(s, ctx: Ctx, scene, chars, assets, style, composed, cfg: dict) -> 
                       fal_refs=[r.key for r in refs] if mode == "ref" else [], fal_ref_names=[r.name for r in refs],
                       fal_images=images, fal_audio=fal_plan.audio(engine, scene),
                       fal_resolution=fal_plan.resolution(engine, scene, cfg), fal_unmapped=unmapped,
-                      fal_draft=fal_plan.draft(engine, scene, cfg))
+                      fal_draft=fal_plan.draft(engine, scene, cfg),
+                      fal_turbo=fal_plan.turbo(engine, scene) and mode == "i2v")
     return frame_key, last_key, last_kind
 
 
@@ -455,7 +456,6 @@ def _prepare(project_id: str, scene_id: str, run_id: str, seam_key: str | None =
                     "action": scene.action_complexity,
                     **loras_of(chars),
                     "project_id": project_id, "scene_id": str(scene_id), "h3_mode": effective_mode(scene, chars, assets),
-                    "audio": cfg.get("audio", "on") != "off",
                     "label": f"{scene.scene_code}  {camera.get('shot', '')} {camera.get('movement', '')}"},
             target=scorer.target_for(scene, chars, style))
         if fal_plan.is_fal(scene.engine):                 # fal.ai: mod (i2v / ref), istem, referanslar
@@ -532,11 +532,11 @@ def lint_blocks(project_id: str, scene_id: str) -> bool:
 
 def keyframe_of(scene, fp: str) -> str | None:
     """Videoya giden ilk kare: yönetmenin yüklediği kare, yoksa bu görsel özetin storyboard karesinin yazısız hâli.
-    MiniMax H3 (FL2VA) her zaman; Seedance (image-to-video) kare RunPod'da (Qwen-Image-Edit ya da Qwen-Image) çizildiyse:
+    MiniMax H3 (FL2VA) her zaman; Seedance (image-to-video) kare fal.ai'de (Qwen-Image-Edit ya da Qwen-Image) çizildiyse:
     yoksa Seedance her varyasyon için kendi Flux karesini üretir (önce görsel, sonra video)."""
     from app.engine.storyboard import SHARED_SOURCES, clean_key
     engine = scene.engine or "h3"
-    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max"):
+    if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "happywan", "kling4"):
         return None
     if scene.keyframe_key:
         return scene.keyframe_key
@@ -586,7 +586,7 @@ def current_conditioning(s, scene) -> str | None:
         from app.core.h3mode import strict_refs
         frame_key, source = fal_plan.start_frame(scene, fp)
         mode, _ = fal_plan.choose_mode(scene, frame_key, source, fal_plan.references(scene, chars, assets,
-                                                                                     strict_refs(cfg)))
+                                                                                     strict_refs(cfg)), scene.engine)
         keyframe_key = (frame_key or keyframe_key) if mode == "i2v" else None
         last_key, last_kind = last_frame_of(s, scene, style, cfg) if keyframe_key else (None, None)
         return conditioning(s, scene, keyframe_key, last_key, last_kind)
@@ -765,7 +765,7 @@ def invalidate_next_seam(project_id: str, scene_id: str) -> None:
 def keyframe_blocks(project_id: str, scene_id: str) -> bool:
     """Ücretli modda MiniMax H3 FL2VA çekiminin ilk karesi hazır değilse görüntü üretilmez: storyboard karesi yoksa ya da
     karakterli çekimin karesi metinden çizilmişse önce (karakter referansından) çizilir ve kalite kapısından geçer;
-    kullanılamıyorsa sahne onaya kalır ve neden Türkçe yazılır. Seedance çekimi de aynı kareyi kullanır: RunPod'da
+    kullanılamıyorsa sahne onaya kalır ve neden Türkçe yazılır. Seedance çekimi de aynı kareyi kullanır: fal.ai'de
     çizilebiliyorsa çizilir; kalite kapısından kalırsa video üretilmez, yoksa her varyasyon kendi Flux karesini üretir."""
     from app.core.chain import parent_of, stale
     from app.core.h3mode import keyframe_model, strict_refs
@@ -780,10 +780,12 @@ def keyframe_blocks(project_id: str, scene_id: str) -> bool:
         from app.engine.scene_parts import active, reference_mode
         if active(engine) or reference_mode():
             return False                                  # referans modu: hiçbir kare çizilmez
-        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max") or (scene.method or "generate") != "generate" \
+        if engine not in ("h3", "seedance", "h3max", "seedance25", "flux3max", "happywan", "kling4") \
+                or (scene.method or "generate") != "generate" \
                 or (engine == "h3" and effective_mode(scene, chars, assets) == "ref2va"):
             return False                                  # Ref2VA ilk kareyi kullanmaz: kare çizilmez
-        if fal_plan.is_fal(engine) and scene.h3_mode != "fl2va":
+        frame_only = engine in fal_plan.I2V_ONLY          # referans görseli almaz: başlangıç karesi olmadan üretilmez
+        if fal_plan.is_fal(engine) and scene.h3_mode != "fl2va" and not frame_only:
             return False                                  # fal otomatik mod: onaylı kare yoksa reference-to-video'
         if fal_plan.is_fal(engine):
             engine = "h3"                                 # açık image-to-video: kare H3 FL2VA gibi çizilir
@@ -806,6 +808,9 @@ def keyframe_blocks(project_id: str, scene_id: str) -> bool:
     with session_scope() as s:
         scene = s.get(Scene, scene_id)
         problem = keyframe_problem(scene, fp)
+        if problem is None and frame_only and keyframe_of(scene, fp) is None:
+            problem = (f"{fal_plan.ENGINE_TR[scene.engine]} başlangıç karesi ister: Denetçi › Üretim'den çekimin ilk karesini "
+                       "yükleyin ya da başka bir motor seçin.")
         parent = parent_of(s, scene) if chain_enabled() else None
         if problem is None and parent is not None and not scene.keyframe_key:
             if parent.board_status == "changes_requested":   # zincir durdu: eski kareden video üretilmez
@@ -885,7 +890,7 @@ def run_tiered_generation(project_id: str, scene_id: str, mode: str = "full") ->
         return run_guide(project_id, scene_id, visual_hash, style)
     with session_scope() as s:
         engine = s.get(Scene, scene_id).engine
-    if not settings.dry_run and h3_disabled(engine):      # RunPod/vast.ai H3 kapalı: hiçbir çağrı yapılmaz
+    if not settings.dry_run and h3_disabled(engine):      # kaldırılmış motor: hiçbir çağrı yapılmaz
         advance_scene(project_id, scene_id, status="needs_review", last_error=H3_DISABLED)
         killswitch.event(project_id, "engine_disabled", scene_id=scene_id, engine="h3")
         return "needs_review"

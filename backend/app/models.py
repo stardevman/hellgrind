@@ -16,7 +16,8 @@ ProjectStatus = pg_enum("project_status", "draft", "parsing", "producing", "paus
 SceneStatus = pg_enum("scene_status", "pending", "parsed", "probing", "generating", "correcting", "refined",
                       "needs_review", "audio", "lipsync", "muxing", "done", "failed", "frozen", "blocked",
                       "storyboard", "board_review", "grading", "plan_review", "awaiting_consent")
-EngineKind = pg_enum("engine_kind", "fal_wan", "seedance", "higgsfield", "h3", "h3max", "seedance25", "flux3max")
+EngineKind = pg_enum("engine_kind", "fal_wan", "seedance", "higgsfield", "h3", "h3max", "seedance25", "flux3max", "magi2", "kling4",
+                    "happywan")
 VariationTier = pg_enum("variation_tier", "probe", "full")
 VariationStatus = pg_enum("variation_status", "queued", "running", "generated", "passed", "rejected",
                           "purged", "refined", "failed")
@@ -176,6 +177,8 @@ class Scene(Base):
     keyframe_hash: Mapped[str | None] = mapped_column(Text)
     upgrade_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     in_cut: Mapped[bool] = mapped_column(Boolean, default=True)            # False: yönetmen filmden çıkardı (montaj atlar)
+    left_script: Mapped[bool] = mapped_column(Boolean, default=False)       # metni senaryodan çıkarıldı: kendiliğinden üretilmez
+    edit: Mapped[dict] = mapped_column(JSONB, default=dict)               # 048: kurgu ayarları (geçiş, kırpma, hız, ses)
     cut_tier: Mapped[str | None] = mapped_column(Text)                     # draft | final
     draft_video_key: Mapped[str | None] = mapped_column(Text)
     method: Mapped[str] = mapped_column(Text, default="generate")          # generate | previs_guide | external
@@ -264,6 +267,39 @@ class PromptCache(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Translation(Base):
+    """Claude'un çevirdiği metin (hermes/translate.py): metnin özeti -> İngilizcesi."""
+    __tablename__ = "translations"
+    text_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    english: Mapped[str] = mapped_column(Text)
+    names: Mapped[list] = mapped_column(JSONB, default=list)
+    model: Mapped[str] = mapped_column(Text)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClipReview(Base):
+    """Claude'un bir klip için yorumu (quality/clip_review.py). Klip başına tek satır: adayın videosu ya da etkin düzeltmesi."""
+    __tablename__ = "clip_reviews"
+    id: Mapped[uuid.UUID] = PK()
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id"))
+    scene_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("scenes.id"))
+    variation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("variations.id"))
+    clip_key: Mapped[str] = mapped_column(Text)
+    text_hash: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="running")            # running | done | failed | skipped
+    verdict: Mapped[str | None] = mapped_column(Text)                       # good | minor | bad
+    summary: Mapped[str | None] = mapped_column(Text)
+    findings: Mapped[list] = mapped_column(JSONB, default=list)             # [{"at_s", "severity", "text"}]
+    suggestion: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Variation(Base):
     __tablename__ = "variations"
     id: Mapped[uuid.UUID] = PK()
@@ -348,28 +384,6 @@ class CurationEvent(Base):
     action: Mapped[str] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class H3Output(Base):
-    """MiniMax H3 makinesinde üretilen bir çıktının yerel depoya indirilip doğrulanma kaydı (çıktı güvencesi)."""
-    __tablename__ = "h3_outputs"
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    instance_id: Mapped[str | None] = mapped_column(Text)
-    server: Mapped[str] = mapped_column(Text)
-    backend: Mapped[str] = mapped_column(Text)
-    job_id: Mapped[str] = mapped_column(Text)
-    kind: Mapped[str] = mapped_column(Text)
-    task: Mapped[str | None] = mapped_column(Text)
-    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"))
-    status: Mapped[str] = mapped_column(Text, default="submitted")
-    remote: Mapped[dict] = mapped_column(JSONB, default=dict)
-    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
-    sha256: Mapped[str | None] = mapped_column(Text)
-    storage_key: Mapped[str | None] = mapped_column(Text)
-    meta_key: Mapped[str | None] = mapped_column(Text)
-    error: Mapped[str | None] = mapped_column(Text)
-    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ClientGate(Base):

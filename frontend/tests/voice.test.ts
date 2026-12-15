@@ -1,7 +1,7 @@
 /* Ses-önce: toplu yüklemede dosya adı eşleştirme, elle atama listesi ve kaynak rozeti (saf fonksiyonlar). */
 import { describe, expect, it } from "vitest";
 import type { VoiceLine, VoiceState } from "@/lib/types";
-import { assignable, checkBadge, matchFiles, mismatchText, parseLineFile, sourceBadge, uploadBody } from "@/lib/voice";
+import { assignable, checkBadge, matchFiles, mismatchText, needsMatch, parseLineFile, proposalTarget, sourceBadge, targets, uploadBody } from "@/lib/voice";
 
 const line = (n: number, over: Partial<VoiceLine> = {}): VoiceLine => ({ track_id: `t${n}`, n, character_id: "c", character: "Kerem", text: `replik ${n}`,
   emotion: null, source: "tts", final: false, engine: "espeak", url: "/u", duration_s: 1.2, start_offset_s: 0.4, slot_s: 1.5, drift: false,
@@ -60,5 +60,21 @@ describe("voice", () => {
     expect(checkBadge(bad)).toMatchObject({ text: "Uyuşmuyor", tone: "warn" });
     expect(mismatchText(bad)).toBe("Kayıt replikle uyuşmuyor; duyulan: “başka bir cümle”. Yanlış repliğe yüklenmiş ya da metinden sapmış olabilir.");
     expect(mismatchText(line(3, { check: { ok: false, cer: 1, heard: "" } }))).toContain("(konuşma duyulmadı)");
+  });
+  it("offers whole shots and scenes as targets for a take and turns a server proposal into a target", () => {
+    const t = targets(state());
+    expect(t.map((x) => x.value)).toEqual(["t1", "t2", "t3", "take:S001_SH01", "take:S001"]);
+    expect(t.find((x) => x.value === "take:S001")!.lines.map((x) => x.line.track_id)).toEqual(["t1", "t2", "t3"]);
+    expect(targets(state(true))).toEqual([]);
+    const p = (ids: string[]) => ({ key: "k", filename: "f.wav", kind: "take" as const, sure: true, via: "voice" as const, cer: 0.1,
+      heard: "", reason: null, lines: ids.map((id) => ({ track_id: id, scene_id: "", scene_code: "", n: 1, character: null, text: "" })) });
+    const take = proposalTarget(p(["t2", "t3"]), state())!;
+    expect(take.lines.map((x) => x.line.track_id)).toEqual(["t2", "t3"]);
+    expect(take.label).toBe("S001_SH01 · 2 – S001_SH02 · 1 (2 replik)");
+    expect(proposalTarget(p(["t1"]), state())!.value).toBe("t1");
+    expect(proposalTarget(p(["t1", "gone"]), state())).toBeNull();
+    expect(proposalTarget(p(["t1"]), state(true))).toBeNull();
+    expect([needsMatch(file("ayse_03.wav")), needsMatch(file("S001.wav")), needsMatch(file("S001_SH01_2.wav")), needsMatch(file("x.txt"))])
+      .toEqual([true, true, false, false]);
   });
 });

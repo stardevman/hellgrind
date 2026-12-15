@@ -38,6 +38,7 @@ def test_location_comes_from_the_heading_without_the_time_of_day():
     assert rules.location_name("DIŞ. ÇÖKEN KÖPRÜ – ŞAFAK") == "Çöken Köprü"
     assert rules.location_name("INT. WAREHOUSE") == "Warehouse"
     assert rules.location_name("SAHNE") is None
+    assert rules.location_name("DIŞ.") is None and rules.location_name("DIŞ. - GECE") is None      # yer isteğe bağlı
 
 
 def test_sample_script_shots_carry_their_location_and_no_props():

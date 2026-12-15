@@ -73,6 +73,18 @@ def is_soft_limited(project_id: str) -> bool:
     return bool(r().exists(SOFT.format(project_id)))
 
 
+def refresh_soft(project_id: str) -> None:
+    """Bütçe ya da yumuşak sınırın oranı değişti: uyarı yeni sınıra göre kalkar ya da gelir. (Önceden yalnızca "Üretime devam
+    et" kaldırıyordu: bütçe artırılınca uyarı ve çok adaylı modun dalga durdurması sürüyordu.)"""
+    with session_scope() as s:
+        spent, limit, cfg = s.execute(text("SELECT spent_usd, budget_limit_usd, settings FROM projects WHERE id = :p"),
+                                      {"p": project_id}).one()
+    if float(spent) >= float(limit) * {**DEFAULT_PROJECT_SETTINGS, **(cfg or {})}["soft_budget_ratio"]:
+        r().set(SOFT.format(project_id), "1")
+    else:
+        r().delete(SOFT.format(project_id))
+
+
 def has_running_tasks(project_id: str) -> bool:
     """Projede şu an çalışan (başlamış, bitmemiş) görev var mı. Çöken worker'ın bıraktığı sahne durumunu ayırt eder."""
     return bool(r().scard(TASKS.format(project_id)))
@@ -91,20 +103,6 @@ def unregister_task(project_id: str, task_id: str | None) -> None:
 
 # ---------- dondur / devam ----------
 
-def cancel_remote(project_id: str) -> int:
-    """Ücretli modda projenin RunPod'da bekleyen işlerini iptal eder (görev iptali RunPod kuyruğuna ulaşmaz). Ücretsiz
-    modda hiçbir şey yapmaz. Hata dondurmayı engellemez."""
-    if settings.dry_run or settings.h3_platform != "runpod":
-        return 0
-    try:
-        from app.live import runpod_h3            # ücretli modül: yalnızca fonksiyon içinde
-        return runpod_h3.cancel_project(project_id)
-    except Exception as e:                        # noqa: BLE001 — dondurma her durumda tamamlanmalı
-        log.warning("RunPod işleri iptal edilemedi project=%s: %s", project_id, e)
-        event(project_id, "runpod_cancel_failed", error=str(e)[:200])
-        return 0
-
-
 def freeze(project_id: str, reason: str) -> None:
     """Kill-Switch: bayrağı kaldır, projeyi duraklat, kuyruktaki görevleri iptal et."""
     r().set(FROZEN.format(project_id), reason)
@@ -121,7 +119,6 @@ def freeze(project_id: str, reason: str) -> None:
         celery.control.revoke(task_ids)           # kuyrukta bekleyenler hiç başlamaz
     from app.worker.dispatch import drop_batches  # kareleri bekleyen videolar da kuyruğa girmez
     drop_batches(project_id)
-    cancel_remote(project_id)
     event(project_id, "frozen", reason=reason, revoked=len(task_ids))
     log.warning("KILL-SWITCH project=%s reason=%s revoked=%d", project_id, reason, len(task_ids))
 
@@ -385,7 +382,7 @@ def refund(project_id: str, rid, reason: str) -> float:
 
 
 def refund_idle(project_id: str, start, end, reason: str) -> dict:
-    """[start, end] aralığındaki boşta bekleme ("h3:idle") kayıtlarını iade eder (ör. RunPod faturalamadığı hayalet
+    """[start, end] aralığındaki boşta bekleme ("h3:idle") kayıtlarını iade eder (ör. faturalanmamış hayalet
     boşta süre: FlashBoot ile uyuyan worker /health'te "idle" göründü)."""
     with session_scope() as s:
         rids = s.execute(text("""SELECT reservation FROM cost_ledger

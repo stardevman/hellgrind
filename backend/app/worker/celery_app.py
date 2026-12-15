@@ -1,5 +1,5 @@
 from celery import Celery
-from celery.signals import task_prerun, worker_process_init
+from celery.signals import task_postrun, task_prerun, worker_process_init
 from kombu import Queue
 
 from app.config import settings
@@ -43,8 +43,6 @@ celery.conf.update(
     beat_schedule={
         "budget-watchdog": {"task": "hg.watchdog", "schedule": 30.0},
         "reap-stale-reservations": {"task": "hg.reap_stale", "schedule": 300.0},
-        "h3-idle": {"task": "hg.h3_idle", "schedule": 60.0},     # H3 makinesi (vast.ai): boşta bedel ve durdurma
-        "runpod-tick": {"task": "hg.runpod_tick", "schedule": 60.0},   # RunPod: boşta worker bedeli, bakiye, yarım indirmeler
     },
 )
 
@@ -61,3 +59,19 @@ def _refresh_config(**_):
     # Panelden değişen ücretli servis ayarları (.env) her görevden önce tazelenir: worker yeniden başlatılmaz.
     from app import runtime_config
     runtime_config.refresh_if_changed()
+
+
+@task_prerun.connect
+def _translation_billing(args=None, kwargs=None, **_):
+    # Projesi belli görevlerde eksik çeviriler o projenin bütçesinden yapılır (hermes/translate.py). Üretim zincirleri
+    # projeyi adıyla (project_id=...), tek görevler ilk argüman olarak gönderir: ikisine de bakılır.
+    from app.hermes import translate
+    project = (kwargs or {}).get("project_id") or (args[0] if args else None)
+    if isinstance(project, str) and len(project) == 36:
+        translate.begin(project)
+
+
+@task_postrun.connect
+def _translation_billing_end(**_):
+    from app.hermes import translate
+    translate.end()

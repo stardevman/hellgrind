@@ -13,8 +13,6 @@ export interface Meta {
   dry_run: boolean;
   /** Hareket testi üretilir mi? Ücretsiz modda hayır: durağan onaylı varlık doğrudan kilitlenir. */
   motion_test?: boolean;
-  /** Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; video fal.ai'de), runpod ya da vast (deneysel). */
-  h3_platform?: H3Platform;
   /** Storyboard ve zincir karelerinin çizildiği yer (fal: Qwen-Image / Qwen-Image-Edit). */
   keyframe_platform?: string;
   /** Video motorları (fal.ai): taslak ve final motoru, seçilebilir motorlar ve çözünürlükler (Ayarlar'daki varsayılanlar). */
@@ -25,17 +23,14 @@ export interface Meta {
   presets: Record<string, Preset>;
   defaults: Record<string, number | string | boolean> & { probe_n: number; full_n: number };
   sample_script: string;
-  trial_script?: string;
   /** Video girdisi: reference (varsayılan; kare üretilmez, sahne referanslarla tek istekte) ya da keyframe. */
   video_input_mode?: "reference" | "keyframe";
   /** Referans modunda sahnenin üretimi: whole_scene (aynı kodlu çekimler tek parça) ya da per_shot. */
   scene_render_mode?: "whole_scene" | "per_shot";
 }
 
-export type H3Platform = "runpod" | "vast" | "kapali";
-
-/** Video motoru: h3max (MiniMax H3 Max, taslak), seedance25 (Seedance 2.5, final), seedance (2.0 fast), h3 (RunPod). */
-export interface VideoEngine { id: string; label: string; disabled: boolean }
+/** Video motoru: h3max (MiniMax H3 Max, taslak), seedance25 (Seedance 2.5, final), seedance (2.0 fast). */
+export interface VideoEngine { id: string; label: string }
 
 export interface VideoMeta {
   draft_engine: string; final_engine: string; engines: VideoEngine[];
@@ -70,12 +65,14 @@ export interface DraftPreview {
 /** POST /scenes/{id}/seedance/complete. */
 export interface CompleteResult { queued: boolean; part: string[]; total_usd: number; reserve_usd: number; draft_id: string }
 export type UpscaleScope = "variation" | "scene" | "project";
-export interface UpscaleItem { variation_id: string; scene_id: string; scene_code: string; seconds: number; fps: number; from: string | null; cost: UpscaleCost }
+export interface UpscaleItem { variation_id: string; scene_id: string; scene_code: string; sequence_id?: string | null; seconds: number; fps: number; from: string | null; cost: UpscaleCost }
 /** POST …/upscale (kuru ya da onaylı): klip başına ve toplam tahmin, diğer uç noktaların toplamı, kalan bütçe. */
 export interface UpscalePlan {
   scope: UpscaleScope; endpoint: string; target: string; fps: string | number; items: UpscaleItem[]; total_usd: number;
   alternatives: Record<string, number>; body: Record<string, unknown> | null; remaining_usd: number | null; budget_ok: boolean;
   warnings: string[]; queued?: number; network?: false;
+  /** Kuyruğa verilmiş, bitmemiş upscale: plana girmez (ikinci kez ödenmez). */
+  running?: { scene_id: string; scene_code: string; sequence_id: string | null }[];
 }
 
 /** Çekimin fal.ai işi (bekleyen ya da son): kimlik, uç nokta, durum, hata ve sonucun özeti. */
@@ -143,6 +140,8 @@ export interface PromptWriteResult {
 
 export interface FalPlan {
   dry_run: boolean; scene_id?: string; scene_code: string; engine: string; engine_label: string; stages: string[];
+  /** H3 Max Turbo: seçili mi, bu çekimde seçilebilir mi (yalnızca H3 Max image-to-video). */
+  turbo?: boolean; turbo_available?: boolean;
   paid_mode: boolean; network: false;
   mode?: "i2v" | "ref"; mode_label?: string; reason?: string; endpoint?: string;
   body?: Record<string, unknown>; uploads?: FalUpload[]; references?: FalReference[];
@@ -222,6 +221,7 @@ export interface SeriesUpdate { asset_id: string; name: string; type: string; pi
 export interface UpgradeImpact { asset_id: string; name: string; pinned: number | null; current: number; affected: string[]; expected_usd: number; worst_usd: number }
 
 export interface ProjectSettings {
+  candidate_mode?: string;
   soft_budget_ratio: number;
   /** Kare tutma (on twos, 12 çizim/sn görünümü): renk aşamasında uygulanır. */
   on_twos?: boolean;
@@ -253,6 +253,8 @@ export interface Project {
   style_version: number | null; lut: boolean;
   /** Etkin stil kılavuzunun çizim türü (kılavuz yoksa 3d: eski davranış). */
   style_medium?: Medium;
+  /** Claude'un klip yorumu: reason doluysa yapılamaz (ücretsiz mod, anahtar yok); clip_usd: 10 sn'lik bir klibin yaklaşık bedeli. */
+  claude_review?: { reason: string | null; clip_usd: number };
   /** Dudak senkronunun bu projedeki durumu (ücretsiz modda atlanır). */
   lipsync?: { mode: "free" | "off" | "no_key" | "paid"; text: string };
   continuity: { pairs: ContinuityPair[] } | null;
@@ -274,6 +276,14 @@ export interface VideoGates {
   face_counts?: number[] | null; passed: boolean; anomalies: string[];
 }
 
+/** Claude'un klip yorumu (backend quality/clip_review.view): yalnızca yorum, adayın durumunu değiştirmez. outdated: sahnenin
+    metni yorumdan sonra değişti. */
+export interface ClaudeReview {
+  id: string; status: "running" | "done" | "failed" | "skipped"; verdict: "good" | "minor" | "bad" | null;
+  summary: string | null; findings: { at_s: number; severity: "minor" | "major"; text: string }[];
+  suggestion: string | null; usd: number; error: string | null; outdated: boolean;
+}
+
 export interface Variation {
   id: string; tier: "probe" | "full"; wave_no: number; status: string; seed: number;
   score: number | null; rank: number | null; cost_usd: number; anomalies: string[];
@@ -289,6 +299,7 @@ export interface Variation {
   gates?: VideoGates | null; part?: string[] | null; segment?: [number, number] | null;
   /** Klibin çözünürlüğü ("480P", "720p", "1080p"); upscale edilmiş ya da taslaktan tamamlanmışsa kaynak varyasyon. */
   resolution?: string | null; upscaled_from?: string | null; completed_from?: string | null;
+  claude?: ClaudeReview | null;
 }
 
 export interface Track {
@@ -305,7 +316,11 @@ export interface Grade { exposure: number; contrast: number; saturation: number;
 
 export interface Scene {
   id: string; scene_code: string; status: string; engine: string | null; sequence_id: string | null;
-  /** Motorun Türkçe adı; engine_disabled: motor h3 ve RunPod kapalı (üretilemez). */
+  /** Üretimi istendi ve görüntü görevi bitmedi (kuyrukta beklerken de): ikinci kez istenmez. */
+  queued?: boolean;
+  /** Kazanan klibi şu an 1080p'ye büyütülüyor: klibi değiştiren işlemler (üretim, seçim, düzeltme) bitmesini bekler. */
+  upscaling?: boolean;
+  /** Motorun Türkçe adı; engine_disabled: kaldırılmış motor (h3; ücretli modda üretilemez). */
   engine_label?: string | null; engine_disabled?: boolean;
   /** Kazanan (rank 1) klibin motoru; çekimin motorundan farklıysa yükseltme bu çekimde tamamlanmamıştır. */
   winner_engine?: string | null;
@@ -322,16 +337,22 @@ export interface Scene {
   upgrade_requested: boolean; cut_tier: string | null; draft_url: string | null;
   /** false: yönetmen çekimi filmden çıkardı; montaj ve dışa aktarma atlar (video ve kayıtlar durur). */
   in_cut?: boolean;
+  /** Kurgu ayarları (Kurgu ekranı: geçiş, kırpma, hız, ses). */
+  edit?: ShotEdit;
   method: string; method_hint: boolean; external_url: string | null; guide_url: string | null;
   grade: Grade; graded: boolean; lipsync_ready: boolean;
   /** Renk önizleme adreslerinin önbellek anahtarı (kaynak video değişince değişir). */
   grade_rev?: string | null;
   heading: string; description: string | null; emotion: string;
+  /** Çekim tarifinin dili; İngilizceye çeviri bunu esas alır. */
+  prompt_lang?: "tr" | "en" | null;
   camera: { shot?: string; movement?: string; angle?: string; lens_mm?: number; side?: number } | null;
   duration_s: number; action_complexity: number; spent_usd: number; last_error: string | null;
   /** Çekim süresinin kaynağı: script (senaryodan tahmin) ya da voice (sekans ses kilidinde ölçülen sesten). */
   duration_source?: "script" | "voice";
   correction_count: number; characters: string[]; final_url: string | null;
+  /** Metni senaryodan çıkarıldı: filmde yok, kendiliğinden üretilmez; "Filme geri al" döndürür. */
+  left_script?: boolean;
   assets: SceneAssetRef[]; missing: SceneAssetRef[]; tracks: Track[]; variations: Variation[];
   /** MiniMax H3 koşulu: fl2va (ilk kareden) | ref2va (karakter referans setiyle). */
   /** Geçerli H3 koşulu (yönetmenin seçimi ya da otomatik); h3_mode_explicit: seçim (null = otomatik). */
@@ -377,6 +398,16 @@ export interface TimelineTrack {
   id: string; sequence_id: string | null; kind: string; source: string; mood: string | null;
   filename: string | null; duration_s: number | null; url: string | null;
   start_s: number; end_s: number | null; gain_db: number; fade_in_s: number; fade_out_s: number; is_active: boolean;
+  /** Kurgu ekranı: elle açılan iz (A4 …; null = türün izi), kaynağın başından atlanan süre, açık/kapalı. */
+  lane?: number | null; in_s?: number; enabled?: boolean;
+}
+
+/** V1 çekiminin kurgu ayarları (yalnızca montajı etkiler): giriş geçişi, kırpma, hız, ses. */
+export type TransitionType = "fade" | "fadeblack" | "fadewhite" | "dissolve" | "wipeleft" | "wiperight" | "slideleft"
+  | "slideright" | "smoothleft" | "circleopen" | "zoomin";
+export interface ShotEdit {
+  transition: { type: TransitionType; duration: number } | null;
+  trim_in: number; trim_out: number; speed: number; gain_db: number; muted: boolean;
 }
 
 export interface Sequence {
@@ -391,6 +422,8 @@ export interface CutClip {
   scene_code: string; in_s: number; out_s: number; description?: string; emotion?: string; scene_id?: string;
   /** Animatik: hareketli sahneleme, onaylı storyboard karesi ya da çekim kartı; sürenin kaynağı (ses ya da çekim süresi). */
   still?: "motion" | "board" | "card"; timing?: "voice" | "shot"; sequence?: string;
+  /** Bu çekimin filmdeki giriş geçişi (kareye yuvarlanmış süresiyle). */
+  transition?: { type: string; duration: number };
 }
 /** Hareketli animatik: çekimin sahneleme planı (GET/PUT /scenes/{id}/staging). */
 export interface StagingView {
@@ -409,15 +442,24 @@ export interface StagingPreview { key: string; url: string; dummy: boolean; dura
 export interface CutSequence { code: string; title: string; in_s: number; out_s: number }
 export interface Film {
   url: string;
+  /** Aynı filmin üst izsiz (yalnızca V1) görüntüsü; filmde üst iz yoksa yok. */
+  clean_url?: string | null;
   cut: { clips?: CutClip[]; sequences?: CutSequence[]; duration_s?: number; voiced?: number; boards?: number;
+    /** Filme işlenmiş üst iz klipleri. */
+    overlays?: { id: string }[];
     motion?: number; errors?: Record<string, string> } | null;
 }
+
+/** Filmin kurguyla durumu: güncelleniyor (since: istek zamanı, epoch sn), son montajın hatası ya da son değişiklik bitmemiş
+    çekim olduğu için bekliyor (waiting). Hiçbiri yoksa film kurguyla aynı. */
+export interface FilmState { updating: boolean; since: number | null; error: string | null; waiting: boolean }
 
 export interface PanelEvent { kind: string; ts: number; scene_id?: string; [key: string]: unknown }
 
 export interface Overview {
   project: Project; scenes: Scene[]; sequences: Sequence[]; events: PanelEvent[];
   timeline: Film | null; draft_timeline: Film | null;
+  film_state?: Record<"final" | "draft", FilmState>;
   /** Animatik: onaylı kareler (yoksa çekim kartı) sesle, sesin süresine göre. */
   animatic?: Film | null;
   /** Müşteri onay döngüsü özeti: kapılar (Yapılacaklar çipleri) ve müşteri notları (Kurgu işaretçileri). */
@@ -548,14 +590,14 @@ export interface StripApproval extends Partial<DispatchAll> {
 /* ---------- ayarlar (ücretli servisler) ---------- */
 
 export interface ServiceField {
-  env: string; label: string; kind: "secret" | "model" | "url" | "text" | "choice" | "number";
+  env: string; label: string; kind: "secret" | "model" | "url" | "choice" | "number";
   set?: boolean; masked?: string | null;                                  // secret
   value?: string; default?: string; choices?: string[]; url?: string | null;   // model, url, choice
   minimum?: number | null;                                                // number: izin verilen en küçük değer
 }
 
 export interface Service {
-  id: "runpod" | "vast" | "fal" | "elevenlabs" | "anthropic"; name: string; key_env: string; purpose: string; console: string; used_by: string[];
+  id: "fal" | "higgsfield" | "elevenlabs" | "anthropic"; name: string; key_env: string; purpose: string; console: string; used_by: string[];
   fields: ServiceField[]; active: boolean; key_set: boolean;
   /** Gerçek harcama; sanal (ücretsiz mod) ve modu bilinmeyen ayrı. */
   spent_usd: number; virtual_usd: number; unknown_usd: number;
@@ -569,89 +611,12 @@ export interface SettingsState {
   services: Service[]; spent_usd: number; virtual_usd: number; unknown_usd: number; audit: AuditEntry[]; pricing_file: string;
   scorer: { ready: boolean; message: string };
   translator?: { ready: boolean; message: string };
-  comfy?: ComfyState;
-}
-
-export interface ReplacementOffer {
-  offer_id: number; gpu: string; dph: number; geolocation: string | null; ram_gb: number; disk_gb: number;
-  reliability: number | null; inet_mbps: number | null; reason: string; old_instance_id: string | null; at: number;
-  /** initial: "Yeni makine kirala" (hiçbir makine silinmez); replacement: açılamayan makinenin yerine. */
-  kind?: "initial" | "replacement";
-}
-export interface ReplacementJob {
-  state: string; offer?: ReplacementOffer; kind?: "initial" | "replacement"; old_instance_id?: string | null;
-  new_instance_id?: string | null; url?: string | null; log_url?: string | null; message?: string | null;
-  started_at?: number; updated_at?: number;
-  /** Aşamaya giriş zamanları (sn, epoch): kurulum süresini ölçmek için. */
-  steps?: Record<string, number>;
-  /** Eski makine silinmedi: ürettiği çıktıların bir kısmı yerel depoda yok. */
-  retained?: { instance_id: string; missing: number } | null;
-}
-/** Çıktı güvencesi: makine başına üretilen çıktıların yerel depodaki durumu. */
-export interface OutputMachine {
-  instance_id: string | null; current: boolean; stored: number; unsafe: number; failed: number; lost: number; stored_bytes: number;
-}
-export interface UnsafeOutput {
-  id: number; instance_id: string | null; kind: "video" | "keyframe"; task: string | null; job_id: string;
-  status: "submitted" | "completed"; error: string | null; submitted_at: string;
-}
-export interface RetrievalState {
-  state: string; instance_id: string; destroy_after: boolean; message: string | null; url?: string;
-  counts?: { stored: number; failed: number; running: number; missing: number; error: number; remaining: number } | null;
-}
-export interface TlsState {
-  mode: "verify" | "pin" | "off"; endpoint: string | null; pin: { sha256: string; pinned_at: string } | null;
-  fallback: { endpoint: string; reason: string; at: number } | null;
-  mismatch: { endpoint: string; expected: string; seen: string; at: number } | null;
-}
-export interface ReplacementState {
-  mode: string; proposal: ReplacementOffer | null; job: ReplacementJob | null; states: Record<string, string>;
-  conditions?: string; instance_id?: string | null;
-  outputs?: { machines: OutputMachine[]; unsafe: UnsafeOutput[] };
-  retrieval?: RetrievalState | null; retrieval_states?: Record<string, string>; tls?: TlsState;
-}
-/** Kiralanan makinenin kurulum günlüğü (setup.sh). */
-export interface SetupLog {
-  available: boolean; lines: string[]; message?: string; step?: string | null; done?: boolean; ok?: boolean | null;
-  total_s?: number | null; phases?: { name: string; seconds: number }[];
-}
-
-export interface ComfyWorkflow { kind: string; present: boolean; required: string[]; placeholders: string[]; error: string | null }
-export interface ComfyState { backend: string; platform?: H3Platform; dir: string; workflows: ComfyWorkflow[] }
-
-/** RunPod Serverless: son okunan durum (kayıttan; RunPod çağrılmaz) ve Ayarlar'daki istenen uç nokta ayarı. */
-export interface RunpodConfig {
-  name?: string | null; datacenters: string[]; volumes: string[]; pools: string[];
-  workers_min: number | null; workers_max: number | null; idle_timeout: number | null; flashboot?: unknown; at: number;
-}
-export interface RunpodState {
-  platform: H3Platform; endpoint_id: string | null;
-  /** RunPod kullanılmıyor (platform runpod değil); disabled_message: kapali iken gösterilecek metin. */
-  disabled?: boolean; disabled_message?: string | null; datacenter: string; allowed_datacenters: string[];
-  balance: { usd: number; spend_per_hr?: number | null; spend_limit?: number | null; at: number } | null;
-  balance_low: boolean; min_balance: number; config: RunpodConfig | null;
-  health: { jobs: Record<string, number>; workers: Record<string, number>; at: number } | null;
-  tick: { idle_workers: number; charged_usd: number; at: number } | null;
-  region_problem: string | null; desired: Record<string, unknown> | null; desired_error: string | null;
-  outputs?: { machines: OutputMachine[]; unsafe: UnsafeOutput[] }; retrieval?: RetrievalState | null;
-  retrieval_states?: Record<string, string>; instance: string | null;
-}
-
-/** Kendi GPU sunucusunda çalışan motor (vast.ai'de MiniMax H3): saatlik ücret ve video saniyesi başına GPU saniyesi. */
-export interface SelfHosted { gpu_hourly_usd: number; render_seconds: Record<string, number>; keyframe_seconds?: number }
-
-/** RunPod Serverless: GPU tipine göre saniye ücreti. */
-export interface Serverless {
-  per_second: Record<string, number>; pools?: Record<string, string>;
-  /** koşul (fl2va | ref2va) -> çözünürlük -> video saniyesi başına GPU saniyesi (eski düz biçim de okunur) */
-  render_seconds: Record<string, Record<string, number>> | Record<string, number>;
-  keyframe_seconds?: number; keyframe_cold_seconds?: number; cold_start_seconds?: number;
 }
 
 export interface PricingTable {
-  self_hosted?: Record<string, SelfHosted>;
-  serverless?: { runpod?: Serverless };
   video_per_second: Record<string, Record<string, number>>;
+  /** Higgsfield video motorları (Kling 4.0, Happy Wan): çözünürlük başına video saniyesi ücreti. */
+  higgsfield_video?: Record<string, { per_second: Record<string, number> }>;
   image_per_megapixel: Record<string, number>;
   image_per_image?: Record<string, number>;
   lipsync_per_minute: number; tts_per_1k_chars: number;
@@ -695,22 +660,6 @@ export interface CallSummary {
   by_day: (CallFigures & { day: string })[];
 }
 
-/** POST /estimate: çekim başına ve toplam tahmini maliyet. */
-export interface CostEstimateShot {
-  code: string; duration_s: number; billed_seconds: number; engine: string; mode: string; frame: string | null;
-  frame_usd: number; edit_mode?: string | null; probe_clip_usd: number; full_clip_usd: number; clips: number; expected_usd: number; max_usd: number;
-  /** Çekim sonu karesi (Kn_end, Qwen-Image-Edit Lightning): sonraki çekim kesmeyle geliyorsa. */
-  end_frame?: boolean; end_frame_usd?: number;
-  /** Kesme karesinin yöntemi ve kalemleri (kırp + iyileştir; açı LoRA'sı; ara kare). */
-  cut_method?: string; cut_attempts?: string[]; cut_place_usd?: number; cut_in_usd?: number | null; angles_usd?: number | null;
-}
-export interface CostEstimate {
-  shots: CostEstimateShot[]; model_loads: number; cold_start_usd: number; expected_usd: number; max_usd: number;
-  end_frames?: number; end_frame_usd?: number; cut_in_frames?: number; angles_frames?: number;
-  settings: { probe_n: number; probe_resolution: string; full_n: number; full_resolution: string; max_correction_rounds: number };
-  platform: string; dry_run: boolean;
-}
-
 /** GET /admin: yönetici şifresi tanımlı mı, bu tarayıcı yönetici mi (şifre yoksa her zaman). */
 export interface AdminState { required: boolean; admin: boolean }
 
@@ -724,10 +673,14 @@ export interface VoiceLine {
   check: { ok: boolean; cer: number; heard: string } | null;
   /** Şu anki motorla ama önceki modelle ya da dille seslendirildi (ör. ElevenLabs modeli değişti); yeniden üretilmeli. */
   outdated?: boolean;
+  /** Sahne kaydından bölündü: çekim süresinde kayıttaki gerçek duraklar korunur. */
+  take?: boolean;
 }
 export interface VoiceShot {
   scene_id: string; scene_code: string; heading: string; description: string | null; duration_s: number;
   duration_source: "script" | "voice"; voice_s: number | null; voice_clamped: number | null; has_video: boolean;
+  /** Sesten hesaplanan sürenin üst sınırı: çekimin video motorunun tek istekte ürettiği en uzun süre. */
+  max_s?: number;
   status: string; drift: boolean; drift_text: string | null; lines: VoiceLine[];
 }
 export interface VoiceSequence {
@@ -746,7 +699,14 @@ export interface VoiceState {
 /** POST /sequences/{id}/voice-lock. */
 export interface VoiceLockResult { sequence_id: string; code: string; locked: boolean; locked_at: number | null; retimed?: string[]; drift?: string[]; clamped?: string[] }
 /** POST /projects/{id}/voice/upload. */
-export interface VoiceUpload { key: string; duration_s: number; filename: string; match: { scene_code?: string; n?: number } }
+export interface VoiceUpload { key: string; duration_s: number; filename: string; match: { scene_code?: string; n?: number }; take?: string | null }
+/** POST /projects/{id}/voice/match: kaydın önerilen yeri (addan ya da içerikten); "take" birden çok replik, bölünür. */
+export interface VoiceProposal {
+  key: string; filename: string; kind: "line" | "take" | "none"; sure: boolean; via: "name" | "voice" | null;
+  cer: number | null; heard: string | null; reason: string | null;
+  lines: { track_id: string; scene_id: string; scene_code: string; n: number; character: string | null; text: string }[];
+}
+export interface VoiceTakeResult { lines: { track_id: string; scene_code: string; duration_s: number }[] }
 
 /* ---------- müşteri onay döngüsü ---------- */
 

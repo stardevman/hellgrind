@@ -2,51 +2,15 @@
 # Fiyatlar değişir: üretime geçmeden önce güncelle.
 # DRY_RUN modunda da bu fiyatlar kullanılır; böylece Kill-Switch gerçekçi rakamlarla test edilir.
 
-# Kendi GPU sunucunuzda çalışan motorlar. vast.ai makineyi saatle faturalar: tahmin = saatlik ücret / 3600 × video
-# saniyesi başına GPU süresi × süre. Ücretli modda işlenen tutar, sunucunun her iş için bildirdiği GPU süresiyle hesaplanır;
-# makinenin boşta geçen süresi de (boşta bekleme, kuyruk boşken) aynı saatlik ücretle son etkin projeye yazılır.
-self_hosted:
-  h3:                 # MiniMax H3. Yönetmenin ölçümü (Ekim 2026): ComfyUI, tek RTX 5090, int8_convrot, Turbo 8 adım, 124 kare.
-    gpu_hourly_usd: 0.95      # vast.ai'deki 5090 makinesi 0,79-0,95 $/sa; bütçe tutucu olsun diye üst sınır
-    render_seconds:           # bir video saniyesi için GPU saniyesi (124 kare = 5,17 sn)
-      "480p": 8               # 864x480: 40,8 sn (model yüklemesi dahil)
-      "720p": 16.5            # 1280x704: 85 sn
-    keyframe_seconds: 40      # ComfyUI'de ilk kare (keyframe.json: Qwen-Image-2512, 50 adım, 1280x704); tahmini, ölçünce güncelleyin
-
-serverless:
-  runpod:             # MiniMax H3, RunPod Serverless (varsayılan platform). Flex worker fiyatları, runpod.io/pricing
-                      # (sayfa 2026-10-05): RTX 5090 1,58 $/sa, RTX PRO 6000 (96 GB) 3,49 $/sa. Worker saniye saniye,
-                      # açılıştan (model yükleme) kapanışa kadar faturalanır: iş + soğuk başlatma + boşta bekleme.
-    per_second:
-      "RTX 5090": 0.000439
-      "RTX PRO 6000": 0.000969
-    pools:                    # RunPod GPU havuz kimlikleri -> fiyat satırı (uç nokta ayarındaki adlar)
-      ADA_32_PRO: "RTX 5090"
-      BLACKWELL_96: "RTX PRO 6000"
-    # Video saniyesi başına GPU saniyesi, model yüklüyken (sıcak worker), H3 koşuluna göre. Ölçümler (RTX 5090, fp8_scaled,
-    # turbo, 4 sn klip = 107 kare): 2026-10-08 480p FL2VA 42-44 sn/klip, Ref2VA ~27 sn/klip; 2026-10-09 ("Kıvılcım") 720p
-    # tam klip ort. 0,048 $ (9 klip) = ~109 sn/klip -> FL2VA 27 sn/sn. Ref2VA 720p aynı oranla (14 x 27/22). 480p test
-    # klibi ort. 0,026 $ (13 klip) soğuk başlatmalarla birlikte; sıcak değer 11'de kalır.
-    render_seconds:
-      fl2va: {"480p": 11, "720p": 27}
-      ref2va: {"480p": 7, "720p": 17}
-    keyframe_seconds: 45        # storyboard ilk karesi (Qwen-Image-2512, 50 adım, 1280x704), sıcak worker: ölçülen 38-42
-    keyframe_cold_seconds: 140  # soğuk worker'da ilk kare (açılış + model yükleme dahil, faturalanan): ölçülen ~139
-    # Karakterli ilk kare (Qwen-Image-Edit-2511 fp8mixed, 1280x704), sıcak worker; soğukta keyframe_cold - keyframe farkı eklenir.
-    keyframe_edit_seconds: 195          # tam (40 adım, cfg 4): ölçülen ~190-200 sn (2026-10-09, "Kıvılcım", RTX 5090)
-    keyframe_edit_medium_seconds: 100   # orta (20 adım, cfg 4): başlangıç tahmini, ilk ölçümden sonra güncellenecek
-    keyframe_edit_lightning_seconds: 15 # Lightning (4 adım, cfg 1): ölçülen kare model yükleme dahil 0,048 $ (~109 sn) = 15 + soğuk fark (95)
-    cold_start_seconds: 140     # soğuk worker'da ilk video işine eklenen faturalanan süre (açılış + H3 yükleme): ~136-141
-
 # fal.ai video motorları (Ekim 2026; model sayfaları ve yönetmenin ücretli karşılaştırma testi, aynı 5 referans, 10 sn 16:9).
 fal_video:
   h3max:              # MiniMax H3 Max: istenen süre × saniye ücreti (uç noktaya göre) + referans token fazlası
     per_second: {"480P": 0.05, "768P": 0.08, "1080P": 0.16}           # reference-to-video
-    # image-to-video (model sayfası 2026-11-05): 1-15 Kasım %30 indirimli; 16 Kasım'dan itibaren liste fiyatı
-    # (list_per_second_i2v). 16 Kasım'da per_second_i2v'yi list_per_second_i2v yapın.
-    per_second_i2v: {"480P": 0.035, "768P": 0.056, "1080P": 0.112}
-    list_per_second_i2v: {"480P": 0.05, "768P": 0.08, "1080P": 0.16}
-    promo_until_i2v: "2026-11-15"
+    # image-to-video: liste fiyatı (model sayfası 2026-11-05; %30 indirim 15 Kasım 2026'da bitti)
+    per_second_i2v: {"480P": 0.05, "768P": 0.08, "1080P": 0.16}
+    # H3 Max Turbo (minimax/h3-max-turbo/image-to-video; yalnızca image-to-video, şema H3 Max i2v ile aynı): model sayfası
+    # 2026-12-05, 16 Kasım 2026'dan beri liste fiyatı
+    per_second_turbo_i2v: {"480P": 0.025, "768P": 0.04, "1080P": 0.08}
     included_reference_tokens: 4096   # her istekte dahil (4 görsel)
     image_tokens: 1024                # her girdi görseli (referans, ilk ve son kare) bu kadar token sayılır
     extra_per_1k_tokens: 0.02         # dahil olanın üstü
@@ -77,6 +41,16 @@ fal_video:
     per_second: {"720p": 0.0425, "1080p": 0.0725}
     list_per_second: {"720p": 0.17, "1080p": 0.29}
     promo_until: "2026-11-07"
+# Higgsfield video motorları (HIGGSFIELD_KEY; fal.ai'ye gitmez).
+higgsfield_video:
+  happywan:           # Happy Wan (alibaba/happy-wan/*; MAGI-2'nin yerine): (referans videolarının saniyesi + istenen video
+                      # saniyesi) × çözünürlüğün saniye ücreti (model sayfası 2026-12-07). Görsel ve ses referansı
+                      # girdi saniyesine eklenmez; üretilen ses fiyata dahil. 480p fiyatı H3 Max 480P ile aynı.
+    per_second: {"480p": 0.05, "720p": 0.10, "1080p": 0.20}
+    bills_input_video: true
+  kling4:             # Kling 4.0 (kling-video/v4.0/image-to-video): istenen video saniyesi başına (model sayfası ve
+                      # /estimate ucu, 2026-12-04). HDR ve 4K kullanılmaz. fal.ai'de aynı model 0,157 / 0,235 $/sn.
+    per_second: {"720p": 0.1257, "1080p": 0.1879}
 # Upscale (onaylanmış klipleri 1080p'ye çıkarma; ayrı adım). Çıktı karesi 1920x1080 = 2,07 MP, kaynak fps (24).
 upscale:
   fal-ai/bytedance-upscaler/upscale/video:     # 30 fps'e kadar saniye başına; 60 fps'te 2 kat, "pro" 10 kat
@@ -108,7 +82,10 @@ video_per_second:
     "480p": 0.04
     "580p": 0.06
     "720p": 0.08
-  higgsfield:         # henüz kullanılmıyor; tahmini
+  h3:                 # kaldırılan kendi MiniMax H3 motorumuz (yalnızca eski çekimler; ücretsiz modda sanal bütçe)
+    "480p": 0.0021
+    "720p": 0.0044
+  higgsfield:         # eski motor etiketi (yalnızca eski çekimler; taslak motoruna yönlenir). Happy Wan, Kling 4.0: higgsfield_video
     "720p": 0.25
 image_per_megapixel:
   flux_lora: 0.035

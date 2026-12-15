@@ -1,5 +1,6 @@
 """Film birleştirme: gerçek renkli ve tonlu klipler, nesne deposu ve veritabanı ile."""
 import json
+import os
 import subprocess
 import uuid
 
@@ -10,7 +11,7 @@ from app import storage
 from app.config import settings
 from app.budget import killswitch as ks
 from app.db import session_scope
-from app.post import timeline
+from app.post import film_state, join, timeline
 from app.post.timeline import assemble, concat, normalize
 from tests.media_utils import band_db, frame, make_av, pcm, probe
 
@@ -40,6 +41,16 @@ def test_other_aspect_ratios_are_letterboxed_not_stretched(tmp_path):
     img = frame(out, 1.0)
     assert dominant(img[:, 640 - 50:640 + 50]) == "R"                        # ortada görüntü
     assert img[:, :100].mean() < 30 and img[:, -100:].mean() < 30            # yanlarda siyah şerit
+
+
+@pytest.mark.parametrize("size", ["1344x768", "832x480", "1280x736"])
+def test_a_nearly_wide_clip_fills_the_frame_without_black_edges(tmp_path, size):
+    """H3 Max 768P kliplerinin iki yanında 10'ar piksel siyah şerit kalıyordu (24 sahnelik filmin 21'inde)."""
+    src = make_av(tmp_path / "a.mp4", "red", None, 0.5, size=size)
+    img = frame(normalize(src, str(tmp_path / "n.mp4")), 0.2)
+    assert img.shape[:2] == (720, 1280)
+    for edge in (img[:, :4], img[:, -4:], img[:4], img[-4:]):
+        assert dominant(edge) == "R"
 
 
 def test_a_clip_without_sound_gets_a_silent_audio_track(tmp_path):
@@ -169,6 +180,25 @@ def test_picture_and_sound_stay_in_sync_when_the_scene_audio_is_shorter_or_longe
     assert [round(c["out_s"] - c["in_s"], 1) for c in clips] == [2.0] * 4
     for a, b, (ca, cb) in zip(clips, clips[1:], (("R", "G"), ("G", "B"), ("B", "R"))):      # sınırda doğru kare
         assert dominant(frame(path, a["out_s"] - 0.15)) == ca and dominant(frame(path, b["in_s"] + 0.15)) == cb
+
+
+def test_straight_cuts_do_not_push_the_sound_ahead_of_the_picture(film, tmp_path):
+    """Kopyalanan her ekte ses 20-40 ms uzuyordu: 24 sahnelik filmde anlatım görüntünün 0,8 sn önüne geçti. Ses akışının
+    içeriği görüntü kadar, paketleri eşit aralıklı olmalı; son sahnenin sesi kendi yerinde başlamalı."""
+    import subprocess
+    for i in range(9):
+        film(("red", "green", "blue")[i % 3], 2500 if i == 8 else 400, 1.04)
+    result = assemble(film.pid)
+    path = storage.download(result["key"], str(tmp_path / "f.mp4"))
+    stamps = [float(x) for x in subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True).stdout.replace(",", "").split()]
+    steps = [b - a for a, b in zip(stamps, stamps[1:])]
+    assert max(abs(s - 1024 / 48000) for s in steps) < 0.002
+    assert len(stamps) * 1024 / 48000 == pytest.approx(float(probe(path)["video"][0]["duration"]), abs=0.07)
+    last = cutlist(result)["clips"][-1]["in_s"]
+    heard = pcm(path, RATE, start=last - 0.5, seconds=1.0)                      # oynatıcı gibi: dosyada o ana giderek
+    assert band_db(heard, RATE, 0.05, 0.42, 2400, 2600) < band_db(heard, RATE, 0.58, 0.95, 2400, 2600) - 20
 
 
 def test_a_silent_scene_between_scenes_with_sound_keeps_audio_aligned(film, tmp_path):
@@ -303,4 +333,208 @@ def test_a_broken_source_video_fails_the_task_with_an_event(film):
     storage.client().put_object(Bucket=settings.s3_bucket, Key=key, Body=b"bozuk")
     with pytest.raises(subprocess.CalledProcessError):
         assemble_timeline.apply(args=[film.pid], throw=True).get()
-    assert json.loads(ks.r().lindex(ks.EVENTS.format(film.pid), 0))["kind"] == "timeline_failed"
+    event = json.loads(ks.r().lindex(ks.EVENTS.format(film.pid), 0))
+    assert event["kind"] == "timeline_failed"
+    assert event["error"].startswith("S001_SH01 klibi işlenemedi (FFmpeg") and len(event["error"]) < 300     # komutun tamamı değil
+    assert film_state.view(film.pid, "final") == {**IDLE, "error": event["error"]}
+
+
+# ---------- kurgu düzenlemesi: önbellek, sıra, biriken istekler ----------
+
+IDLE = {"updating": False, "since": None, "error": None, "waiting": False}
+
+
+def set_edit(sid, **edit):
+    with session_scope() as s:
+        s.execute(text("UPDATE scenes SET edit = CAST(:e AS jsonb) WHERE id = :i"), {"e": json.dumps(edit), "i": sid})
+
+
+def film_key(pid):
+    with session_scope() as s:
+        return s.execute(text("SELECT timeline_key FROM projects WHERE id = :p"), {"p": pid}).scalar()
+
+
+def test_an_edit_encodes_only_what_changed(film, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "work_dir", str(tmp_path / "work"))
+    ids = [film(c, 400, 1.5)[0] for c in ("red", "green", "blue", "gray")]
+    work = []
+    for module, name in ((timeline, "normalize"), (join, "blend"), (join, "body")):
+        real = getattr(module, name)
+        monkeypatch.setattr(module, name, lambda *a, _n=name, _f=real: work.append(_n) or _f(*a))
+    assemble(film.pid)
+    assert work == ["normalize"] * 4
+    work.clear()
+    set_edit(ids[2], transition={"type": "fade", "duration": 0.5})             # yalnızca o kesme: geçiş ve iki gövde
+    first = assemble(film.pid)
+    assert sorted(work) == ["blend", "body", "body"]
+    work.clear()
+    set_edit(ids[2], transition={"type": "wipeleft", "duration": 0.5})         # tür değişti: gövdeler aynı
+    second = assemble(film.pid)
+    assert work == ["blend"] and second["key"] != first["key"]
+    work.clear()
+    set_edit(ids[0], speed=2)                                                  # bir çekim hızlandı: yalnızca o klip
+    assemble(film.pid)
+    assert work == ["normalize"]
+
+
+def test_a_replaced_source_never_comes_from_the_cache(film, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "work_dir", str(tmp_path / "work"))
+    _, _, key = film("red", 400, 1.5)
+    assert dominant(frame(storage.download(assemble(film.pid)["key"], str(tmp_path / "a.mp4")), 0.5)) == "R"
+    storage.put_file(make_av(tmp_path / "b.mp4", "blue", 400, 1.5), key)       # aynı anahtar, başka görüntü
+    storage.delete(film_key(film.pid))
+    assert dominant(frame(storage.download(assemble(film.pid)["key"], str(tmp_path / "c.mp4")), 0.5)) == "B"
+
+
+def test_an_older_assembly_that_ends_late_does_not_replace_the_newer_film(film, monkeypatch):
+    """İki düzenleme art arda gelince iki montaj aynı anda çalışır; önce başlayan sonra biterse yeni film kalmalı."""
+    film("red", desc="eski")
+    sid, _, _ = film("green", desc="eski")
+    real, newer = timeline.crossfade_join, {}
+
+    def slow(*a):                                    # ilk montaj sürerken kurgu değişir ve ikincisi baştan sona biter
+        if not newer:
+            newer["running"] = True
+            with session_scope() as s:
+                s.execute(text("UPDATE scenes SET description = 'yeni' WHERE id = :s"), {"s": sid})
+            newer["film"] = assemble(film.pid)
+        return real(*a)
+
+    monkeypatch.setattr(timeline, "crossfade_join", slow)
+    old = assemble(film.pid)
+    assert old["superseded"] is True and old["key"] != newer["film"]["key"]
+    assert film_key(film.pid) == newer["film"]["key"] and "superseded" not in newer["film"]
+    assert "superseded" not in assemble(film.pid)                                        # sonraki montaj yine yazar
+
+
+def test_waiting_requests_are_covered_by_the_run_that_reads_the_last_edit(film):
+    pid = film.pid
+    film_state.requested(pid, "final")
+    assert film_state.begin(pid, "final", "t1")                                         # ilk istek çalışır
+    film_state.requested(pid, "final")
+    film_state.requested(pid, "final")                                                  # o sürerken iki istek daha
+    second = film_state.begin(pid, "final", "t2")
+    assert second and film_state.begin(pid, "final", "t3") is None                      # t2 ikisini de kapsar
+    assert film_state.begin(pid, "final", "t2")                                         # worker çöktü, aynı görev yeniden geldi
+    assert film_state.begin(pid, "final", "t4", force=True)                             # elle birleştirme her zaman çalışır
+    assert film_state.begin(pid, "draft", "t5")                                         # kaba kurgu ayrı sayılır
+    film_state.requested(pid, "final")
+    assert film_state.begin(pid, "final", "t6")                                         # yeni istek yeni montaj
+
+
+def test_the_panel_knows_whether_the_film_is_updating(film, api, monkeypatch):
+    pid = film.pid
+    view = lambda: api.get(f"/api/projects/{pid}/overview").json()["film_state"]["final"]        # noqa: E731
+    assert view() == IDLE
+    sid, _, _ = film("red")
+    queued = []
+    from app.worker import tasks
+    monkeypatch.setattr(tasks.assemble_timeline, "delay", lambda *a: queued.append(a))
+    assert api.patch(f"/api/scenes/{sid}/edit", json={"speed": 2}).json()["stages"] == ["ASSEMBLE"]
+    assert view()["updating"] is True and queued == [(pid, "final", False)]
+    tasks.assemble_timeline(*queued[0])
+    assert view() == IDLE and film_key(pid)
+    assert tasks.assemble_timeline(pid, "final", False) == {"covered": True}            # aynı isteğin ikinci görevi
+    old = film_state.begin(pid, "final", "eski", force=True)
+    new = film_state.begin(pid, "final", "yeni", force=True)
+    film_state.finished(pid, "final", new)
+    film_state.finished(pid, "final", old, "FFmpeg: eski montajın hatası")              # geç biten eski montaj sonucu değiştirmez
+    assert view()["error"] is None
+    film("green", status="needs_review")                                                # bitmemiş çekim: film bilerek güncellenmez
+    assert api.patch(f"/api/scenes/{sid}/edit", json={"speed": 1}).json()["stages"] == [] and len(queued) == 1
+    assert view() == {**IDLE, "waiting": True}
+    tasks.follow_film(pid)
+    assert len(queued) == 1 and view() == {**IDLE, "waiting": True}            # hâlâ bitmedi
+    tasks.queue_film(pid)                                                               # elle: bitenlerle birleştir
+    tasks.assemble_timeline(*queued[1])
+    assert view() == IDLE and len(queued) == 2
+    api.patch(f"/api/scenes/{sid}/edit", json={"speed": 2})
+    with session_scope() as s:
+        s.execute(text("UPDATE scenes SET status = 'done' WHERE project_id = :p"), {"p": pid})
+    tasks.follow_film(pid)                                                              # son çekim bitti: değişiklik filme girer
+    assert queued[2:] == [(pid, "final", False)] and view()["updating"] is True
+    monkeypatch.setattr(film_state, "STALLED_S", -1)
+    film_state.requested(pid, "final")
+    assert view()["updating"] is False and "bitmedi" in view()["error"]
+
+
+def test_an_edit_does_not_measure_the_colour_of_unchanged_cuts_again(film, monkeypatch, api):
+    """Süreklilik denetimi her film birleşmesinden sonra çalışır: değişmeyen kesmeler önceki rapordan gelmeli (canlıda 26
+    çekimlik filmde 200-400 sn sürüyor, film güncellemelerini bekletiyordu)."""
+    from app.quality import consistency
+    from app.worker import tasks
+    ids = [film(c, 400, 1.0)[0] for c in ("red", "green", "blue")]
+    measured = []
+    real = consistency.mid_frame
+    monkeypatch.setattr(consistency, "mid_frame", lambda path, *a: measured.append(path) or real(path, *a))
+    first = consistency.check_project(film.pid)
+    whole = len(measured)
+    assert [(p["from"], p["to"]) for p in first["pairs"]] == [("S001_SH01", "S002_SH01"), ("S002_SH01", "S003_SH01")] and whole
+    set_edit(ids[1], transition={"type": "fade", "duration": 0.3}, trim_in=0.1)
+    measured.clear()
+    second = consistency.check_project(film.pid)
+    assert measured == [] and second["pairs"] == first["pairs"]
+    with session_scope() as s:                                                           # eski rapor: özeti olmayan kesmeler
+        s.execute(text("UPDATE projects SET continuity = jsonb_set(continuity, '{pairs}', (SELECT jsonb_agg(p - 'basis') "
+                       "FROM jsonb_array_elements(continuity->'pairs') p)) WHERE id = :p"), {"p": film.pid})
+    assert consistency.check_project(film.pid)["pairs"] == first["pairs"] and measured == []
+    with session_scope() as s:                                                           # üçüncü çekimin montajı yenilendi
+        s.execute(text("UPDATE scenes SET final_video_key = (SELECT final_video_key FROM scenes WHERE id = :a) WHERE id = :b"),
+                  {"a": ids[0], "b": ids[2]})
+    third = consistency.check_project(film.pid)
+    assert third["pairs"][0] == first["pairs"][0] and third["pairs"][1] != first["pairs"][1] and 0 < len(measured) < whole
+    queued = []
+    monkeypatch.setattr(tasks.assemble_timeline, "delay", lambda *a: queued.append(a))
+    api.post(f"/api/projects/{film.pid}/assemble?rematch=false")                         # yeniden deneme: renk eşleme turu yok
+    api.post(f"/api/projects/{film.pid}/assemble?rematch=false&kind=draft")
+    api.post(f"/api/projects/{film.pid}/assemble")
+    assert queued == [(film.pid, "final", False), (film.pid, "draft", False), (film.pid,)]
+
+
+def test_the_film_follows_a_renewed_shot_and_a_shot_taken_out(film, api, monkeypatch):
+    """Başka aday seçmek, renk ya da ses değiştirmek çekimin montajını yeniler: film de kendiliğinden yenilenir."""
+    from app.worker import tasks
+    queued = []
+    monkeypatch.setattr(tasks.assemble_timeline, "delay", lambda *a: queued.append(a))
+    monkeypatch.setattr("app.post.pipeline.mux_scene", lambda scene_id: "final/x.mp4")
+    (first, _, _), (second, _, _) = film("red"), film("green")
+    tasks.mux_scene(film.pid, first)
+    assert queued == []                                                                 # ilk film elle birleştirilir
+    assemble(film.pid)
+    tasks.mux_scene(film.pid, first)
+    assert queued == [(film.pid, "final", False)]
+    with session_scope() as s:
+        s.execute(text("UPDATE scenes SET status = 'muxing' WHERE id = :i"), {"i": second})
+    tasks.mux_scene(film.pid, first)
+    assert len(queued) == 1 and film_state.view(film.pid, "final")["waiting"] is True               # öbürü sürüyor
+    with session_scope() as s:
+        s.execute(text("UPDATE scenes SET status = 'done' WHERE id = :i"), {"i": second})
+    tasks.mux_scene(film.pid, second)
+    assert queued[1:] == [(film.pid, "final", False)]
+    r = api.post(f"/api/scenes/{second}/cut", json={"included": False}).json()
+    assert (r["in_cut"], r["stages"]) == (False, ["ASSEMBLE"]) and len(queued) == 3
+
+
+def test_the_clip_cache_drops_the_least_recently_used_files_only(tmp_path, monkeypatch):
+    from app.post import clipcache
+    cache = clipcache.ClipCache(str(tmp_path / "c"), limit=250)
+    make = lambda dst: open(dst, "wb").write(b"x" * 100)                                         # noqa: E731
+    paths = [cache.get([i], make) for i in range(4)]
+    assert cache.prune() == 0 and all(os.path.exists(p) for p in paths)                 # az önce kullanılan silinmez
+    for i, p in enumerate(paths):
+        os.utime(p, (1000 + i, 1000 + i))
+    cache.get([0], lambda dst: pytest.fail("var olan klip yeniden üretildi"))           # kullanım zamanı yenilenir
+    assert cache.prune() >= 2 and [os.path.exists(p) for p in paths] == [True, False, False, True]
+
+
+def test_a_failed_encode_leaves_nothing_in_the_cache(tmp_path):
+    from app.post.clipcache import ClipCache
+    cache = ClipCache(str(tmp_path / "c"))
+
+    def broken(dst):
+        open(dst, "wb").write(b"yarim")
+        raise subprocess.CalledProcessError(1, "ffmpeg")
+
+    with pytest.raises(subprocess.CalledProcessError):
+        cache.get(["a"], broken)
+    assert open(cache.get(["a"], lambda dst: open(dst, "wb").write(b"tam")), "rb").read() == b"tam"

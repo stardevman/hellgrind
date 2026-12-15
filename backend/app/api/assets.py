@@ -329,7 +329,7 @@ async def upload_reference(asset_id: AssetId, request: Request, kind: str = Quer
 def placeholder_reference(asset_id: AssetId, kind: str | None = Query(None), project_id: str | None = Query(None),
                           s: Session = Depends(get_session)):
     """Referans üretir. kind: still (durağan görsel) | turnaround (karakterin dönüş videosu; isteğe bağlı ikinci adım).
-    Ücretli modda varsayılan durağan görseldir: RunPod'da Qwen-Image-2512 (karakter 1328x1328, düz arka plan, tam boy,
+    Ücretli modda varsayılan durağan görseldir: fal.ai'de Qwen-Image-2512 (karakter 1328x1328, düz arka plan, tam boy,
     yüz net; mekân 1664x928). Dönüş videosu MiniMax H3'ten, durağan görselden başlar. Ücretsiz modda prosedürel taslaktır
     (karakterde varsayılan dönüş videosu) ve ücretli karşılığının sanal fiyatı bütçeden düşer."""
     a = asset_or_404(s, asset_id)

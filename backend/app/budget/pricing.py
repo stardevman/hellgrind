@@ -13,69 +13,16 @@ def table(path: str | None = None) -> dict:
         return yaml.safe_load(f)
 
 
-def self_hosted(engine: str, prices: dict | None = None) -> dict | None:
-    """Yönetmenin kendi GPU sunucusunda çalışan motor (ör. vast.ai'de MiniMax H3): saatlik ücret ve video saniyesi başına
-    GPU süresi. Diğer motorlar sağlayıcının video saniyesi fiyatıyla hesaplanır."""
-    return ((prices or table()).get("self_hosted") or {}).get(engine)
-
-
-def serverless(prices: dict | None = None) -> dict | None:
-    """RunPod Serverless (MiniMax H3'ün varsayılan platformu): GPU tipine göre saniye ücreti, video saniyesi başına GPU
-    süresi, ilk kare ve soğuk başlatma süreleri."""
-    return ((prices or table()).get("serverless") or {}).get("runpod")
-
-
-def _runpod(engine: str, prices: dict | None) -> dict | None:
-    if engine != "h3" or settings.h3_platform != "runpod":
-        return None
-    return serverless(prices)
-
-
-def _squash(text: str) -> str:
-    return "".join(ch for ch in (text or "").lower() if ch.isalnum())
-
-
-def runpod_rate(gpu: str | None = None, prices: dict | None = None) -> float:
-    """GPU tipinin saniye ücreti. Ad ya da RunPod havuz kimliği (ADA_32_PRO, BLACKWELL_96) kabul edilir. Bilinmiyorsa
-    uç noktanın birincil GPU tipi (Ayarlar'daki ilk GPU; varsayılan RTX 5090): işler çoğunlukla orada çalışır, ölçülen
-    bedele yakın tahmin. "NVIDIA GeForce RTX 5090" -> "RTX 5090"; "NVIDIA RTX PRO 6000 Blackwell ..." -> "RTX PRO 6000"."""
-    table_ = serverless(prices)
-    rates, pools = table_["per_second"], table_.get("pools") or {}
-    if gpu and gpu in pools:
-        gpu = pools[gpu]
-    for name, rate in sorted(rates.items(), key=lambda kv: -len(kv[0])):
-        if gpu and _squash(name) in _squash(gpu):
-            return float(rate)
-    if gpu is None:
-        chosen = (settings.runpod_gpu_pools or "auto").split(",")[0].strip()
-        primary = chosen if chosen and chosen != "auto" else (settings.runpod_gpu_types or "").split(",")[0].strip()
-        if primary and primary != gpu:
-            for name, rate in rates.items():
-                if _squash(name) == _squash(pools.get(primary, primary)):
-                    return float(rate)
-    return float(max(rates.values()))
-
-
-def render_rows(rp: dict, mode: str | None) -> dict:
-    """H3 koşuluna göre video saniyesi başına GPU saniyesi (t2va FL2VA DiT'iyle çalışır). Eski düz biçim de okunur."""
-    rows = rp["render_seconds"]
-    if rows and all(isinstance(v, dict) for v in rows.values()):
-        return rows.get("ref2va" if mode == "ref2va" else "fl2va") or next(iter(rows.values()))
-    return rows
-
-
-def estimate_runpod(seconds: float, gpu: str | None = None, prices: dict | None = None) -> float:
-    """RunPod worker süresinin bedeli: saniye ücreti × süre (soğuk başlatma ve boşta bekleme dahil, ne kadarsa)."""
-    return round(runpod_rate(gpu, prices) * max(0.0, seconds), 4)
-
-
 # ---------- fal.ai video motorları (MiniMax H3 Max, Seedance 2.5) ----------
 
-FAL_VIDEO_ENGINES = ("h3max", "seedance25", "flux3max")
+FAL_VIDEO_ENGINES = ("h3max", "seedance25", "flux3max", "happywan", "kling4")
 
 
 def fal_video(engine: str, prices: dict | None = None) -> dict | None:
-    return ((prices or table()).get("fal_video") or {}).get(engine)
+    """Planlı video motorunun fiyat satırı: fal.ai motorları `fal_video`, Higgsfield (Kling 4.0, Happy Wan) `higgsfield_video`
+    altında."""
+    prices = prices or table()
+    return (prices.get("fal_video") or {}).get(engine) or (prices.get("higgsfield_video") or {}).get(engine)
 
 
 def h3max_video_tokens(resolution: str, seconds: float, out_seconds: float | None = None, prices: dict | None = None) -> int:
@@ -98,12 +45,15 @@ def h3max_video_tokens(resolution: str, seconds: float, out_seconds: float | Non
 
 
 def h3max_cost(resolution: str, duration_s: float, images: int = 0, prices: dict | None = None, mode: str = "ref",
-               video_seconds: float = 0.0) -> dict:
+               video_seconds: float = 0.0, turbo: bool = False) -> dict:
     """MiniMax H3 Max: istenen süre × saniye ücreti (480P 0,05 / 768P 0,08 / 1080P 0,16) + referans token fazlası (her
     girdi görseli 1.024 token, referans videosu süresine göre (video_tokens tablosu); 4.096 token dahil, fazlası
     0,02 $ / 1000), × billing_factor (ölçülen fatura). Bilinmeyen çözünürlük: en pahalısı."""
     row = fal_video("h3max", prices)
     rates = row.get("per_second_i2v") if mode == "i2v" and row.get("per_second_i2v") else row["per_second"]
+    turbo = bool(turbo) and mode == "i2v" and bool(row.get("per_second_turbo_i2v"))   # Turbo: yalnızca image-to-video
+    if turbo:
+        rates = row["per_second_turbo_i2v"]
     rate = float(rates.get(resolution, max(rates.values())))
     tokens = int(images) * int(row.get("image_tokens", 1024)) if mode != "i2v" else 0   # token fazlası: reference-to-video
     video_tokens = h3max_video_tokens(resolution, video_seconds, duration_s, prices) if mode != "i2v" else 0
@@ -112,7 +62,7 @@ def h3max_cost(resolution: str, duration_s: float, images: int = 0, prices: dict
     base = rate * float(duration_s) + extra_tokens / 1000.0 * float(row.get("extra_per_1k_tokens", 0.02))
     factor = float(row.get("billing_factor", 1.0))
     usd = round(base * factor, 4)
-    return {"engine": "h3max", "mode": mode, "resolution": resolution, "duration_s": float(duration_s), "per_second_usd": rate,
+    return {"engine": "h3max", "turbo": turbo, "mode": mode, "resolution": resolution, "duration_s": float(duration_s), "per_second_usd": rate,
             "images": int(images), "video_seconds": float(video_seconds), "video_tokens": video_tokens,
             "reference_tokens": tokens, "extra_tokens": extra_tokens, "base_usd": round(base, 4),
             "billing_factor": factor, "usd": usd, "reserve_usd": usd, "units": round(usd / 0.05, 2)}
@@ -126,6 +76,20 @@ def flux3max_cost(resolution: str, duration_s: float, prices: dict | None = None
     rate = float(rates.get(resolution, max(rates.values())))
     usd = round(rate * float(duration_s), 4)
     return {"engine": "flux3max", "mode": "i2v", "resolution": resolution, "duration_s": float(duration_s),
+            "per_second_usd": rate, "usd": usd, "reserve_usd": usd}
+
+
+def higgsfield_cost(engine: str, resolution: str, duration_s: float, prices: dict | None = None,
+                    input_video_s: float = 0.0) -> dict:
+    """Higgsfield motorları (Kling 4.0, Happy Wan): istenen video saniyesi × çözünürlüğün saniye ücreti. Happy Wan
+    reference-to-video'da referans videolarının (kukla rehberi) saniyesi de aynı ücretle eklenir (input_video_s; satırda
+    bills_input_video). Bilinmeyen çözünürlük: en pahalısı."""
+    row = fal_video(engine, prices) or {}
+    rates = row.get("per_second") or {}
+    rate = float(rates.get(resolution, max(rates.values())))
+    video_in = float(input_video_s or 0.0) if row.get("bills_input_video") else 0.0
+    usd = round(rate * (float(duration_s) + video_in), 4)
+    return {"engine": engine, "resolution": resolution, "duration_s": float(duration_s), "input_video_s": video_in,
             "per_second_usd": rate, "usd": usd, "reserve_usd": usd}
 
 
@@ -170,13 +134,16 @@ def seedance25_complete_cost(out_seconds: float, prices: dict | None = None) -> 
 
 
 def fal_video_cost(engine: str, resolution: str, duration_s: float, images: int = 0, in_video_seconds: float = 0.0,
-                   prices: dict | None = None, mode: str = "ref", draft: bool = False) -> dict:
+                   prices: dict | None = None, mode: str = "ref", draft: bool = False, turbo: bool = False) -> dict:
     """Çağrıdan önceki tahmin (bütçe kapısı): {"usd", "reserve_usd", ...}. mode: H3 Max uç noktası (i2v | ref);
     draft: Seedance 2.5 taslağı (480p fiyatı)."""
     if engine == "h3max":
-        return h3max_cost(resolution, duration_s, images, prices, mode, video_seconds=in_video_seconds)
+        return h3max_cost(resolution, duration_s, images, prices, mode, video_seconds=in_video_seconds, turbo=turbo)
     if engine == "flux3max":
         return flux3max_cost(resolution, duration_s, prices)
+    if engine in ("happywan", "kling4"):
+        video_in = in_video_seconds if mode == "ref" else 0.0
+        return {**higgsfield_cost(engine, resolution, duration_s, prices, video_in), "mode": mode}
     if engine == "seedance25":
         if draft:
             resolution = (fal_video("seedance25", prices) or {}).get("draft_resolution", "480p")
@@ -221,62 +188,23 @@ def estimate_fal_image(model: str, width: int = 1280, height: int = 704, prices:
 
 def estimate_video(engine: str, resolution: str, duration_s: float, prices: dict | None = None, mode: str | None = None,
                    cold: bool = False) -> float:
-    """mode: H3 koşulu (fl2va | ref2va | t2va). cold: worker soğuk (açılış + model yükleme bu işe eklenir)."""
+    """mode: H3 koşulu (fl2va | ref2va | t2va); cold: eski çağıranlar için, fiyatı değiştirmez."""
     prices = prices or table()
     if engine in FAL_VIDEO_ENGINES and fal_video(engine, prices) is not None:
         from app.engine.fal_plan import billed_seconds, norm_resolution    # tur çözünürlüğü -> motorun değeri
         return fal_video_cost(engine, norm_resolution(engine, resolution), billed_seconds(engine, duration_s),
                               prices=prices)["reserve_usd"]
-    if (rp := _runpod(engine, prices)) is not None:            # birincil GPU tipiyle; işlenen tutar gerçek süreyle
-        rows = render_rows(rp, mode)
-        seconds = rows.get(resolution, max(rows.values())) * duration_s
-        return estimate_runpod(seconds + (float(rp.get("cold_start_seconds", 0)) if cold else 0.0), None, prices)
-    if (hosted := self_hosted(engine, prices)) is not None:
-        rows = hosted["render_seconds"]
-        gpu_seconds = rows.get(resolution, max(rows.values())) * duration_s      # bilinmeyen çözünürlük: en yavaşı
-        return estimate_gpu(engine, gpu_seconds, prices)
     per_engine = prices["video_per_second"][engine]
     per_second = per_engine.get(resolution, max(per_engine.values()))  # bilinmeyen çözünürlük: en pahalısı
     return round(per_second * duration_s, 4)
 
 
-EDIT_MODE_ROWS = {"full": "keyframe_edit_seconds", "medium": "keyframe_edit_medium_seconds",
-                  "lightning": "keyframe_edit_lightning_seconds"}
-EDIT_MODE_SHARE = {"full": 1.0, "medium": 0.5, "lightning": 0.15}   # satırı olmayan eski tablo: tam modun payı
-
-
-def keyframe_seconds(rp: dict, model: str = "qwen", cold: bool = False, edit_mode: str = "full") -> float:
-    """İlk karenin faturalanan worker süresi. model: qwen (Qwen-Image, metinden) ya da qwen_edit (Qwen-Image-Edit-2511,
-    karakter referansından; edit_mode full | medium | lightning, her birinin kendi satırı; tabloda yoksa tam modun payı,
-    o da yoksa Qwen-Image'ınki). Soğuk worker'da açılış + model yükleme farkı eklenir (keyframe_cold_seconds -
-    keyframe_seconds; ikisi de aynı boyda Qwen modelleri)."""
-    warm = float(rp.get("keyframe_seconds", 10))
-    if model == "qwen_edit":
-        mode = edit_mode if edit_mode in EDIT_MODE_ROWS else "full"
-        full = float(rp.get("keyframe_edit_seconds", warm))
-        seconds = float(rp.get(EDIT_MODE_ROWS[mode], full * EDIT_MODE_SHARE[mode]))
-    else:
-        seconds = warm
-    return seconds + (max(0.0, float(rp.get("keyframe_cold_seconds", warm)) - warm) if cold else 0.0)
-
-
 def estimate_keyframe(engine: str = "h3", prices: dict | None = None, cold: bool = False, model: str = "qwen",
                       edit_mode: str = "full", angles: bool = False) -> float:
-    """Tek ilk karenin tahmini bedeli. KEYFRAME_PLATFORM=fal: fal.ai'de Qwen-Image-2512 / Qwen-Image-Edit-2511 (açı
-    LoRA'sıyla /lora), megapiksel başına (kalite modu fiyatı değiştirmez). Değilse H3 platformunda (ComfyUI iş akışıyla);
-    cold: soğuk worker."""
-    if settings.keyframe_platform == "fal" and (prices or table()).get("fal_image"):
-        name = "qwen_image" if model == "qwen" else "qwen_edit_lora" if angles else "qwen_edit"
-        return estimate_fal_image(name, prices=prices)
-    if (rp := _runpod(engine, prices)) is not None:
-        return estimate_runpod(keyframe_seconds(rp, model, cold, edit_mode), None, prices)
-    return estimate_gpu(engine, self_hosted(engine, prices).get("keyframe_seconds", 10), prices)
-
-
-def estimate_gpu(engine: str, gpu_seconds: float, prices: dict | None = None) -> float:
-    """Kendi sunucusunda geçen GPU süresinin bedeli: saatlik ücret × süre. Ücretli modda işlenen tutar budur (sunucunun
-    bildirdiği süreyle); makinenin boşta geçen süresi bütçeye yansımaz."""
-    return round(self_hosted(engine, prices)["gpu_hourly_usd"] / 3600.0 * max(0.0, gpu_seconds), 4)
+    """Tek ilk karenin tahmini bedeli: fal.ai'de Qwen-Image-2512 / Qwen-Image-Edit-2511 (açı LoRA'sıyla /lora),
+    megapiksel başına. engine, cold ve kalite modu: eski çağıranlar için, fiyatı değiştirmez."""
+    name = "qwen_image" if model == "qwen" else "qwen_edit_lora" if angles else "qwen_edit"
+    return estimate_fal_image(name, prices=prices)
 
 
 def estimate_lipsync(duration_s: float, prices: dict | None = None) -> float:
@@ -322,8 +250,7 @@ def estimate_llm(input_tokens: int, output_tokens: int, prices: dict | None = No
 
 # ---------- panelden düzenleme ----------
 
-REQUIRED_ENGINES = ("fal_wan", "seedance", "wan_v2v")      # kodun fiyat sorduğu video motorları
-REQUIRED_SELF_HOSTED = ("h3",)                             # kendi sunucusunda çalışan motorlar (saatlik GPU ücreti)
+REQUIRED_ENGINES = ("fal_wan", "seedance", "wan_v2v", "h3")      # kodun fiyat sorduğu video motorları
 
 
 class PricingError(ValueError):
@@ -355,44 +282,6 @@ def validate_table(text: str) -> dict:
             raise PricingError(f"video_per_second.{engine}: çözünürlük -> fiyat sözlüğü olmalı")
         for res, price in rows.items():
             _positive(price, f"video_per_second.{engine}.{res}")
-    hosted = data.get("self_hosted") or {}
-    if not isinstance(hosted, dict):
-        raise PricingError("self_hosted: motor -> {gpu_hourly_usd, render_seconds} sözlüğü olmalı")
-    for engine in REQUIRED_SELF_HOSTED:
-        if not isinstance(hosted.get(engine), dict):
-            raise PricingError(f"self_hosted.{engine} eksik (gpu_hourly_usd ve render_seconds)")
-    for engine, row in hosted.items():
-        if not isinstance(row, dict):
-            raise PricingError(f"self_hosted.{engine}: gpu_hourly_usd ve render_seconds içeren bir sözlük olmalı")
-        _positive(row.get("gpu_hourly_usd"), f"self_hosted.{engine}.gpu_hourly_usd")
-        seconds = row.get("render_seconds")
-        if not isinstance(seconds, dict) or not seconds:
-            raise PricingError(f"self_hosted.{engine}.render_seconds eksik (çözünürlük: video saniyesi başına GPU saniyesi)")
-        for res, value in seconds.items():
-            _positive(value, f"self_hosted.{engine}.render_seconds.{res}")
-        if "keyframe_seconds" in row:
-            _positive(row["keyframe_seconds"], f"self_hosted.{engine}.keyframe_seconds")
-    rp = (data.get("serverless") or {}).get("runpod")
-    if rp is not None:
-        if not isinstance(rp, dict) or not isinstance(rp.get("per_second"), dict) or not rp["per_second"]:
-            raise PricingError("serverless.runpod.per_second eksik (GPU tipi: saniye ücreti)")
-        for gpu, rate in rp["per_second"].items():
-            _positive(rate, f"serverless.runpod.per_second.{gpu}")
-        seconds = rp.get("render_seconds")
-        if not isinstance(seconds, dict) or not seconds:
-            raise PricingError("serverless.runpod.render_seconds eksik (koşul -> çözünürlük -> video saniyesi başına GPU saniyesi)")
-        for key, value in seconds.items():
-            if isinstance(value, dict):
-                for res, n in value.items():
-                    _positive(n, f"serverless.runpod.render_seconds.{key}.{res}")
-            else:
-                _positive(value, f"serverless.runpod.render_seconds.{key}")
-        for gpu in (rp.get("pools") or {}).values():
-            if gpu not in rp["per_second"]:
-                raise PricingError(f"serverless.runpod.pools: {gpu} için per_second satırı yok")
-        for name in ("keyframe_seconds", "keyframe_cold_seconds", *EDIT_MODE_ROWS.values(), "cold_start_seconds"):
-            if name in rp:
-                _positive(rp[name], f"serverless.runpod.{name}")
     fal = data.get("fal_video") or {}
     if not isinstance(fal, dict):
         raise PricingError("fal_video: motor -> fiyat satırı sözlüğü olmalı")
@@ -412,6 +301,14 @@ def validate_table(text: str) -> dict:
             raise PricingError("fal_video.seedance25: per_1k_tokens ve size gerekli")
         for res, rate in row["per_1k_tokens"].items():
             _positive(rate, f"fal_video.seedance25.per_1k_tokens.{res}")
+    hf = data.get("higgsfield_video") or {}
+    if not isinstance(hf, dict):
+        raise PricingError("higgsfield_video: motor -> fiyat satırı sözlüğü olmalı")
+    for engine, row in hf.items():
+        if not isinstance(row, dict) or not row.get("per_second"):
+            raise PricingError(f"higgsfield_video.{engine}.per_second eksik (çözünürlük: saniye ücreti)")
+        for res, rate in row["per_second"].items():
+            _positive(rate, f"higgsfield_video.{engine}.per_second.{res}")
     for name, rate in (data.get("fal_image") or {}).items():
         _positive(rate, f"fal_image.{name}")
     _positive((data.get("image_per_megapixel") or {}).get("flux_lora"), "image_per_megapixel.flux_lora")

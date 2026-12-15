@@ -33,7 +33,7 @@ export function AssistantButton() {
     <>
       <button type="button" className="pb-btn" aria-label="Asistan" aria-expanded={open} data-tour="assistant"
         aria-current={open ? "page" : undefined} onClick={() => setOpen(!open)}
-        title="Asistan (Claude): projeyi ve çekimleri inceler, sorunları bulur, isteğinle düzeltir. Üreten her eylem için önce izin ister.">
+        title="Asistan: projeyi ve çekimleri inceler, sorunları bulur, isteğinle düzeltir. Üreten her eylem için önce izin ister.">
         <Icon.chat />
       </button>
       {open && <AssistantPanel key={projectId} projectId={projectId} onClose={() => setOpen(false)} />}

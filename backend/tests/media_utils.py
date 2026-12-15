@@ -62,9 +62,10 @@ def make_mixed(path, parts, size="160x90", fps=12):
     return str(path)
 
 
-def pcm(path, rate: int = 16000) -> np.ndarray:
-    """Ses akışı, tek kanal float32 örnekler (-1..1)."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
+def pcm(path, rate: int = 16000, start: float | None = None, seconds: float | None = None) -> np.ndarray:
+    """Ses akışı, tek kanal float32 örnekler (-1..1). start/seconds: oynatıcı gibi dosyada o ana gidip okur."""
+    at = [] if start is None else ["-ss", f"{start:.3f}", "-t", f"{seconds:.3f}"]
+    raw = subprocess.run(["ffmpeg", "-v", "error", *at, "-i", str(path), "-vn", "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, dtype=np.float32)
 

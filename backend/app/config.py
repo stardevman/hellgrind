@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     # Kademe 2 anahtarları: DRY_RUN=1 iken hiçbiri okunmaz
     fal_key: str = ""
+    higgsfield_key: str = ""             # Higgsfield: "KEY_ID:KEY_SECRET" (console.higgsfield.ai)
     anthropic_api_key: str = ""
     elevenlabs_api_key: str = ""
     hermes_model: str = "claude-sonnet-5-5"
@@ -41,6 +42,12 @@ class Settings(BaseSettings):
     # yoksa ya da ücretsiz modda kurallara düşer, planda uyarı) | rules = kural tabanlı istem
     prompt_writer: str = "llm"
     prompt_writer_model: str = "claude-opus-5-5"     # boşsa HERMES_MODEL
+    # Senaryo çevirisi: ücretli modda görüntü modellerine giden Türkçe metinleri Claude İngilizceye çevirir (ANTHROPIC_API_KEY)
+    translation_model: str = "claude-opus-5-5"       # boşsa HERMES_MODEL
+    # Klip yorumu: ücretli modda üretilen her adayın karelerine Claude bakar ve panelde kısa bir yorum yazar
+    # (quality/clip_review.py; proje ayarı clip_review ile kapanır). Ücretli (ANTHROPIC_API_KEY), bütçe rezervasyonundan geçer.
+    review_model: str = "claude-opus-5-5"
+    review_effort: str = "medium"                   # şüpheli anlara ikinci bakış: low | medium | high | xhigh | max
     # Panel asistanı (sağ alttaki Claude sohbeti): proje durumunu, skorları ve kareleri görür, istekle düzeltir. Ücretli
     # (ANTHROPIC_API_KEY); her çağrı bütçe rezervasyonundan geçer. Ücretli eylemleri (yeniden üretim, yeni aday) yalnızca
     # yönetmenin onayıyla başlatır.
@@ -57,6 +64,7 @@ class Settings(BaseSettings):
     # varyantları kullanılmaz. Şemalar: https://fal.ai/api/openapi/queue/openapi.json?endpoint_id=<uç nokta>
     fal_h3max_i2v_endpoint: str = "minimax/h3-max/image-to-video"
     fal_h3max_ref_endpoint: str = "minimax/h3-max/reference-to-video"
+    fal_h3max_turbo_i2v_endpoint: str = "minimax/h3-max-turbo/image-to-video"   # yalnızca image-to-video
     fal_seedance25_i2v_endpoint: str = "bytedance/seedance-2.5/image-to-video"
     fal_seedance25_ref_endpoint: str = "bytedance/seedance-2.5/reference-to-video"
     fal_seedance25_draft_complete_endpoint: str = "bytedance/seedance-2.5/draft/complete"
@@ -64,6 +72,16 @@ class Settings(BaseSettings):
     # motor değildir; yalnızca draft_engine ayarı "flux3max" olan projelerde kullanılır.
     fal_flux3max_i2v_endpoint: str = "blackforestlabs/flux-3-max/image-to-video"
     flux3max_reasoning: str = "low"            # low | high (high: model istemi kendisi genişletir, daha yavaş)
+    # Happy Wan (Alibaba) Higgsfield'da (Aralık 2026; MAGI-2'nin yerine): image-to-video (ilk ve / veya son kare) ve
+    # reference-to-video (en çok 50 görsel, 10 video, 10 ses); 2-45 sn, 480p / 720p / 1080p. Ayrı anahtar (HIGGSFIELD_KEY); fal.ai'ye gitmez. Varsayılan motor
+    # değildir: VIDEO_DRAFT_ENGINE / VIDEO_FINAL_ENGINE ya da projenin draft_engine / final_engine ayarıyla seçilir.
+    # Şemalar: https://open.higgsfield.ai/models/alibaba/happy-wan/<mod>/api-reference
+    higgsfield_happywan_i2v_endpoint: str = "alibaba/happy-wan/image-to-video"
+    higgsfield_happywan_ref_endpoint: str = "alibaba/happy-wan/reference-to-video"
+    # Kling 4.0 Higgsfield'da (Aralık 2026): yalnızca image-to-video (ilk kare zorunlu, son kare isteğe bağlı), 3-30 sn,
+    # 720p / 1080p. Çekimde ya da taslak / final motoru olarak seçilir. fal.ai'de de var, yaklaşık %25 daha pahalı.
+    # Şema: https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video/api-reference
+    higgsfield_kling4_i2v_endpoint: str = "kling-video/v4.0/image-to-video"
     video_draft_engine: str = "h3max"          # taslak: yeni çekimlerin motoru (proje ayarı draft_engine önce gelir)
     video_final_engine: str = "seedance25"     # final: "Seedance 2.5 ile yükselt" (proje ayarı final_engine önce gelir)
     h3max_resolution: str = "480P"             # 480P (varsayılan, test aşaması: en ucuz) | 768P | 1080P
@@ -81,74 +99,23 @@ class Settings(BaseSettings):
     # Sahnenin üretimi: whole_scene (varsayılan) = sahnenin bütün çekimleri tek istekte ("Shot 1 (0-3s) …"), motor
     # sınırını (H3 Max 15 sn, Seedance 2.5 30 sn) aşan sahne çekim sınırlarından parçalara bölünür | per_shot = her çekim ayrı
     scene_render_mode: str = "whole_scene"
-    # Kare çizimi (storyboard ilk karesi, zincir, kesme, referans görselleri): fal (varsayılan; RunPod silindi) | runpod
-    keyframe_platform: str = "fal"
     fal_qwen_image_endpoint: str = "fal-ai/qwen-image-2512"                  # metinden kare (Qwen-Image-2512)
     fal_qwen_edit_endpoint: str = "fal-ai/qwen-image-edit-2511"              # karakter referansından ve zincir kareleri
     fal_qwen_edit_lora_endpoint: str = "fal-ai/qwen-image-edit-2511/lora"    # Multiple Angles LoRA (loras alanıyla)
-    # MiniMax H3: yönetmenin kendi GPU sunucusu (vast.ai). Arka uç SGLang (/v1/videos) ya da ComfyUI (/prompt, /history,
-    # /view; 127.0.0.1'de, SSH tüneli ya da portalın kimlik doğrulamalı vekili üzerinden). Ücretli kilidin anahtarı vast.ai
-    # API anahtarıdır (makineyi o faturalar; boşta durdurma ve otomatik başlatma da onunla yapılır). Portal belirteci
-    # (OPEN_BUTTON_TOKEN ya da WEB_PASSWORD) isteğe bağlıdır: SSH tünelinde gerekmez.
-    # Kendi barındırdığımız MiniMax H3'ün platformu: kapali (varsayılan; RunPod uç noktası ve volume silindi, video fal.ai'de)
-    # | runpod (Serverless, Network Volume) | vast (deneysel). Kapalıyken RunPod/vast.ai'ye hiçbir çağrı yapılmaz.
-    h3_platform: str = "kapali"
-    runpod_api_key: str = ""
-    runpod_endpoint_id: str = ""       # Serverless uç noktası (ComfyUI worker'ı; backend/runpod/worker)
-    runpod_network_volume_id: str = ""
-    runpod_datacenter: str = "CA-MTL-1"   # Network Volume'un veri merkezi; uç nokta yalnızca bu merkezde çalışır
-    runpod_gpu_types: str = "RTX 5090,RTX PRO 6000"
-    runpod_gpu_pools: str = "auto"        # uç noktaya yazılan GPU havuzları: auto (GPU tiplerinden) ya da havuz kimlikleri
-    runpod_idle_timeout_s: int = 60    # worker son işten sonra bu kadar bekler (faturalanır), sonra kapanır
-    runpod_review_idle_s: int = 300    # storyboard şeridi incelemesi: kare işinden sonra geçici boşta bekleme (0: kapalı)
-    runpod_min_balance_usd: float = 10.0   # RunPod bakiyesi bunun altındaysa yeni iş başlamaz
-    runpod_max_pending_jobs: int = 6       # bir projede RunPod'da aynı anda en çok bekleyen/çalışan iş; fazlası yer bekler
-    runpod_workers_max: str = "keep"       # uç noktanın en çok worker'ı: keep (değiştirme) | 1 | 2 | 3
-    # H3 DiT dosyası: fp8_scaled (cu128 torch'lu worker; varsayılan) | int8_convrot (Comfy-Org'un önerisi; cu130 torch ister)
-    h3_unet_variant: str = "fp8_scaled"
-    # Karakterli çekimin ilk karesi: qwen_edit (varsayılan; Qwen-Image-Edit-2511, karakterin onaylı referansından,
-    # edit_keyframe.json) | qwen (Qwen-Image, yalnızca metinden; kimlik kayabilir). Karaktersiz çekim her zaman qwen.
+    # Karakterli çekimin ilk karesi: qwen_edit (varsayılan; Qwen-Image-Edit-2511, karakterin onaylı
+    # referansından) | qwen (Qwen-Image, yalnızca metinden; kimlik kayabilir). Karaktersiz çekim her zaman qwen.
     keyframe_character_provider: str = "qwen_edit"
     qwen_edit_mode: str = "full"        # Qwen-Image-Edit: full (40 adım, cfg 4) | medium (20 adım, cfg 4) | lightning (4, cfg 1)
-    # Qwen-Image-Edit-2511 Multiple Angles LoRA (fal, Apache-2.0): kesmede açı değişimi; dosya volume'da models/loras/
-    qwen_edit_angles: str = "off"       # on: açı değişen kesme karelerinde açılır (dosya yüklenince açın)
+    # Qwen-Image-Edit-2511 Multiple Angles LoRA (fal, Apache-2.0): kesmede açı değişimi
+    qwen_edit_angles: str = "off"       # on: açı değişen kesme karelerinde açılır
     qwen_edit_angles_lora: str = "qwen-image-edit-2511-multiple-angles-lora.safetensors"
     # fal.ai'de aynı LoRA (loras[].path bir URL ister): Hugging Face'teki dosya (Apache-2.0)
     qwen_edit_angles_lora_url: str = ("https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/"
                                       "qwen-image-edit-2511-multiple-angles-lora.safetensors")
     qwen_edit_angles_strength: float = 0.9
     qwen_edit_angles_mode: str = "full"     # açı karesi: full | medium | lightning (Lightning ile uyumu ilk koşuda sınanacak)
-    reference_fal_fallback: bool = False   # referans görseli: Qwen-Image yoksa fal.ai Flux'a düş (FLUX.1 [dev] ticari değil)
     # İlk kareyi karakter referansıyla fal.ai'de çizme kancası: off (varsayılan) | flux_kontext (Qwen'in önüne geçer)
     h3_keyframe_reference: str = "off"
-    vast_api_key: str = ""
-    vast_instance_id: str = ""
-    h3_api_key: str = ""               # portal belirteci (Authorization: Bearer); boşsa gönderilmez
-    h3_backend: str = "comfyui"        # comfyui | sglang (deneysel)
-    h3_endpoint_url: str = ""          # FL2VA (SGLang) ya da ComfyUI adresi
-    h3_ref_endpoint_url: str = ""      # Ref2VA sunucusu (SGLang); ComfyUI'de boşsa aynı adres kullanılır
-    h3_comfy_workflow_dir: str = "/config/comfy"   # ComfyUI iş akışları (API biçimi, yer tutuculu): t2v, i2v, r2v, keyframe
-    h3_model: str = "MiniMaxAI/MiniMax-H3"
-    h3_model_revision: str = ""        # kayda ve klip meta verisine yazılır (ör. "fl2va pruned int8 convrot + turbo v4")
-    h3_steps: int = 9                  # sunucudaki kurulumla aynı olmalı: SGLang turbo LoRA 9 (8 değerlendirme), temel 20-50
-    h3_timeout_s: int = 3600           # tek işin (kuyrukta bekleme dahil) en uzun süresi
-    h3_idle_stop_minutes: int = 10     # kuyruk bu kadar dakika boşsa makine durdurulur (0: kapalı)
-    h3_auto_start: bool = False        # iş gelince durmuş makine başlatılır
-    h3_start_timeout_s: int = 900      # otomatik başlatmada sunucunun hazır olmasının beklendiği en uzun süre
-    h3_allow_nordic: bool = False      # izinli bölgelere Kuzey'i ekle: RunPod EUR-NO-1, EUR-IS-*; vast.ai NO, IS (app/core/regions.py)
-    h3_tls_mode: str = "verify"        # verify | pin (ilk başarılı bağlantıda sertifikayı sabitle; yeni makine) | off
-    # Yedek makine: otomatik başlatma başarısız olursa (durdurulan makinenin GPU'su başkasına kiralanmış olabilir) uygun
-    # bölgelerde aynı GPU tipinde yeni bir teklif bulunur, kiralanır, setup.sh ile kurulur; eski makine silinir.
-    h3_replace_mode: str = "ask"       # off | ask (her zaman sor) | auto (fiyat tavanı altındaysa sormadan kirala)
-    h3_max_dph: float = 0.95           # yeni makinenin saatlik fiyat tavanı ($/sa, vast.ai dph_total)
-    h3_min_ram_gb: int = 128           # ilk gerçek deneme: yalnızca H3 ~94 GB (sayfa önbelleği dahil); Qwen-Image +~30 GB
-    h3_min_disk_gb: int = 200          # H3 int8 FL2VA + Ref2VA + metin kodlayıcı (~75 GB) + görsel modeli (~30 GB) + ortam
-    h3_min_inet_mbps: int = 1000       # modeller ~105 GB: 1 Gbps'te ~15 dk, yavaş bağlantıda saatler
-    h3_gpu_name: str = ""              # boşsa eski makinenin GPU'su (ör. "RTX 5090")
-    h3_box_image: str = "vastai/base-image:@vastai-automatic-tag"
-    h3_setup_script_url: str = ""      # boşsa setup.sh isteğe gömülür (gzip + base64)
-    h3_image_model: str = "qwen-image-2512"   # storyboard ilk karesi: qwen-image-2512 | flux-schnell | none (Apache 2.0)
-    h3_setup_timeout_s: int = 5400     # yeni makinede kurulumun (model indirme dahil) en uzun süresi
     elevenlabs_model: str = "eleven_multilingual_v2"   # eleven_v4 en yenisi; ses anahtarı modele göre ayrılır
     elevenlabs_language: str = "tr"    # language_code (dili sabitler); "auto" = otomatik; Multilingual v2 desteklemez
     # Panelin yazdığı .env (konteynerlere bağlanır). Boşsa panelden ayar düzenleme kapalıdır (testler, CI).
@@ -168,9 +135,6 @@ class Settings(BaseSettings):
     quality_scorer: str = "auto"
     quality_model_dir: str = "/models"
     score_face_weight: float = 0.4   # birleşik skorda yüz kimliğinin payı (yüz görünüyorsa)
-    # Prompt çevirisi (Türkçe -> İngilizce, yerel opus-mt-tr-en, ücretsiz): auto = yalnızca ücretli modda, sağlayıcıya
-    # giden prompt'a; on = her zaman (ücretsiz modda prompt'ları görmek için); off = hiç
-    prompt_translation: str = "auto"
     # Ses denetimi (yerel Duyu-small konuşma tanıma, ücretsiz): auto = model varsa geçici sesler ve yüklenen kayıtlar
     # yazıya dökülüp replik metniyle karşılaştırılır; off = hiç
     voice_check: str = "auto"
@@ -195,7 +159,6 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "seam_mode": "keyframe",       # keyframe: continuous çekimler anahtar karelerle dikilir; exact: N+1'in ilk karesi N'nin
                                    # kazanan klibinin gerçek son karesi (sıralı üretim)
     "seam_crossfade_frames": 0,    # continuous dikişlerde filmde kaç karelik geçiş (0 kapalı; 3-4 önerilir)
-    "audio": "on",                 # off: H3 sesi üretilmez (ses VAE'si yüklenmez, video sessiz); film sesi Hell Grind'den
     "qwen_edit_mode": None,        # karakterli ilk kare: None = Ayarlar'daki QWEN_EDIT_MODE; full | medium | lightning    # kimlik kapısı: yüz beklenen çekimde karakter benzerliği bunun altındaysa havuza giremez
     "excellent_threshold": 0.92,   # tam turda erken durma için "mükemmel" eşiği
     "min_pass_rate": 0.3,          # test turunun geçmesi için gereken oran
@@ -212,6 +175,7 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "lint_strictness": "block",    # üretim öncesi referans kontrolü: off | warn | block
     "asset_min_status": "locked",  # çekimdeki varlıkların ulaşması gereken en az durum (still_approved | motion_tested | locked)
     "require_board_approval": False,   # açıksa storyboard karesi onaylanmadan görüntü üretilmez
+    "lipsync": False,              # dudak senkronu (fal.ai, ücretli): yalnızca yönetmen açarsa (yönetmen kararı 2026-12-05)
     "paid_audio": True,            # false: ücretli modda da ses yereldir (espeak) ve dudak senkronu çağrılmaz
     "draft_engine": None,          # taslak video motoru: None = Ayarlar'daki VIDEO_DRAFT_ENGINE (h3max)
     "final_engine": None,          # final video motoru ("yükselt"): None = Ayarlar'daki VIDEO_FINAL_ENGINE (seedance25)
@@ -220,6 +184,8 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "seedance25_draft": None,      # proje: Seedance 2.5 taslak (480p); None = Ayarlar'daki SEEDANCE25_DRAFT (açık)
     "seedance25_resolution": None, # proje: taslak kapalıyken Seedance çözünürlüğü; None = Ayarlar'daki SEEDANCE25_RESOLUTION
     "flux3max_resolution": None,   # proje: FLUX 3 Max çözünürlüğü (720p | 1080p); None = 720p
+    "kling4_resolution": None,     # proje: Kling 4.0 çözünürlüğü (720p | 1080p); None = 720p
+    "happywan_resolution": None,   # proje: Happy Wan çözünürlüğü (480p | 720p | 1080p); None = 480p
     "on_twos": False,
     "fps_lock": None,              # kare hızı kilidi: None | "23.976" | "24" | "25" (renk aşamasında her çekim bu hıza)
     "voice_first": False,          # ses-önce: sesi kilitlenmemiş sekansta görüntü üretimi başlamaz
@@ -227,6 +193,7 @@ DEFAULT_PROJECT_SETTINGS: dict = {
     "candidate_mode": "single",    # single: çekim başına TEK aday üretilir, kendiliğinden ek aday yok; skor düşükse panel
                                    # yönetmene "yeni aday üreteyim mi?" diye sorar (ek maliyet tahminiyle).
                                    # multi: eski davranış (probe_n/full_n dalgaları, fal_clip_attempts yeniden deneme)
+    "clip_review": True,           # ücretli modda her yeni adayı Claude kontrol eder ve yorum yazar (quality/clip_review.py)
     "fal_clip_attempts": 2,        # fal motorları (H3 Max, Seedance 2.5) çekim başına tek klip üretir; kalite kapısından
                                    # kalırsa en çok bu kadar klip (her biri ayrı ücretli)
 }

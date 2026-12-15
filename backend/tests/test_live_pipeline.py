@@ -55,7 +55,15 @@ def fakes(refined, paid, monkeypatch, tmp_path):
     monkeypatch.setattr("app.live.elevenlabs.tts", tts)
     monkeypatch.setattr("app.live.fal_video.lipsync", lipsync)
     monkeypatch.setattr(settings, "tts_engine", "elevenlabs")
+    lipsync_on(refined[0])                       # dudak senkronu yalnızca yönetmen açınca (varsayılan kapalı)
     return f
+
+
+def lipsync_on(pid, on: bool = True):
+    from app.models import Project
+    with session_scope() as s:
+        p = s.get(Project, pid)
+        p.settings = {**(p.settings or {}), "lipsync": on}
 
 
 def ledger(pid):

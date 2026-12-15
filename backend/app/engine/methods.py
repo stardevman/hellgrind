@@ -218,8 +218,8 @@ def first_frame_clip(base_video: str, frame: str, out: str) -> str:
 
 
 def regenerate_from_frame(variation_id: str, frame: str, out: str) -> str:
-    """Ücretli ilk kare düzeltmesi (Faz 18): düzenlenmiş kare varyasyonun motoruna verilir (MiniMax H3'te ilk kare, fal.ai'de
-    yüklenmiş görsel) ve varyasyonun prompt, seed, çözünürlük ve süresiyle videoya çevrilir (Flux yeniden çağrılmaz).
+    """Ücretli ilk kare düzeltmesi (Faz 18): düzenlenmiş kare varyasyonun motoruna verilir (yüklenmiş görsel) ve
+    varyasyonun prompt, seed, çözünürlük ve süresiyle videoya çevrilir (Flux yeniden çağrılmaz).
     Bedel yalnızca videodur. Kilit rezervasyondan önce çalışır."""
     from app.engine import paid
     from app.engine.providers import GenRequest, get_provider
@@ -236,7 +236,7 @@ def regenerate_from_frame(variation_id: str, frame: str, out: str) -> str:
     def run():
         made = provider.generate(replace(req, image_url=provider.upload(frame)))
         os.replace(made.local_path, out)
-        return made                                     # bedeli (H3: ölçülen GPU süresi) deftere işlensin
+        return made                                     # sağlayıcının bildirdiği bedel deftere işlensin
     paid.call(project_id, provider.estimate(req), f"{engine}:{req.resolution}:revision", provider.key_name, run,
               scene_id=scene_id, variation_id=variation_id)
     return out

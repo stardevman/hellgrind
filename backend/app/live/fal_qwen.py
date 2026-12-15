@@ -1,7 +1,7 @@
-"""ÜCRETLİ: kare çizimi fal.ai'de (KEYFRAME_PLATFORM=fal; RunPod uç noktası silindi). Bu modül testlerde yalnızca sahte
+"""ÜCRETLİ: kare çizimi fal.ai'de. Bu modül testlerde yalnızca sahte
 istemciyle çalışır.
 
-RunPod worker'ındaki ComfyUI iş akışlarının fal karşılıkları; çağıranlar (engine/storyboard.py, engine/references.py)
+Eski ComfyUI iş akışlarının fal karşılıkları; çağıranlar (engine/storyboard.py, engine/references.py)
 ve bütün kapılar (kimlik, kopya, ölçek, renk, çerçeve, sıçrama) değişmez, yalnızca çizimin hedefi değişir:
   keyframe.json (Qwen-Image-2512)            -> fal-ai/qwen-image-2512           0,02 $/MP (yukarı yuvarlanır)
   edit_keyframe.json (Qwen-Image-Edit-2511)  -> fal-ai/qwen-image-edit-2511      0,03 $/MP
@@ -16,7 +16,7 @@ taşımaz (tek görüntünün kamerasını döndürür).
 Adım ayarlarının karşılığı (fal'de Lightning LoRA yok; fiyat adımdan bağımsız, megapiksel başına):
   full      40 adım, guidance 4, acceleration none
   medium    20 adım, guidance 4, acceleration regular
-  lightning 10 adım, guidance 4, acceleration high (hız; RunPod'daki 4 adım cfg 1 Lightning LoRA'sının yerine)
+  lightning 10 adım, guidance 4, acceleration high (hız; ComfyUI'deki 4 adım cfg 1 Lightning LoRA'sının yerine)
 """
 import logging
 import math
@@ -29,7 +29,7 @@ from app.live import fal_queue
 
 log = logging.getLogger("hellgrind.live.fal_qwen")
 
-SIZE = (1280, 704)                   # H3 tuvali: RunPod yolundaki kareyle aynı boy (kapılar ve kırp + iyileştir bunu bekler)
+SIZE = (1280, 704)                   # H3 tuvali: H3 FL2VA'nın beklediği boy (kapılar ve kırp + iyileştir bunu bekler)
 TIMEOUT_S = 300
 QWEN_IMAGE = {"num_inference_steps": 50, "guidance_scale": 4.0, "acceleration": "none"}   # keyframe.json: 50 adım
 EDIT = {"full": {"num_inference_steps": 40, "guidance_scale": 4.0, "acceleration": "none"},
@@ -98,7 +98,7 @@ def keyframe_image(prompt: str, seed: int, project_id: str | None = None, width:
 def edit_keyframe_image(prompt: str, seed: int, references: list[dict], negative: str = "",
                         project_id: str | None = None, mode: str | None = None, angles: dict | None = None,
                         noted: dict | None = None) -> GenResult:
-    """runpod_h3.edit_keyframe_image ile aynı arayüz: references [{"name", "key"}] (image 1..3), mode full | medium |
+    """Arayüz: references [{"name", "key"}] (image 1..3), mode full | medium |
     lightning, angles {"lora", "strength"}. Görseller fal deposuna SHA önbellekli yüklenir."""
     no_image_generation("kare")
     guard("fal_key")

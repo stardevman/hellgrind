@@ -79,6 +79,54 @@ def test_the_qc_report_prints_as_a_pdf():
 
 def test_srt_timecodes():
     assert delivery._srt_tc(3723.456) == "01:02:03,456"
+
+
+# Kurgu ekranında kırpılıp hızlandırılmış çekim: klibin 1. saniyesinden başlar, 2 kat hızlı oynar, filmde 4-6 sn arasındadır
+CROPPED = {"scene_code": "S001_SH01", "in_s": 4.0, "out_s": 6.0, "source_in_s": 1.0, "speed": 2.0}
+
+
+def test_a_shots_sound_follows_its_trim_speed_level_and_mute(tmp_path):
+    """Stem'ler filmde duyulanı izler: çekimin kanalı, kırpılan baş kadar erken ve hız kadar sık gelir."""
+    from app.post.edit import film_offset
+    from app.post.mux import mix_audio
+    from app.post.timeline import shot_input
+    from tests.media_utils import make_tone, pcm, rms
+    tone = make_tone(tmp_path / "ses.wav", 440, 2.0)
+    plain = {"in_s": 4.0, "out_s": 8.0}
+    assert film_offset(plain, 1.5) == 1.5 and film_offset(CROPPED, 2.0) == 0.5
+    a = shot_input(tone, plain, 1.5, -3.0, str(tmp_path))
+    assert (a.path, a.offset_s, a.gain_db, a.duration_s, a.skip_s) == (tone, 1.5, -3.0, None, 0.0)      # ayar yoksa aynen
+    assert shot_input(tone, {**plain, "muted": True}, 0, 0, str(tmp_path)) is None
+    assert shot_input(tone, {**plain, "gain_db": -6.0}, 0, -3.0, str(tmp_path)).gain_db == -9.0
+    b = shot_input(tone, CROPPED, 2.0, 0, str(tmp_path))                               # 2. saniyede başlayan 2 sn'lik ses
+    assert (b.offset_s, b.duration_s, b.skip_s) == (0.5, pytest.approx(1.0, abs=0.03), 0.0)
+    c = shot_input(tone, CROPPED, 0.0, 0, str(tmp_path))                               # başı kırpılan kısımda kalan ses
+    assert (c.offset_s, c.skip_s, c.duration_s) == (0.0, 0.5, pytest.approx(0.5, abs=0.03))
+    assert shot_input(tone, CROPPED, -5.0, 0, str(tmp_path)) is None                   # bütünüyle kırpılmış
+    x = pcm(mix_audio([b], str(tmp_path / "stem.wav"), 2.0), 8000)
+    assert rms(x, 8000, 0.0, 0.45) < 0.001 < 0.02 < rms(x, 8000, 0.6, 1.4) and rms(x, 8000, 1.6, 2.0) < 0.001
+
+
+def test_subtitles_follow_the_trim_and_speed_and_leave_with_a_muted_shot(mk_project, mk_scene):
+    from app.db import session_scope
+    from app.models import AudioTrack
+    pid = mk_project()
+    sid = mk_scene(pid, status="done")
+    with session_scope() as s:
+        s.add_all([AudioTrack(scene_id=sid, kind="dialogue", source="tts", text=t, start_offset_s=at, duration_s=1.0, gain_db=0,
+                              content_hash=t, is_active=True, version=1) for t, at in (("Dur!", 0.0), ("Bekle.", 2.0))])
+    srt = lambda clip: _srt(pid, {"clips": [clip]})                                                  # noqa: E731
+    assert srt({"scene_code": "S001_SH01", "in_s": 4.0, "out_s": 8.0}) == \
+        ["00:00:04,000 --> 00:00:05,000 Dur!", "00:00:06,000 --> 00:00:07,000 Bekle."]
+    assert srt(CROPPED) == ["00:00:04,500 --> 00:00:05,000 Bekle."]                    # ilk replik kırpılan başta kaldı
+    assert srt({**CROPPED, "muted": True}) == []
+
+
+def _srt(pid, cut):
+    from app.db import session_scope
+    with session_scope() as s:
+        blocks = delivery.subtitles(s, pid, cut).strip().split("\n\n")
+    return [" ".join(b.split("\n")[1:]) for b in blocks if b]
     assert delivery.tc(1.52, 25.0) == "00:00:01:13" and delivery.tc(1.5, 24000 / 1001) == "00:00:01:12"
 
 

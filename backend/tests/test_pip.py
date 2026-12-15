@@ -14,7 +14,6 @@ from app.engine import storyboard as sb
 from app.models import Asset, Character, Scene
 from app.quality import gate, scorer
 from tests.test_qwen_edit import edit, edit_runs  # noqa: F401
-from tests.test_runpod import runpod  # noqa: F401
 
 CFG = dict(DEFAULT_PROJECT_SETTINGS)
 NOTE = ("Nora is KNEELING on the dusty ground, holding out her cupped right palm full of grain; the tiny yellow chick "
@@ -55,9 +54,9 @@ def test_the_end_frame_of_an_uploaded_keyframe_keeps_its_framing(edit, mk_projec
         sc = s.get(Scene, codes["S001_SH03"])
         sc.keyframe_key, sc.keyframe_hash = key, "upsha"
     sb.make_board(pid, codes["S001_SH03"])
-    ends = [r for r in edit_runs(edit) if r["input"]["workflow"]["170:151"]["inputs"]["prompt"]
+    ends = [r for r in edit_runs(edit) if r["args"]["prompt"]
             .startswith("Image 1 is the first frame of this shot") and sb.SAME_SIZE_END in
-            r["input"]["workflow"]["170:151"]["inputs"]["prompt"]]
+            r["args"]["prompt"]]
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH03"])
         assert sc.board_method == "upload" and sb.clean_key(sc.board_key)
@@ -154,7 +153,7 @@ def test_the_kneeling_shot_is_composed_from_the_stills_with_the_real_size(edit, 
     pid, codes = _pip_project(edit, mk_project, tmp_path, monkeypatch, [1.2])
     sb.make_board(pid, codes["S001_SH04"])
     run = edit_runs(edit)[-1]
-    prompt = run["input"]["workflow"]["170:151"]["inputs"]["prompt"]
+    prompt = run["args"]["prompt"]
     assert prompt.startswith("Compose a brand-new film frame from scratch; image 1 shows")
     assert "Do not copy the framing, camera, pose or size of any reference image" in prompt
     assert "kneeling" in prompt and "Bolt's real size: tiny, palm-sized" in prompt
@@ -162,13 +161,13 @@ def test_the_kneeling_shot_is_composed_from_the_stills_with_the_real_size(edit, 
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH04"])
         assert sc.board_method == "compose" and sc.board_status != "changes_requested", sc.board_note
-    assert not any(k.startswith("storyboard/") for k in [i["name"] for i in run["input"]["images"]])
+    assert not any(k.startswith("storyboard/") for k in edit.keys(run))
 
 
 def test_a_giant_chick_is_redrawn_and_finally_rejected(edit, mk_project, tmp_path, monkeypatch):  # noqa: F811
     pid, codes = _pip_project(edit, mk_project, tmp_path, monkeypatch, [2.8])
     sb.make_board(pid, codes["S001_SH04"])
-    composed = [r for r in edit_runs(edit) if r["input"]["workflow"]["170:151"]["inputs"]["prompt"].startswith("Compose")]
+    composed = [r for r in edit_runs(edit) if r["args"]["prompt"].startswith("Compose")]
     with session_scope() as s:
         sc = s.get(Scene, codes["S001_SH04"])
     assert len(composed) >= 3 and sc.board_status == "changes_requested"

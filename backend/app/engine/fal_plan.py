@@ -21,6 +21,17 @@ Mod (çekim başına; `scenes.h3_mode` alanı: fl2va = image-to-video, ref2va = 
 - FLUX 3 Max (2026-10-27): YALNIZCA image-to-video. image_url zorunlu, end_image_url, duration TAM SAYI (5-20),
   resolution 720p/1080p, generate_audio, reasoning_level (low/high), aspect_ratio, seed. Referans görseli almaz:
   çekimin başlangıç karesi (yönetmenin yüklediği kare ya da önceki klibin son karesi) şarttır.
+- Happy Wan (Alibaba, Higgsfield'da; 2026-12-07, open.higgsfield.ai API referansı; MAGI-2'nin yerine): ayrı platform
+  (app/live/higgsfield_video), plan ve istem bu modülden. duration TAM SAYI (2-45), resolution 480p/720p/1080p,
+  aspect_ratio, generate_audio, prompt en çok 25.000 karakter; tohum ve negatif istem alanı yok. image-to-video: image_url
+  ve / veya end_image_url (en az biri). reference-to-video: image_urls (en çok 50), video_urls (en çok 10, toplam en çok
+  45 sn), audio_urls (en çok 10); image_url ALMAZ: önceki klibin son karesi Seedance'taki gibi image_urls'ün başına gider.
+  İstemde görsellere atıf sözdizimi belgelenmemiş: H3 Max gibi sıra numarasıyla ("Image 1") yazılır. Fiyat: (referans
+  videolarının saniyesi + istenen süre) × çözünürlüğün saniye ücreti.
+- Kling 4.0 (Higgsfield'da; 2026-12-04, open.higgsfield.ai API referansı ve ücretsiz /estimate ucuyla doğrulandı): hatta
+  YALNIZCA image-to-video. image_url (zorunlu), end_image_url, prompt, duration TAM SAYI (3-30), resolution 720p/1080p.
+  aspect_ratio yok (tuval kareyi izler); ses, tohum ve negatif istem alanı yok: aynı istek her seferinde başka video verir,
+  çıktının sesi model sesi kapalıysa indirilirken silinir.
 """
 import hashlib
 import math
@@ -31,11 +42,17 @@ from dataclasses import dataclass, field
 from app.budget import pricing
 from app.config import project_settings, settings
 
-FAL_ENGINES = ("h3max", "seedance25", "flux3max")
-I2V_ONLY = ("flux3max",)                       # referans görseli almayan, yalnızca başlangıç karesiyle çalışan motorlar
-H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
+# Planlı video motorları: istem, referans, gövde ve maliyet bu modülden. Adı tarihsel: Happy Wan fal.ai'de değil, Higgsfield'da
+# çalışır (platform()); aynı plan, kuru çalıştırma, sahne parçası ve bütçe yolunu kullanır.
+FAL_ENGINES = ("h3max", "seedance25", "flux3max", "happywan", "kling4")
+HIGGSFIELD_ENGINES = ("happywan", "kling4")       # Higgsfield kuyruğunda (HIGGSFIELD_KEY); diğerleri fal.ai'de (FAL_KEY)
+I2V_ONLY = ("flux3max", "kling4")              # referans görseli almayan, yalnızca başlangıç karesiyle çalışan motorlar
+# reference-to-video'su image_url almayan motorlar: önceki klibin son karesi image_urls'ün başında (@Image1 / Image 1)
+FRAME_IN_REFS = ("seedance25", "happywan")
+H3_FAMILY = ("h3", "h3max", "seedance25", "flux3max", "happywan", "kling4")      # aynı kare zinciri ve koşul (görsel özet aynı aileyi görür)
 ENGINE_TR = {"h3max": "MiniMax H3 Max (fal.ai)", "seedance25": "Seedance 2.5 (fal.ai)", "flux3max": "FLUX 3 Max (fal.ai)",
-             "seedance": "Seedance 2.0 fast (fal.ai)", "h3": "MiniMax H3 (RunPod)", "fal_wan": "Wan 2.2 (fal.ai)",
+             "happywan": "Happy Wan (Higgsfield)", "kling4": "Kling 4.0 (Higgsfield)",
+             "seedance": "Seedance 2.0 fast (fal.ai)", "h3": "MiniMax H3 (eski)", "fal_wan": "Wan 2.2 (fal.ai)",
              "higgsfield": "Higgsfield"}
 MODE_TR = {"i2v": "image-to-video", "ref": "reference-to-video"}
 STYLE_SENTENCE = "Render every environment in the same 3D animated style as the characters."
@@ -53,7 +70,18 @@ H3_MAX_REFERENCES = 9                 # reference_image_urls (görsel + video + 
 SEEDANCE_MAX_REFERENCES = 30          # şema: image_urls en çok 30 (görsel + video + ses toplam 50)
 H3_RESOLUTIONS = ("480P", "768P", "1080P")
 SEEDANCE_RESOLUTIONS = ("480p", "720p", "1080p")
-TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600}     # kuyruk + üretim; aşılınca bir kez daha beklenir
+HAPPYWAN_SECONDS = (2, 45)
+HAPPYWAN_RESOLUTIONS = ("480p", "720p", "1080p")
+HAPPYWAN_MAX_REFERENCES = 50          # image_urls en çok 50 (video_urls 10, audio_urls 10)
+HAPPYWAN_MAX_VIDEOS = 10
+HAPPYWAN_MAX_AUDIOS = 10
+HAPPYWAN_PROMPT_LIMIT = 25000
+KLING4_SECONDS = (3, 30)
+KLING4_RESOLUTIONS = ("720p", "1080p")
+# kuyruk + üretim; aşılınca bir kez daha beklenir. Happy Wan'ın süresi henüz ölçülmedi: Kling 4.0'la aynı pay.
+# Kling 4.0: 5 sn'lik 720p klip Higgsfield'de 15 dakika sürdü (2026-12-04); toplam bekleme, açık rezervasyonun iade edildiği
+# 60 dakikanın (killswitch.reap_stale_reservations) hemen altında.
+TIMEOUT_S = {"h3max": 360, "seedance25": 600, "flux3max": 600, "happywan": 1750, "kling4": 1750}
 TYPE_ORDER = {"character": 0, "prop": 1, "location": 2}
 
 
@@ -63,7 +91,18 @@ def tier_of(engine: str, cfg: dict | None = None) -> str:
 
 
 def is_fal(engine: str | None) -> bool:
+    """Planlı video motoru mu (fal.ai ya da Higgsfield; bkz. platform)."""
     return engine in FAL_ENGINES
+
+
+def platform(engine: str | None) -> str:
+    """Motorun çalıştığı servis: "higgsfield" (Kling 4.0, Happy Wan) ya da "fal"."""
+    return "higgsfield" if engine in HIGGSFIELD_ENGINES else "fal"
+
+
+def max_references(engine: str) -> int:
+    """Gönderilebilecek en çok referans görseli (çekim başına yol)."""
+    return {"h3max": H3_MAX_REFERENCES, "happywan": HAPPYWAN_MAX_REFERENCES}.get(engine, SEEDANCE_MAX_REFERENCES)
 
 
 def draft_engine(cfg: dict | None = None) -> str:
@@ -94,17 +133,27 @@ def resolution(engine: str, scene=None, cfg: dict | None = None) -> str:
             if value.upper() in H3_RESOLUTIONS:
                 return value.upper()
         return "480P"
-    if engine == "flux3max":
-        for value in (raw, cfg.get("flux3max_resolution") or ""):
-            if value.lower() in FLUX3_RESOLUTIONS:
+    if engine in ("flux3max", "kling4"):            # ikisi de 720p / 1080p; varsayılan ucuz olanı
+        for value in (raw, cfg.get(f"{engine}_resolution") or ""):
+            if value.lower() in (FLUX3_RESOLUTIONS if engine == "flux3max" else KLING4_RESOLUTIONS):
                 return value.lower()
         return "720p"
+    if engine == "happywan":                        # 480p / 720p / 1080p; varsayılan en ucuzu (H3 Max taslağı gibi)
+        for value in (raw, cfg.get("happywan_resolution") or ""):
+            if value.lower() in HAPPYWAN_RESOLUTIONS:
+                return value.lower()
+        return "480p"
     if draft(engine, scene, cfg):
         return "480p"
     for value in (raw, cfg.get("seedance25_resolution") or "", settings.seedance25_resolution or ""):
         if value.lower() in SEEDANCE_RESOLUTIONS:
             return value.lower()
     return "720p"
+
+
+def turbo(engine: str, scene=None) -> bool:
+    """H3 Max Turbo (çekimin ayarı video_opts.turbo): yalnızca H3 Max ve yalnızca image-to-video istekte kullanılır."""
+    return engine == "h3max" and bool((getattr(scene, "video_opts", None) or {}).get("turbo"))
 
 
 def audio(engine: str, scene=None) -> bool:
@@ -119,7 +168,7 @@ def norm_resolution(engine: str, value: str | None) -> str:
     if engine == "h3max":
         mapped = {"480P": "480P", "720P": "768P", "768P": "768P", "1080P": "1080P"}.get(raw.upper())
         return mapped or resolution(engine)
-    if engine == "flux3max":
+    if engine in ("flux3max", "kling4"):
         mapped = {"480p": "720p", "720p": "720p", "768p": "720p", "1080p": "1080p"}.get(raw.lower())
         return mapped or resolution(engine)
     mapped = {"480p": "480p", "720p": "720p", "768p": "720p", "1080p": "1080p"}.get(raw.lower())
@@ -133,6 +182,10 @@ def request_seconds(engine: str, duration_s: float) -> float | str:
         return round(min(H3_SECONDS[1], max(H3_SECONDS[0], d)), 2)
     if engine == "flux3max":                        # tam sayı 5-20: kısa çekim 5 sn üretilir (fazlası faturada)
         return int(min(FLUX3_SECONDS[1], max(FLUX3_SECONDS[0], math.ceil(d - 1e-6))))
+    if engine == "happywan":                        # tam sayı 2-45
+        return int(min(HAPPYWAN_SECONDS[1], max(HAPPYWAN_SECONDS[0], math.ceil(d - 1e-6))))
+    if engine == "kling4":                          # tam sayı 3-30
+        return int(min(KLING4_SECONDS[1], max(KLING4_SECONDS[0], math.ceil(d - 1e-6))))
     return str(int(min(SEEDANCE_SECONDS[1], max(SEEDANCE_SECONDS[0], math.ceil(d - 1e-6)))))
 
 
@@ -266,8 +319,11 @@ def start_frame(scene, fp: str | None) -> tuple[str | None, str | None]:
     return None, None
 
 
-def choose_mode(scene, frame_key: str | None, frame_source: str | None, refs: list[Ref]) -> tuple[str, str]:
-    """(i2v | ref, Türkçe gerekçe)."""
+def choose_mode(scene, frame_key: str | None, frame_source: str | None, refs: list[Ref],
+                engine: str | None = None) -> tuple[str, str]:
+    """(i2v | ref, Türkçe gerekçe). engine: referans görseli almayan motorda (I2V_ONLY) çekimin seçimi ne olursa olsun i2v."""
+    if engine in I2V_ONLY:
+        return "i2v", f"{ENGINE_TR[engine]} yalnızca image-to-video: başlangıç karesi videonun ilk karesidir."
     explicit = getattr(scene, "h3_mode", None)
     if explicit == "ref2va":
         return "ref", "Yönetmen reference-to-video seçti: karakter, nesne ve mekân referansları gider."
@@ -313,7 +369,7 @@ def build_prompt(engine: str, mode: str, composed, refs: list[Ref], style, names
 
 def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_: str, audio_: bool, seed: int | None,
          image_url: str | None = None, end_image_url: str | None = None, reference_urls=(),
-         draft_: bool = False, audio_urls=(), video_urls=()) -> tuple[str, dict]:
+         draft_: bool = False, audio_urls=(), video_urls=(), turbo_: bool = False) -> tuple[str, dict]:
     """(uç nokta, istek gövdesi). Tipler şemaya uyar (testler OpenAPI tanımıyla doğrular). audio_urls: ses referansı
     (yalnızca reference-to-video; H3 Max reference_audio_urls en çok 3, Seedance 2.5 audio_urls en çok 10). video_urls:
     hareket referansı (kukla rehberi; yalnızca reference-to-video; H3 Max reference_video_urls en çok 3, Seedance 2.5
@@ -327,8 +383,8 @@ def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_:
                 "duration": seconds, "resolution": resolution_}
         if seed is not None:
             args["seed"] = int(seed)
-        if mode == "i2v":
-            endpoint = settings.fal_h3max_i2v_endpoint
+        if mode == "i2v":                           # Turbo: aynı şema, yarı fiyat (yalnızca image-to-video)
+            endpoint = settings.fal_h3max_turbo_i2v_endpoint if turbo_ else settings.fal_h3max_i2v_endpoint
             if image_url:
                 args["image_url"] = image_url
             if end_image_url:
@@ -355,6 +411,30 @@ def body(engine: str, mode: str, *, prompt: str, duration_s: float, resolution_:
         if seed is not None:
             args["seed"] = int(seed)
         return settings.fal_flux3max_i2v_endpoint, args
+    if engine == "kling4":                              # Higgsfield; oran, ses, tohum ve negatif istem alanı yok
+        args = {"prompt": prompt, "duration": seconds, "resolution": resolution_}
+        if image_url:
+            args["image_url"] = image_url
+        if end_image_url:
+            args["end_image_url"] = end_image_url
+        return settings.higgsfield_kling4_i2v_endpoint, args
+    if engine == "happywan":                            # Higgsfield; tohum ve negatif istem alanı yok
+        args = {"prompt": prompt[:HAPPYWAN_PROMPT_LIMIT], "duration": seconds,
+                "resolution": norm_resolution(engine, resolution_), "aspect_ratio": "16:9",
+                "generate_audio": bool(audio_)}
+        if mode == "i2v":
+            if image_url:
+                args["image_url"] = image_url
+            if end_image_url:
+                args["end_image_url"] = end_image_url
+            return settings.higgsfield_happywan_i2v_endpoint, args
+        if refs:                                        # image_url alanı yok: son kare çağıranca image_urls'ün başında
+            args["image_urls"] = refs[:HAPPYWAN_MAX_REFERENCES]
+        if videos:
+            args["video_urls"] = videos[:HAPPYWAN_MAX_VIDEOS]
+        if sounds:
+            args["audio_urls"] = sounds[:HAPPYWAN_MAX_AUDIOS]
+        return settings.higgsfield_happywan_ref_endpoint, args
     if engine != "seedance25":
         raise ValueError(f"fal planı yalnızca {', '.join(FAL_ENGINES)} içindir: {engine}")
     args = {"prompt": prompt, "duration": seconds, "resolution": resolution_, "generate_audio": bool(audio_)}
@@ -388,12 +468,12 @@ def images_in(args: dict) -> int:
 
 
 def cost(engine: str, resolution_: str, duration_s: float, images: int = 0, mode: str = "ref",
-         draft_: bool = False, video_s: float = 0.0) -> dict:
+         draft_: bool = False, video_s: float = 0.0, turbo_: bool = False) -> dict:
     """Uç noktaya göre tahmin: H3 Max image-to-video ve reference-to-video ayrı fiyatlı; Seedance taslağı 480p. video_s:
     referans videosunun (kukla rehberi) süresi: H3 Max'te token, Seedance'ta girdi saniyesi olarak eklenir."""
     return pricing.fal_video_cost(engine, norm_resolution(engine, resolution_), billed_seconds(engine, duration_s),
                                   images=images, in_video_seconds=video_s if mode == "ref" else 0.0, mode=mode,
-                                  draft=draft_)
+                                  draft=draft_, turbo=turbo_ and engine == "h3max" and mode == "i2v")
 
 
 def sha256_of(path: str) -> str:
@@ -422,9 +502,13 @@ class ScenePlan:
     cost: dict = field(default_factory=dict)
     unmapped: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    turbo: bool = False                 # H3 Max Turbo ile üretilecek
+    turbo_available: bool = False       # H3 Max image-to-video: Turbo seçilebilir
 
     def as_dict(self) -> dict:
-        return {"engine": self.engine, "engine_label": ENGINE_TR.get(self.engine, self.engine), "mode": self.mode,
+        label = "MiniMax H3 Max Turbo (fal.ai)" if self.turbo else ENGINE_TR.get(self.engine, self.engine)
+        return {"engine": self.engine, "engine_label": label, "turbo": self.turbo,
+                "turbo_available": self.turbo_available, "mode": self.mode,
                 "mode_label": MODE_TR[self.mode], "reason": self.reason, "endpoint": self.endpoint, "body": self.body,
                 "uploads": self.uploads, "references": [r.as_dict(self.engine) for r in self.refs],
                 "resolution": self.resolution, "audio": self.audio, "duration": self.body.get("duration"),
@@ -454,12 +538,9 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     style = bible.active(s, scene.project_id)
     version = style.version if style else None
     fp = visual_fingerprint(scene, chars, assets, version)
-    refs = references(scene, chars, assets, strict_refs(cfg),
-                      H3_MAX_REFERENCES if engine == "h3max" else SEEDANCE_MAX_REFERENCES)
+    refs = references(scene, chars, assets, strict_refs(cfg), max_references(engine))
     frame_key, frame_source = start_frame(scene, fp)
-    mode, reason = choose_mode(scene, frame_key, frame_source, refs)
-    if engine in I2V_ONLY:
-        mode, reason = "i2v", f"{ENGINE_TR[engine]} yalnızca image-to-video: başlangıç karesi videonun ilk karesidir."
+    mode, reason = choose_mode(scene, frame_key, frame_source, refs, engine)
     notes = []
     if mode == "i2v" and not frame_key:
         from app.engine.iteration import keyframe_of
@@ -474,13 +555,15 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     names = [ch.name for ch in chars] + [a.name for a in assets if a.type == "character"]
     prompt, unmapped = build_prompt(engine, mode, composed, refs, style, names)
     res, snd, drf = resolution(engine, scene, cfg), audio(engine, scene), draft(engine, scene, cfg)
+    tb = turbo(engine, scene) and mode == "i2v"
     if seed is None:                                           # üretimin ilk klibinin tohumu (iteration.run_one)
         seed = seed_for(str(scene.id), fp, tier_of(engine, cfg), 0, 0,
                         *([scene.prompt_revision] if scene.prompt_revision else []))
     endpoint, args = body(engine, mode, prompt=prompt, duration_s=scene.duration_s, resolution_=res, audio_=snd,
                           seed=seed, image_url=local_url(frame_key) if frame_key else None,
                           end_image_url=local_url(end_key) if end_key else None,
-                          reference_urls=[local_url(r.key) for r in refs] if mode == "ref" else (), draft_=drf)
+                          reference_urls=[local_url(r.key) for r in refs] if mode == "ref" else (), draft_=drf,
+                          turbo_=tb)
     uploads = []
     for name, key in (("image_url", frame_key), ("end_image_url", end_key)):
         if key and args.get(name):
@@ -488,11 +571,12 @@ def scene_plan(s, scene, engine: str | None = None, seed: int | None = None, wit
     for i, r in enumerate(refs if mode == "ref" else [], start=1):
         uploads.append(_upload_row(f"{'reference_image_urls' if engine == 'h3max' else 'image_urls'}[{i - 1}]",
                                    r.key, with_sha))
-    if engine in ("seedance25", *I2V_ONLY) and mode == "i2v" and not args.get("image_url"):
+    if engine in ("seedance25", "happywan", *I2V_ONLY) and mode == "i2v" and not args.get("image_url"):
         notes.append(f"{ENGINE_TR[engine]} image-to-video başlangıç karesi ister (image_url zorunlu).")
     return ScenePlan(engine=engine, mode=mode, reason=reason, endpoint=endpoint, body=args, uploads=uploads, refs=refs,
                      frame_key=frame_key, end_key=end_key, resolution=res, audio=snd,
-                     cost=cost(engine, res, scene.duration_s, images_in(args), mode, drf), unmapped=unmapped, notes=notes)
+                     cost=cost(engine, res, scene.duration_s, images_in(args), mode, drf, turbo_=tb), unmapped=unmapped,
+                     notes=notes, turbo=tb, turbo_available=engine == "h3max" and mode == "i2v")
 
 
 def _upload_row(field_name: str, key: str, with_sha: bool) -> dict:

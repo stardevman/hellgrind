@@ -4,6 +4,8 @@ doğrulanır."""
 import sys
 import time
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
@@ -19,7 +21,7 @@ from tests.test_reference_mode import _winner, nora, plan_for, ref_defaults  # n
 
 # ---------- fiyatlar ----------
 
-@pytest.mark.parametrize("res, i2v, ref", [("480P", 0.035, 0.05), ("768P", 0.056, 0.08), ("1080P", 0.112, 0.16)])
+@pytest.mark.parametrize("res, i2v, ref", [("480P", 0.05, 0.05), ("768P", 0.08, 0.08), ("1080P", 0.16, 0.16)])
 def test_h3max_prices_differ_by_endpoint(res, i2v, ref):
     assert pricing.h3max_cost(res, 10, mode="i2v")["base_usd"] == pytest.approx(10 * i2v)
     assert pricing.h3max_cost(res, 10, mode="ref")["base_usd"] == pytest.approx(10 * ref)
@@ -29,7 +31,7 @@ def test_h3max_prices_differ_by_endpoint(res, i2v, ref):
 
 
 def test_the_plan_prices_h3max_by_its_endpoint():
-    assert fal_plan.cost("h3max", "480P", 10, 1, "i2v")["usd"] == pytest.approx(0.35 * 1.05, abs=1e-4)
+    assert fal_plan.cost("h3max", "480P", 10, 1, "i2v")["usd"] == pytest.approx(0.5 * 1.05, abs=1e-4)
     assert fal_plan.cost("h3max", "480P", 10, 4, "ref")["usd"] == pytest.approx(0.5 * 1.05, abs=1e-4)
 
 
@@ -193,6 +195,100 @@ def test_upscale_is_a_new_variation_and_colour_matching_is_redone_after_it(seeda
         assert sc.grade_auto == {"pending": True} and sc.grade == {}             # eşleme upscale'den sonra yeniden
     chain = [st for _, s_, st in dispatched if s_ == sid][-1]
     assert "VISUAL" not in chain and chain[-1] == "MUX" and "LIPSYNC" in chain
+
+
+def test_upscale_uses_the_corrected_clip_and_leaves_ready_1080p_clips_alone(seedance_draft, api, monkeypatch, tmp_path):
+    from app import storage
+    from app.models import Revision
+    from tests.media_utils import make_video
+    pid, ids = seedance_draft
+    fixed_key, logo_key = f"revisions/{ids['S001_SH01']}/r1.mp4", f"external/{ids['S001_SH03']}/logo.mp4"
+    storage.put_file(str(make_video(tmp_path / "r1.mp4", seconds=2.0)), fixed_key)
+    storage.put_file(str(make_video(tmp_path / "logo.mp4", seconds=1.0, size="1920x1080")), logo_key)
+    with session_scope() as s:
+        v = s.scalar(select(Variation).where(Variation.scene_id == ids["S001_SH01"], Variation.refined_rank == 1))
+        rev = Revision(variation_id=v.id, scene_id=v.scene_id, version=1, kind="video", source_key=fixed_key, video_key=fixed_key, content_hash="x")
+        s.add(rev)
+        s.flush()
+        v.revision_id = rev.id
+        logo = s.scalar(select(Variation).where(Variation.scene_id == ids["S001_SH03"], Variation.refined_rank == 1))
+        logo.video_key, logo.params = logo_key, {"source": "external"}
+    plan = api.post(f"/api/projects/{pid}/upscale?dry_run=true").json()
+    assert [i["scene_code"] for i in plan["items"]] == ["S001_SH01", "S001_SH02"]
+    used, scale = [], finishing.scale_local
+    monkeypatch.setattr(finishing, "scale_local", lambda src, dst, fps=None: used.append(finishing.probe(src)["duration_s"]) or scale(src, dst, fps))
+    assert api.post(f"/api/scenes/{ids['S001_SH01']}/upscale").status_code == 200
+    assert used == [pytest.approx(2.0, abs=0.1)]                     # elle düzeltilmiş klip, ilk üretim değil
+
+
+def test_chosen_sequences_are_upscaled_once(seedance_draft, api, monkeypatch):
+    from app.models import Sequence
+    from app.worker import tasks
+    pid, ids = seedance_draft
+    with session_scope() as s:
+        first = s.get(Scene, ids["S001_SH01"]).sequence_id
+        other = Sequence(project_id=pid, code="SEQ09", title="Öbür", seq_order=9, status="active", settings={})
+        s.add(other)
+        s.flush()
+        s.get(Scene, ids["S001_SH03"]).sequence_id, other_id = other.id, str(other.id)
+    sent = []
+    monkeypatch.setattr(tasks.upscale_clip, "delay", lambda *a: sent.append(a[1]))
+    plan = api.post(f"/api/projects/{pid}/upscale?dry_run=true").json()
+    assert {i["sequence_id"] for i in plan["items"]} == {str(first) if first else None, other_id}
+    one = api.post(f"/api/projects/{pid}/upscale?dry_run=true&sequences={other_id}").json()
+    assert [i["scene_code"] for i in one["items"]] == ["S001_SH03"] and one["running"] == []
+    assert api.post(f"/api/projects/{pid}/upscale?sequences={uuid.uuid4()}").status_code == 422
+    r = api.post(f"/api/projects/{pid}/upscale?sequences={other_id}&expected_usd={one['total_usd']}")
+    assert r.status_code == 200 and sent == [ids["S001_SH03"]]
+    again = api.post(f"/api/projects/{pid}/upscale?dry_run=true&sequences={other_id}").json()   # kuyruktaki ikinci kez ödenmez
+    assert again["items"] == [] and [x["scene_code"] for x in again["running"]] == ["S001_SH03"]
+    assert api.post(f"/api/projects/{pid}/upscale?sequences={other_id}").status_code == 409
+    finishing.clear_running(one["items"][0]["variation_id"])
+
+
+def test_a_shot_being_upscaled_keeps_its_clip_and_a_later_choice_wins(seedance_draft, api, monkeypatch):
+    from app.worker import tasks
+    pid, ids = seedance_draft
+    sid = ids["S001_SH02"]
+    held = []
+    monkeypatch.setattr(tasks.upscale_clip, "delay", lambda p, s_, v, e=None, b=False: held.append((p, v, e, b)))
+    plan = api.post(f"/api/scenes/{sid}/upscale?dry_run=true").json()
+    assert api.post(f"/api/scenes/{sid}/upscale?expected_usd={plan['total_usd']}").status_code == 200
+    assert api.get(f"/api/projects/{pid}/overview").json()["scenes"][1]["upscaling"] is True
+    with session_scope() as s:
+        win = s.scalar(select(Variation).where(Variation.scene_id == sid, Variation.refined_rank == 1))
+        copy = Variation(scene_id=sid, tier=win.tier, wave_no=0, engine=win.engine, seed=1, prompt_revision=0, status="passed",
+                         video_key=win.video_key, keyframe_key=win.keyframe_key, params={})       # yönetmenin seçebileceği ikinci aday
+        s.add(copy)
+        s.flush()
+        other, winner = copy.id, win.id
+    for call in (lambda: api.post(f"/api/scenes/{sid}/render?force_visual=true"),
+                 lambda: api.post(f"/api/scenes/{sid}/promote/{other}?override=true"),
+                 lambda: api.post(f"/api/variations/{winner}/revisions/active", json={"revision_id": None})):
+        r = call()
+        assert r.status_code == 409 and "büyütülüyor" in r.json()["detail"]
+    # yine de bir şekilde başka bir klip filme girdiyse (ör. eski sürüm), biten upscale onu ezmez
+    from app.quality import gate
+    gate.set_single_winner(sid, str(other), {})
+    p, v, e, b = held[0]
+    finishing.run_upscale(p, v, e, b)
+    with session_scope() as s:
+        now = s.scalar(select(Variation).where(Variation.scene_id == sid, Variation.refined_rank == 1))
+        assert str(now.id) == str(other)
+        assert s.scalar(select(Variation.id).where(Variation.scene_id == sid, Variation.params["upscaled_from"].astext == str(v)))
+    assert api.get(f"/api/projects/{pid}/overview").json()["scenes"][1]["upscaling"] is False
+
+
+def test_a_failed_upscale_frees_the_shot(seedance_draft, api, monkeypatch):
+    pid, ids = seedance_draft
+    sid = ids["S001_SH01"]
+    with session_scope() as s:
+        vid = str(s.scalar(select(Variation.id).where(Variation.scene_id == sid, Variation.refined_rank == 1)))
+    finishing.mark_running([vid])
+    monkeypatch.setattr(finishing, "scale_local", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("bozuk")))
+    with pytest.raises(RuntimeError):
+        finishing.run_upscale(pid, vid)
+    assert finishing.running([vid]) == set()
 
 
 def test_whole_film_upscale_reassembles_only_after_the_last_mux(seedance_draft, api, monkeypatch):

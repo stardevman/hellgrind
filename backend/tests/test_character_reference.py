@@ -1,5 +1,5 @@
 """Karakter referansıyla üretim: karakterin durağan görseli varsa fal yolunda (Seedance) ücretli ilk kare ve storyboard
-karesi Flux Kontext ile o görselden çizilir; MiniMax H3 yolunda görseller Ref2VA sunucusuna referans olarak gider. Ayrıca
+karesi Flux Kontext ile o görselden çizilir. Ayrıca
 denemede ses yereldir ve dudak senkronu çağrılmaz (`paid_audio`); fal.ai anahtarı yoksa da çağrılmaz.
 
 Sahte fal ile, gerçek veritabanı, nesne deposu ve FFmpeg ile. Hiçbir test gerçek servise istek göndermez.
@@ -132,7 +132,8 @@ def test_a_shot_without_the_character_still_uses_flux(api, sample_scene, studio,
 def refine(pid, sid):
     run_tiered_generation(pid, sid)
     with session_scope() as s:
-        assert s.get(Scene, sid).status == "refined"
+        sc = s.get(Scene, sid)
+        assert sc.status == "refined", (sc.board_note, sc.last_error)
 
 
 def test_without_paid_audio_a_dialogue_shot_is_voiced_locally_and_never_lip_synced(sample_scene, studio, monkeypatch):
@@ -161,38 +162,25 @@ def test_with_paid_audio_the_same_shot_is_lip_synced_on_fal(sample_scene, studio
     go_paid(monkeypatch)
     fake_scorer(monkeypatch)
     refine(pid, sid)
+    key = pipeline.voice_and_lipsync(sid)                           # varsayılan: yönetmen açmadı, fal çağrılmaz
+    assert key.endswith("_unsynced.mp4") and fal_video.LIPSYNC not in [app for app, _, _ in studio.calls]
+    from app.models import Project, Scene
+    with session_scope() as s:
+        p = s.get(Project, pid)
+        p.settings = {**(p.settings or {}), "lipsync": True}
+        s.get(Scene, sid).lipsync_video_key = None
     key = pipeline.voice_and_lipsync(sid)
     assert not key.endswith("_unsynced.mp4") and fal_video.LIPSYNC in [app for app, _, _ in studio.calls]
 
 
-def test_an_h3_shot_without_a_fal_key_is_never_lip_synced(sample_scene, studio, h3, give_keyframe, monkeypatch):
+def test_a_shot_without_a_fal_key_is_never_lip_synced(sample_scene, studio, monkeypatch):
     pid, codes = sample_scene(probe_n=1, full_n=1, wave_size=1, refined_k=1, max_correction_rounds=0)
     sid = codes["S002_SH01"]
-    give_keyframe(sid)                                             # FL2VA: yönetmenin ilk karesi (fal.ai yok)
-    monkeypatch.setattr(settings, "fal_key", "")                  # yalnızca MiniMax H3: fal.ai isteğe bağlı
-    fake_scorer(monkeypatch)
-    refine(pid, sid)
+    refine(pid, sid)                                               # klip hazır (ücretsiz modda çizildi)
+    go_paid(monkeypatch)
+    monkeypatch.setattr(settings, "fal_key", "")
     key = pipeline.voice_and_lipsync(sid)
-    assert key.endswith("_unsynced.mp4") and storage.exists(key) and studio.calls == []
-    assert len(h3.submits) == 2 and commits(pid, "fal:") == []
-
-
-def test_h3_ref2va_sends_the_character_reference_set_when_chosen(api, sample_scene, h3, monkeypatch, tmp_path):
-    pid, codes = sample_scene(probe_n=1, full_n=1, wave_size=1, refined_k=1, max_correction_rounds=0)
-    sid = codes["S002_SH01"]                                       # köprü: Kerem ve Ayşe
-    with session_scope() as s:
-        s.get(Scene, sid).h3_mode = "ref2va"                       # yönetmen denetçiden seçti
-    monkeypatch.setattr(settings, "dry_run", True)
-    give_still(api, pid, "Kerem", tmp_path)
-    monkeypatch.setattr(settings, "dry_run", False)
-    monkeypatch.setattr(settings, "h3_ref_endpoint_url", "https://h3-ref.test")
-    fake_scorer(monkeypatch)
-    refine(pid, sid)
-    assert h3.hosts == ["https://h3-ref.test"] * 2 and {j["task"] for j in h3.submits} == {"ref2va"}
-    for job in h3.submits:
-        (ref,) = job["conditions"]
-        assert ref["role"] == "reference" and ref["uri"].startswith("data:image/jpeg;base64,")
-        assert job["prompt"].startswith("Character references: <Picture 1> shows Kerem.")
+    assert key.endswith("_unsynced.mp4") and storage.exists(key) and studio.calls == [] and commits(pid, "fal:") == []
 
 
 def test_paid_audio_is_a_validated_project_setting(api):

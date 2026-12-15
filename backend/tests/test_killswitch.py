@@ -100,6 +100,18 @@ def test_soft_limit_ratio_comes_from_project_settings(mk_project):
     assert ks.is_soft_limited(pid)
 
 
+def test_raising_the_budget_ends_the_soft_limit(api, mk_project):
+    """Uyarı yalnızca "Üretime devam et" ile kalkıyordu: bütçe artırılınca da kalkmalı, düşürülünce gelmeli."""
+    pid = mk_project(limit=10)
+    rid = ks.reserve(pid, 8.5, "fal_wan:720p")
+    ks.commit(pid, rid, 8.5, 8.5, "fal_wan:720p")
+    assert ks.is_soft_limited(pid)
+    assert api.patch(f"/api/projects/{pid}", json={"budget_limit_usd": 30}).json()["soft_limited"] is False
+    assert api.patch(f"/api/projects/{pid}", json={"settings": {"soft_budget_ratio": 0.2}}).json()["soft_limited"] is True
+    assert api.patch(f"/api/projects/{pid}", json={"settings": {"soft_budget_ratio": 0.8}}).json()["soft_limited"] is False
+    assert api.patch(f"/api/projects/{pid}", json={"budget_limit_usd": 9}).json()["soft_limited"] is True
+
+
 def test_commit_reaching_limit_freezes_project(mk_project):
     pid = mk_project(limit=10)
     rid = ks.reserve(pid, 10, "fal_wan:720p")

@@ -4,6 +4,8 @@ Görev gövdeleri iş modüllerini (engine, post) görev içinde yükler: worker
 bu modül, onlardan bağımsız test edilebilir.
 """
 import logging
+import re
+import subprocess
 import traceback
 
 from app.budget import consent, killswitch
@@ -41,8 +43,7 @@ DELIVERIES = "hg:deliveries:{}"
 
 def _delivery(task, project_id: str, scene_id: str) -> int:
     """Görevin kaçıncı teslimi. Celery acks_late + reject_on_worker_lost: worker süreci öldürülürse (ör. bellek: SIGKILL)
-    görev baştan çalışır. Yeniden teslimde önceki denemenin kapanmamış rezervasyonları iade edilir (RunPod işi sürüyorsa
-    yeni deneme aynı işi bekler ve kendi rezervasyonunu alır)."""
+    görev baştan çalışır. Yeniden teslimde önceki denemenin kapanmamış rezervasyonları iade edilir."""
     task_id = getattr(task.request, "id", None)
     if not task_id:
         return 1
@@ -68,7 +69,8 @@ def _guard(task, project_id: str, scene_id: str, work):
     if killswitch.is_frozen(project_id):
         _set_status(scene_id, "frozen")
         return "frozen"
-    if _status(scene_id) == "awaiting_consent":        # izin bekleyen çekimde zincirin sonraki aşamaları çalışmaz
+    before = _status(scene_id)
+    if before == "awaiting_consent":                    # izin bekleyen çekimde zincirin sonraki aşamaları çalışmaz
         return "skip (izin bekleniyor)"
     if _delivery(task, project_id, scene_id) > MAX_DELIVERIES:      # süreç her seferinde öldürülüyor: döngüyü kes
         note = (f"Görev {MAX_DELIVERIES} kez yarıda kesildi (worker süreci sonlandı; bellek yetersiz olabilir). Döngüyü "
@@ -80,7 +82,7 @@ def _guard(task, project_id: str, scene_id: str, work):
     try:
         return work()
     except consent.ConsentRequired as e:                 # ücretli ek işlem izin bekliyor: çağrı yapılmadı
-        consent.set_resume(e.request["id"], consent.resume_for_task(task, scene_id))
+        consent.set_resume(e.request["id"], consent.resume_for_task(task, scene_id), before)
         _set_status(scene_id, "awaiting_consent", str(e))
         return "awaiting_consent"
     except killswitch.ProjectFrozen:
@@ -111,6 +113,10 @@ def storyboard_scene(self, project_id: str, scene_id: str, standalone: bool = Fa
         result = _guard(self, project_id, scene_id, work)
         ok = result != "frozen"
         return result
+    except Exception:
+        if not batch:                   # zincirin görüntü görevi artık çalışmaz (toplu dağıtımda batch_done bırakır)
+            release_dispatch(scene_id)
+        raise
     finally:
         if batch:
             from app.worker.dispatch import batch_done
@@ -130,17 +136,18 @@ def end_board_scene(self, project_id: str, scene_id: str):
 def generate_scene(self, project_id: str, scene_id: str, mode: str = "full", batch: str | None = None):
     """batch: model gruplu toplu dağıtımın parçası; bitince (başarılı ya da değil) bariyere haber verir, grubun son işi
     bitince sıradaki model grubu kuyruğa girer."""
-    release_dispatch(scene_id)          # kuyruk aralığı bitti: sahne artık durum ve görev kaydıyla korunur
-
     def work():
         from app.engine.iteration import run_tiered_generation
-        return run_tiered_generation(project_id, scene_id, mode)
+        from app.quality.clip_review import watch
+        with watch(project_id):                  # oluşan adaylar görev bitince Claude'un yorumu için sıraya girer
+            return run_tiered_generation(project_id, scene_id, mode)
     ok = False
     try:
         result = _guard(self, project_id, scene_id, work)
         ok = result != "frozen"
         return result
     finally:
+        release_dispatch(scene_id)      # görev bitti: yeni üretim istenebilir
         if batch:
             from app.worker.dispatch import batch_done
             batch_done(batch, scene_id, ok)
@@ -149,23 +156,36 @@ def generate_scene(self, project_id: str, scene_id: str, mode: str = "full", bat
 @celery.task(bind=True, name="hg.override_full")
 def override_full(self, project_id: str, scene_id: str, variation_id: str):
     """Yönetmen seçimi: seçilen adayın seed'iyle tam tur klibi (iteration.run_override_full)."""
-    release_dispatch(scene_id)
-
     def work():
         from app.engine.iteration import run_override_full
-        return run_override_full(project_id, scene_id, variation_id)
-    return _guard(self, project_id, scene_id, work)
+        from app.quality.clip_review import watch
+        with watch(project_id):
+            return run_override_full(project_id, scene_id, variation_id)
+    try:
+        return _guard(self, project_id, scene_id, work)
+    finally:
+        release_dispatch(scene_id)
 
 
 @celery.task(bind=True, name="hg.more_candidates")
 def more_candidates(self, project_id: str, scene_id: str, n: int):
     """Yönetmenin onayladığı n yeni aday (engine/candidates.run_more); en iyisi kurguya girer, sonra ses ve montaj."""
-    release_dispatch(scene_id)
-
     def work():
         from app.engine.candidates import run_more
-        return run_more(project_id, scene_id, n)
-    return _guard(self, project_id, scene_id, work)
+        from app.quality.clip_review import watch
+        with watch(project_id):
+            return run_more(project_id, scene_id, n)
+    try:
+        return _guard(self, project_id, scene_id, work)
+    finally:
+        release_dispatch(scene_id)
+
+
+@celery.task(name="hg.review_clips")
+def review_clips(project_id: str, review_ids: list[str]):
+    """Claude'un klip yorumları (quality/clip_review): çekimin durumuna ve üretime dokunmaz."""
+    from app.quality import clip_review
+    return clip_review.run(project_id, review_ids)
 
 
 @celery.task(bind=True, name="hg.complete_draft")
@@ -173,7 +193,9 @@ def complete_draft(self, project_id: str, scene_id: str):
     """Seedance 2.5 taslağını 1080p'ye tamamlar (engine/finishing.run_complete)."""
     def work():
         from app.engine.finishing import run_complete
-        return run_complete(project_id, scene_id)
+        from app.quality.clip_review import watch
+        with watch(project_id):
+            return run_complete(project_id, scene_id)
     return _guard(self, project_id, scene_id, work)
 
 
@@ -213,8 +235,8 @@ def mux_scene(self, project_id: str, scene_id: str):
     if step is None:                                       # renk eşleme turunun çekimi değil
         maybe_assemble_draft(project_id, scene_id)
         from app.engine.finishing import upscale_done      # bütün film upscale'i: son çekimden sonra film birleşir
-        if not upscale_done(project_id, scene_id):
-            maybe_rematch(project_id)
+        if not upscale_done(project_id, scene_id) and not maybe_rematch(project_id):
+            follow_film(project_id)
     elif step:                                             # turun son çekimi: tur biter, film bir kez birleşir
         end_round(project_id)
     maybe_refresh_continuity(project_id, scene_id)
@@ -295,11 +317,39 @@ def auto_assemble(project_id: str, kind: str = "final", reason: str = "") -> boo
     """Bütün çekimler hazırsa filmi birleştirir (bu birleşme renk eşlemeyi yeniden başlatmaz); değilse olay yazar."""
     waiting = not_ready(project_id)
     if waiting:
+        from app.post import film_state
+        film_state.held(project_id, kind)
         killswitch.event(project_id, "auto_assemble_skipped", cut=kind, reason=reason, waiting=waiting[:12],
                          count=len(waiting))
         return False
-    assemble_timeline.delay(project_id, kind, False)
+    queue_film(project_id, kind, False)
     return True
+
+
+def queue_film(project_id: str, *args) -> None:
+    """Filmi birleştirme kuyruğuna alır; args: (kind, rematch), assemble_timeline'daki gibi. İstek zamanı önce yazılır:
+    panel "film güncelleniyor" der, kuyrukta biriken isteklerden yalnızca gerekeni çalışır."""
+    from app.post import film_state
+    film_state.requested(project_id, args[0] if args else "final")
+    assemble_timeline.delay(project_id, *args)
+
+
+def follow_film(project_id: str) -> None:
+    """Bir çekimin montajı yenilendi (başka aday, renk, ses, yeni çekim): filmi olan projede film de yenilenir; bitmemiş çekim
+    varsa sonuncusu bitince. İlk film elle birleştirilir; yalnızca filme girmeyi bekleyen bir kurgu değişikliği varsa o da
+    burada birleşir. Ücretsizdir."""
+    from app.models import Project
+    from app.post import film_state
+    with session_scope() as s:
+        p = s.get(Project, project_id)
+        films = {"final": p.timeline_key, "draft": p.draft_timeline_key} if p is not None else {}
+    kinds = [kind for kind, key in films.items() if key or film_state.view(project_id, kind)["waiting"]]
+    waiting = bool(kinds and not_ready(project_id))
+    for kind in kinds:
+        if waiting:
+            film_state.held(project_id, kind)
+        else:
+            queue_film(project_id, kind, False)
 
 
 def end_round(project_id: str) -> None:
@@ -307,24 +357,31 @@ def end_round(project_id: str) -> None:
     auto_assemble(project_id, "final", "renk eşleme")
 
 
+CONTINUITY_WAITING = "hg:continuity:{}"      # proje -> sırada, henüz başlamamış bir ölçüm var
+CONTINUITY_WAITING_TTL_S = 15 * 60           # görev kaybolursa ölçüm yeniden istenebilsin
+
+
 def maybe_refresh_continuity(project_id: str, scene_id: str) -> None:
     """Süreklilik raporu olan projede montajı yenilenen çekimin komşu geçişleri yeniden ölçülür (öneri uygulanınca
-    uyarı kalksın)."""
+    uyarı kalksın). Ölçüm bütün projeye bakar: sırada bekleyen varken ikincisi istenmez (art arda biten çekimler kuyruğu
+    ölçümle doldurup montajı bekletmesin)."""
     with session_scope() as s:
         from app.models import Project
         p = s.get(Project, project_id)
         if p is None or not p.continuity:
             return
-    continuity.delay(project_id, scene_id)
+    if killswitch.r().set(CONTINUITY_WAITING.format(project_id), scene_id, nx=True, ex=CONTINUITY_WAITING_TTL_S):
+        continuity.delay(project_id, scene_id)
 
 
 @celery.task(name="hg.continuity")
 def continuity(project_id: str, scene_id: str | None = None, auto: bool = True, assemble: bool = False):
-    """Süreklilik kontrolü (renk sıçramaları). scene_id verilirse yalnızca o çekimin komşu geçişleri yenilenir.
-    auto: tam denetimde otomatik eşleme turu (ücretli modda); tur sürerken yeni tur açılmaz. assemble: eşleme hiçbir
-    çekimi değiştirmese de film birleştirilir (klipleri değişmiş, ör. upscale)."""
+    """Süreklilik kontrolü (renk sıçramaları); yalnızca değişen kesmeler ölçülür. scene_id: montajı yenilenen çekim
+    (otomatik eşleme turu açılmaz). auto: tam denetimde otomatik eşleme turu (ücretli modda); tur sürerken yeni tur
+    açılmaz. assemble: eşleme hiçbir çekimi değiştirmese de film birleştirilir (klipleri değişmiş, ör. upscale)."""
     from app.quality.consistency import auto_match_report, check_project
-    report = check_project(project_id, only_scene=scene_id)
+    killswitch.r().delete(CONTINUITY_WAITING.format(project_id))      # bundan sonra biten çekim yeni bir ölçüm ister
+    report = check_project(project_id)
     killswitch.event(project_id, "continuity", jumps=sum(p["jump"] for p in report["pairs"]), pairs=len(report["pairs"]))
     matched = []
     from app.config import settings
@@ -426,18 +483,38 @@ def maybe_assemble_draft(project_id: str, scene_id: str) -> None:
         auto_assemble(project_id, "draft", "kaba kurgu")
 
 
-@celery.task(name="hg.assemble_timeline")
-def assemble_timeline(project_id: str, kind: str = "final", rematch: bool = True):
-    """rematch=False: otomatik birleşme (renk eşleme turu sonrası); süreklilik ölçülür ama yeni eşleme turu açılmaz."""
+def film_error(e: Exception) -> str:
+    """Filmin neden birleşmediği, panele kısa: ffmpeg'in ilk hata satırı (komutun tamamı worker günlüğünde)."""
+    if not isinstance(e, subprocess.CalledProcessError):
+        return f"{type(e).__name__}: {e}"[:300]
+    text = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
+    log.error("ffmpeg (kod %s): %s", e.returncode, text.strip())
+    lines = [re.sub(r"^(\[[^\]]*\]\s*)+", "", x).strip() for x in text.splitlines()]
+    reason = next((f"FFmpeg: {x[:200]}" for x in lines if x), f"FFmpeg hata verdi (kod {e.returncode})")
+    code = getattr(e, "scene_code", None)
+    return f"{code} klibi işlenemedi ({reason})" if code else reason
+
+
+@celery.task(name="hg.assemble_timeline", bind=True)
+def assemble_timeline(self, project_id: str, kind: str = "final", rematch: bool = True):
+    """rematch=False: otomatik birleşme (renk eşleme turu sonrası, kurgu değişikliği); süreklilik ölçülür ama yeni eşleme
+    turu açılmaz. Kuyrukta biriken otomatik birleşmelerden, kurgunun son hâlini okuyan yeter: kalanı çalışmadan biter."""
+    from app.post import film_state
     from app.post.timeline import assemble
+    started = film_state.begin(project_id, kind, self.request.id, force=rematch)
+    if started is None:
+        return {"covered": True}
     try:
         result = assemble(project_id, kind)
     except Exception as e:
-        killswitch.event(project_id, "timeline_failed", error=f"{type(e).__name__}: {e}", cut=kind)
+        error = film_error(e)
+        film_state.finished(project_id, kind, started, error)
+        killswitch.event(project_id, "timeline_failed", error=error, cut=kind)
         raise
+    film_state.finished(project_id, kind, started, result.get("error", ""))
     if "error" in result:                                  # tamamlanmış sahne yok: başarı olayı yazılmaz
         killswitch.event(project_id, "timeline_failed", error=result["error"], cut=kind)
-    else:
+    elif not result.get("superseded"):                     # daha yeni kurgunun filmi yazıldıysa olay da onundur
         killswitch.event(project_id, "timeline", cut=kind, **{k: v for k, v in result.items() if k != "cutlist_key"})
         if kind == "final":                                # film birleşince süreklilik denetlenir
             continuity.delay(project_id, None, rematch)
@@ -594,42 +671,3 @@ def watchdog():
 @celery.task(name="hg.reap_stale")
 def reap_stale():
     return killswitch.reap_stale_reservations()
-
-
-@celery.task(name="hg.h3_idle")
-def h3_idle():
-    """MiniMax H3 makinesi: boşta bekleme bedeli ve boşta durdurma (dakikada bir). Ücretsiz modda hiçbir şey yapmaz."""
-    if settings.dry_run or settings.h3_platform != "vast" or not settings.vast_instance_id:
-        return "skip"
-    from app.live import vast_box, vast_h3        # ücretli modüller: yalnızca fonksiyon içinde
-    return vast_box.idle_tick(queue_empty=vast_h3.queue_empty if settings.h3_endpoint_url else None)
-
-
-@celery.task(name="hg.h3_replace")
-def h3_replace(offer_id: int):
-    """Yedek MiniMax H3 makinesi: teklifi kiralar, setup.sh kurulumunu bekler, Ayarlar'ı günceller, eski makineyi siler.
-    Kurulum (modeller ~100 GB) bir saati bulabilir. Ücretsiz modda hiçbir şey yapmaz."""
-    if settings.dry_run:
-        return "skip"
-    from app.live import vast_box                 # ücretli modül: yalnızca fonksiyon içinde
-    return vast_box.replace(offer_id)
-
-
-@celery.task(name="hg.h3_retrieve")
-def h3_retrieve(instance_id: str, destroy_after: bool = False):
-    """Çıktı güvencesi: makinenin yerel depoda olmayan çıktılarını indirir ve doğrular (makine gerekirse başlatılır);
-    destroy_after ve hepsi indirildiyse eski makine silinir. Ücretsiz modda hiçbir şey yapmaz."""
-    if settings.dry_run:
-        return "skip"
-    from app.live import vast_box                 # ücretli modül: yalnızca fonksiyon içinde
-    return vast_box.retrieve_outputs(instance_id, destroy_after)
-
-
-@celery.task(name="hg.runpod_tick")
-def runpod_tick():
-    """RunPod Serverless: boşta bekleyen worker'ların bedeli, bakiye ve uç nokta ayarı, yarım kalmış indirmeler (dakikada
-    bir). Ücretsiz modda ya da platform RunPod değilse hiçbir şey yapmaz."""
-    if settings.dry_run or settings.h3_platform != "runpod" or not settings.runpod_endpoint_id:
-        return "skip"
-    from app.live import runpod_h3                # ücretli modül: yalnızca fonksiyon içinde
-    return runpod_h3.tick()

@@ -235,7 +235,7 @@ def render_plan(project_id: ProjectId, dry_run: bool = True, s: Session = Depend
         raise HTTPException(422, "render-plan yalnızca kuru çalıştırmadır (dry_run=true); üretim için render-all.")
     project_or_404(s, project_id)
     rows = [scene_dry_run(s, sc, with_sha=True) for sc in
-            s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code))]
+            s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order, Scene.scene_code))]
     seen, total = set(), 0.0
     for r in rows:
         key = r.get("part_hash") or r["scene_id"]

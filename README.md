@@ -11,7 +11,7 @@ Senaryodan film üreten otonom bir animasyon hattı. Bu aşamada hattın **tamam
 3. **Tek bir stil dili kullanır.** Işık dili, hareket tarzı ve render kuralları projenin sürümlü *stil kılavuzundan* gelir ve her çekimin prompt'una aynı ifadeyle eklenir. Kılavuz değişince önce hangi çekimlerin yeniden üretileceği ve kaça mal olacağı gösterilir; yönetmen onaylamadan hiçbir şey üretilmez.
 4. **Önce storyboard, sonra kaba kurgu.** Her çekimin storyboard karesi yönetmen onayından geçer (istenirse zorunlu). Taslak geçiş yalnızca test turuyla filmin kaba kurgusunu çıkarır; yalnızca zayıf bulunan çekimler tam turla iyileştirilir.
 5. **Her çekim için yöntem seçtirir.** Çekim yapay zekâyla üretilebilir, bir previs (3D taslak) rehberinden çıkarılabilir ya da dışarıda bitirilip yüklenebilir. Üretilen klipler elle düzeltilip yeniden yüklenebilir; orijinal korunur.
-6. **Çekimleri üretir.** Varsayılan olarak her çekim için **tek aday** üretir. Skor düşükse (kalite kapısından kaldıysa) kendiliğinden yeni aday üretmez: Kurgu sayfasındaki denetçi "Yeni aday üreteyim mi?" diye sorar, kaç aday istendiğine göre tahmini ek maliyeti ve kalan bütçeyi gösterir; yeni adaylar yalnızca onayla üretilir ve en yüksek skorlu olan kurguya girer (önceki aday silinmez). Proje ayarı `candidate_mode: "multi"` eski akışı açar: önce hızlı bir *test turu*, sonra dalgalar halinde *tam tur*. Ücretsiz modda klipler yerel bir prosedürel motorla çizilir; ücretli modda taslak **MiniMax H3 Max**, final **Seedance 2.5** ile fal.ai'de üretilir (kendi barındırdığımız MiniMax H3 / RunPod kapalıdır).
+6. **Çekimleri üretir.** Varsayılan olarak her çekim için **tek aday** üretir. Skor düşükse (kalite kapısından kaldıysa) kendiliğinden yeni aday üretmez: Kurgu sayfasındaki denetçi "Yeni aday üreteyim mi?" diye sorar, kaç aday istendiğine göre tahmini ek maliyeti ve kalan bütçeyi gösterir; yeni adaylar yalnızca onayla üretilir ve en yüksek skorlu olan kurguya girer (önceki aday silinmez). Proje ayarı `candidate_mode: "multi"` eski akışı açar: önce hızlı bir *test turu*, sonra dalgalar halinde *tam tur*. Ücretsiz modda klipler yerel bir prosedürel motorla çizilir; ücretli modda taslak **MiniMax H3 Max**, final **Seedance 2.5** ile fal.ai'de üretilir (kendi barındırdığımız MiniMax H3 kapalıdır).
 7. **Kalite kontrolünden geçirir.** Siyah ya da donmuş klipleri gerçek FFmpeg filtreleriyle bulur, eşiği geçemeyeni anında eler ve geriye en iyi birkaç klibi *rafine havuz* olarak bırakır.
 8. **Rengi ve sürekliliği denetler.** Film geneli bir LUT ve çekim bazında renk ayarı uygular; ardışık çekimler arasındaki renk sıçramalarını bulur ve tek tıkla uygulanabilir bir düzeltme önerir.
 9. **Sesi ve montajı yapar.** Türkçe geçici konuşma (yerel Okur modeli; yedek espeak-ng), sesin replikle uyuştuğunun denetimi (yerel Duyu-small), diyalog altında müziğin kısılması, ses seviyesi dengeleme.
@@ -107,8 +107,8 @@ Alt bantta Yapılacaklar ya da Sıradaki düğmesi yoktur; bekleyen işler sekme
 Alt bandın sağındaki **Ayarlar** düğmesi herkese açıktır; Ayarlar'ın **Kullanıcı ve yönetici** bölümü modu seçer. **Kullanıcı modu** son kullanıcı içindir: her sayfada yalnızca
 filmi yapmak için gerekenler (senaryo, varlık onayı, storyboard, kurgu, renk, teslim, bütçe ve **Üretimi durdur**) kalır.
 **Yönetici modu** bütün ayrıntıları açar: **Ayarlar** (ücretli servisler, anahtarlar, model ve uç noktalar, çalışma modu,
-fiyat tablosu), **Geçmiş** (servis çağrıları ve harcama, alt banttaki makbuz simgesi), mod ve kalite skoru rozetleri, motor ve plan ayrıntıları, üretim
-yoğunluğu ve tahmini maliyet, Seedance tamamlama ve upscale, elle düzeltme ve Karşılaştır sayfası.
+fiyat tablosu), **Geçmiş** (servis çağrıları ve harcama, alt banttaki makbuz simgesi), mod ve kalite skoru rozetleri, motor ve plan ayrıntıları, mevcut
+projenin üretim yoğunluğu, Seedance tamamlama ve upscale, elle düzeltme ve Karşılaştır sayfası.
 
 Yönetici modu `.env`'deki `ADMIN_PASSWORD` ile korunur: tanımlıysa **Yönetici** seçeneği şifre sorar ve Ayarlar ile Geçmiş uçları
 (`/api/settings*`, `/api/history*`) sunucuda da şifresiz reddedilir (401). Giriş 12 saat geçerli, HttpOnly bir çereze yazılır;
@@ -122,8 +122,8 @@ Rehber turu ilk açılışta kendiliğinden başlar: sayfa menüsünü, Proje y�
 **Kitaptan çizgi film rehberi** (Rehberler › Kitaptan çizgi film): kitap sayfaları ve hazır seslerle (anlatım, müzik,
 efekt) baştan sona bir bölüm. Rehber ekranı kapatmaz; uygulama kullanılırken açık kalır, gerçek düğmeleri sırayla
 vurgular, her adımın durumunu (yapıldı / bekliyor) gösterir ve kaldığı adımı hatırlar. Akış: yönetici modu ve
-`VIDEO_INPUT_MODE=keyframe` → yeni proje → Senaryo'da **Kitap şablonu** (her sayfa ayrı `DIŞ. KİTAP - GÜN` sahnesi,
-konuşma yok, yalnızca karede açıkça görünen karakterler `[KARAKTER: Ad]`) → karakterlere kitaptan durağan referans,
+`VIDEO_INPUT_MODE=keyframe` → yeni proje → Senaryo'da her sayfa için ayrı bir **SAHNE** (yer: KİTAP;
+konuşma yok, yalnızca karede açıkça görünen karakterler **KARAKTER** düğmesiyle) → karakterlere kitaptan durağan referans,
 onay ve kilit → çekimlerden mekân bağını kaldırma → her çekime kitap sayfasını kırpmadan **ilk kare** olarak yükleme →
 "Yeni sahne" geçişi, süre, model sesi kapalı → üretim ve aday seçimi → Ses › **Anlatım ve dış sesler**'den hazır
 sesleri yükleme → filmi birleştirme ve dışa aktarma. Anlatım kanalı (`kind=dialogue`, yalnızca yüklenen dosya) filmde
@@ -132,16 +132,35 @@ müziği sidechain ile kısar ve teslim paketinde diyalog stem'ine girer; hiçbi
 Görünüm adres çubuğunda tutulur (proje, sayfa, çekim, varyasyon, karşılaştırılan adaylar, varlık): bağlantıyı paylaşınca
 aynı görünüm açılır.
 
-1. **Senaryo** sayfası: henüz proje yoksa **Yeni proje** formu açılır: proje adı, sanal bütçe, üretim yoğunluğu ve örnek
-   senaryo hazır dolu olarak; sağda senaryo biçiminin kılavuzu.
-   - *Önizleme*: en çok 4 test ve 8 tam klip (örnek film için yeterli, hızlı).
-   - *Brifing*: 10 test ve en çok 50 tam klip.
-   - *Üretim (ekonomik)*: 3 test (480p) ve 3 tam klip (720p), dalga 3, havuzda 1 aday, 1 düzeltme turu.
-   Formun altındaki **Tahmini maliyet** senaryodan çekim başına ve toplam tutarı hesaplar (kare + test + tam tur; "en çok"
-   kimlik kapısının yeniden denemeleri ve düzeltme turları dahil; kullanılan her model için bir soğuk başlatma). Mevcut
-   projede tutar projenin çekimlerinden ve ayarlarından hesaplanır (`POST /api/estimate`).
-   **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Mevcut projede bu sayfa senaryoyu düzenletir; **Değişiklikleri
-   işle ve üret** yalnızca değişen çekimleri yeniden üretir.
+1. **Senaryo** sayfası: henüz proje yoksa **Yeni proje** formu açılır: proje adı ve sanal bütçe (20 USD gelir). Üretim
+   yoğunluğu sorulmaz; yeni proje *Önizleme* ön ayarıyla açılır (çoklu aday modunda en çok 4 test ve 8 tam klip), sonradan
+   yönetici modunda Ayarlar › **Üretim ayarları**'ndan değişir. Senaryo, yanındaki **etkileşimli düzenleyiciye** yazılır:
+   - Ne olduğunu düz paragraflarla yazın; her paragraf bir çekimdir. <kbd>Enter</kbd> yeni paragraf açar, paragrafın başında
+     <kbd>Backspace</kbd> öncekiyle birleştirir, <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd> geri alır ve yineler.
+   - Soldaki **Biçim** kutusunun düğmeleri imlecin olduğu paragrafa biçim ekler: **CUT TO:** (kesme; yeniden basınca kalkar), **SEKANS**,
+     **SAHNE** (iç/dış, yer, zaman), **KONUŞMA** (kim, duygu, replik), **KARAKTER** ve **NESNE** (o çekimde görünenler;
+     imleç sahne başlığındaysa sahnenin tamamında). Eklenen biçim metnin içinde düzenlenir, × ile kalkar; adlar, yerler ve
+     duygular yazarken önerilir.
+   - Biçimi bilen elle de yazabilir: `DIŞ. ORMAN - GECE`, `CUT TO:`, `# SEKANS: Yolculuk` ya da `KEREM` yazıp Enter'a basmak
+     satırı biçime çevirir. Hazır senaryo yapıştırılınca bloklara ayrılır.
+   - Sahneler birbirinden ayrılır: başlık *Sahne 12* gibi numaralı, gri bir şerittir ve ince bir çizgi sahnenin son
+     paragrafına kadar iner. Sahnenin yeri ve zamanı isteğe bağlıdır; boş bırakılan başlık da yeni sahne açar.
+   - Yarım kalan bir konuşma varsa üretim başlamaz; eksik yer düzenleyicide gösterilir.
+   - Yazdıklarınız kendiliğinden taslak olarak saklanır (yalnızca bu tarayıcıda; yeni proje ve her proje için ayrı): başka
+     sayfaya geçince, yenileyince ya da tarayıcı kapanınca kaybolmaz. Senaryo işlenince taslak silinir; **Taslağı sil** /
+     **Değişiklikleri geri al** taslağı atar.
+   **Senaryoyu işle ve üret**'e basınca Kurgu sayfası açılır. Açık projede soldaki kutuda yalnızca proje adı, bütçe ve (yönetici modunda)
+   video motoru durur; kalan üretim ayarları **Ayarlar › Üretim ayarları**'ndadır.
+
+   **İşlenmiş senaryoyu değiştirmek:** düzenleyici farkı işlenmiş senaryoya göre gösterir. Yeni paragraf yeşil çizgili ve *Yeni*
+   etiketli, değişen sarı çizgilidir (yeni kelimeler boyalı, altında eski metin ve **Eskisine dön**), silinen kırmızıdır
+   (**Geri getir**). Üstteki özet (*3 yeni · 1 değişti · 1 silindi*) sıradaki değişikliğe götürür. **Değişiklikleri işle** yalnızca
+   bu çekimleri etkiler: çekimler sıraya göre değil metne göre eşlenir (`hermes/revise.py`), araya eklenen sahne diğerlerini
+   kaydırmaz ve boştaki bir sonraki numarayı alır. Silinen paragrafın çekimi silinmez; filmden çıkar ve kendiliğinden
+   üretilmez, metni geri yazılırsa ya da Kurgu'da **Filme geri al** denirse döner.
+   Ücretli modda **Değişiklikleri işle** video üretmez: yalnızca ses ve montaj güncellenir, sonuçta *Video bekliyor:
+   S002_SH01* gibi yeni ve metni değişen çekimler yazar; onları Kurgu'da seçip fiyatı yazan **Üret** düğmesiyle başlatırsın.
+   Panelden eklenen anlatım replikleri senaryoyu yeniden işlemekle kapanmaz; yalnızca senaryodan silinen replik kapanır.
 2. İlk seferde çekimlerin hepsi **Engellendi** durumundadır: karakterlerin (Kerem, Ayşe) ve mekânların (Terk Edilmiş
    Dökümhane, Çöken Köprü) henüz onaylı referansı yoktur. Denetçideki *Eksik referans* bağlantıları ilgili varlığa götürür.
 3. **Varlıklar** sayfası (solda tür ve durum süzgeçleri, ortada varlık ızgarası, sağda seçili varlık):
@@ -158,10 +177,12 @@ aynı görünüm açılır.
    kilitlenir (`LOCAL_MOTION_TEST=1` eski siluet testini geri açar).
    İsterseniz önce **Stil** sayfasında **Örnekle doldur** (altın saat ışığı, çizgi film hareketi, suluboya mekân + temiz 3D
    nesneler) ile ilk sürümü kaydedip etkinleştirin; hareket testleri de bu stille üretilir.
-4. Hepsi kilitlenince **Engellenen çekimleri yeniden dene**'ye basın. Üretim başlar.
+4. Hepsi kilitlenince **Varlıklar** sayfasında **Engellenen çekimleri yeniden dene**'ye basın. Üretim başlar.
 5. **Kurgu** sayfası bir kurgu yazılımı gibidir:
    - Solda **çekim havuzu** (sekanslara göre, durum ve harcamayla) ve **olay akışı**.
-   - Ortada **izleyici**: zaman kodu (24 kare/sn), kare kare ilerleme, döngü; *Çekim*, *Film* ve *Kaba kurgu* kaynakları.
+   - **Anında dinleme:** izleyici **Film** modundayken ses eklemek, taşımak ya da düzeyini değiştirmek beklemeden duyulur; film arka
+     planda yenilenir. Önizlemede zamanlama filmle aynıdır, düzeyler yaklaşıktır; dosyası olmayan otomatik müzik çalmaz.
+   - Ortada **izleyici**: zaman kodu (24 kare/sn), kare kare ilerleme, döngü, sesi kapatma (yalnızca izlerken, filmi etkilemez); *Çekim*, *Film* ve *Kaba kurgu* kaynakları.
      Kısayollar: <kbd>Boşluk</kbd>/<kbd>K</kbd> oynat-duraklat, <kbd>J</kbd>/<kbd>L</kbd> bir saniye, <kbd>←</kbd>/<kbd>→</kbd>
      bir kare, <kbd>↑</kbd>/<kbd>↓</kbd> önceki/sonraki çekim.
    - İzleyicinin sağında dar bir sütunda seçili çekimin **adayları**: aynı çekim için üretilen klipler; filmde yalnızca
@@ -171,14 +192,54 @@ aynı görünüm açılır.
      modunda elenenler gizlidir (**N elenen adayı göster** açar); yönetici modunda hepsi görünür: gri ve kırmızı çapraz
      çizgili kalite kontrolünde elendi, soluk havuza giremedi, mor ve nefes alan üretiliyor. Kazanan klibin parça bölme
      ayrıntısı ve havuzdaki taslak toplamı da yönetici modundadır.
-   - Altta **zaman çizelgesi**: sekans bandı, görüntü izi (her çekim filmde kullanılan klibiyle, süresi kadar, duygu
-     renginde), diyalog, müzik ve efekt izleri. Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası çekimler üzerinde ilerler ve denetçi o çekime geçer.
-   - Sağda **denetçi**, üç sekmede: **Çekim**: çekim bilgisi, **Bu sahneyi baştan üret**, **İyileştir**, **Varlıklar** ve
-     **Nesne bağla**, rafine havuz ve **Bunu kullan** (yalnızca ses ve montaj yeniden çalışır), renk bağlantısı. **Ses**:
-     diyalog ve **Müziği değiştir** (*Sekansın tamamı* sekans müziğini değiştirir, hiçbir çekim yeniden üretilmez; *Yalnızca bu
-     çekim* çekime özel müzik koyar); **Sekans**: bütçe tavanı, film kanalları ve **Stem yükle**. **Üretim**: motor ve plan
-     (fal.ai video), **Yöntem**; yönetici modunda ayrıca tamamlama ve upscale ile **Elle düzeltme**. Sekme rozetleri
-     engelli çekimi ve plan onayını gösterir.
+   - Altta **zaman çizelgesi** (Premiere / CapCut düzeni): sekans bandı, üst görüntü izleri (V2, V3 …: görsel, video,
+     metin), görüntü izi V1 (çekimler, film şeridiyle), A1 diyalog/anlatım, A2 müzik, A3 efekt ve **Ekle** menüsünden
+     açılan kanallar (A4 …). Bir adayı çekimin üstüne bırakmak filmdeki klibi değiştirir; bilgisayardan dosya (video, görsel,
+     ses) izlere sürüklenebilir. **Ekle** menüsü dosya, metin, işaretçi ve yeni kanalı tek yerde toplar. Ekle › Dosya ile eklenen görsel sabit bir çekimdir;
+     onu canlandırmak için çekimin **Üret** sekmesinde *Videoda ne olsun?* kutusuna kısa bir tarif yazıp **Canlandır**'a bas
+     (para harcanmaz), sonra Durağan / Hareketli seçip fiyatı yazan düğmeyle videoyu üret: video bu görselden başlar. H3 Max
+     çekimlerinde düğmenin yanındaki yıldırım **H3 Max Turbo**'yu açar: yalnızca görselden başlayan videoda, yarı fiyatına
+     (480p 0,025 $/sn); fiyat düğmede hemen güncellenir, seçmek tek başına yeniden üretim başlatmaz. Cetvele tıklamak filmi oraya sarar; film oynarken oynatma kafası
+     çekimler üzerinde ilerler ve denetçi o çekime geçer. Düzenleme (hiçbiri görüntü üretmez, para harcamaz; yalnızca film
+     yeniden birleşir, hepsi <kbd>Cmd/Ctrl</kbd>+<kbd>Z</kbd> ile geri alınır):
+     - Klibi sürükle = taşı (izler arası da), kenarı sürükle = kırp, <kbd>Alt</kbd>+sürükle =
+       kopyala, <kbd>Shift</kbd>+tık = çoklu seçim, <kbd>Delete</kbd> = sil. Sürüklenen klip
+       kenarlara ve oynatma kafasına yapışır. Seçili klibin panelindeki **Böl** ya da <kbd>Cmd/Ctrl</kbd>+<kbd>K</kbd> klibi
+       oynatma kafasında böler; başlıkta yalnızca geri al ve yinele durur. <kbd>Cmd/Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>/<kbd>D</kbd>
+       kopyala/yapıştır/çoğalt, <kbd>,</kbd> <kbd>.</kbd> bir kare kaydır (<kbd>Shift</kbd> ile 10),
+       <kbd>M</kbd> işaretçi (çift tık: ad ve renk), <kbd>T</kbd> metin, <kbd>Cmd/Ctrl</kbd>+tekerlek ya da <kbd>=</kbd>/<kbd>-</kbd>
+       yakınlaştır, <kbd>\</kbd> sığdır.
+     - **V1**: çekimi sürükle = sırasını değiştir (başka bir sekansın ortasına bırakılan o sekansa katılır; senaryo yeniden
+       işlenirse senaryodaki sıraya döner), kenarı sürükle = baştan/sondan kırp, kesmedeki elmas = **geçiş** (çapraz,
+       siyahtan, beyazdan, dağılma, silme, kaydırma, daire, yakınlaşma; süreyle). Geçiş menüsünde bir geçişin üzerine
+       gelince iki çekimin gerçek kareleriyle hemen oynar (montajın formülüyle: filmde de aynısı görünür). Tıklamak uygular, menü
+       kapanır ve izleyici geçişi hemen, kesmeden bir saniye önceden oynatıp geçişten sonra durur; **Filmde izle** aynısını elle yapar. Denetçinin **Kurgu**
+       sekmesi çekimin hızını (0,25×–4×), ses düzeyini/sessizliğini, kırpmasını ve giriş geçişini ayarlar.
+     - **Film arka planda güncellenir:** kurguyu değiştiren her şeyden sonra (geçiş, kırpma, sıra, ses, metin; filmden
+       çıkarılan ya da eklenen çekim, seçilen başka aday, renk) film kendiliğinden yeniden birleşir; yalnızca ilk film elle,
+       **Teslim** sayfasında birleştirilir; Kurgu ekranında birleştirme düğmesi yoktur. Değişmeyen klipler yeniden kodlanmaz, art arda değişikliklerde yalnızca son kurgu birleşir. Başlıkta
+       filmin durumu kısa bir yazıyla durur (*Film güncelleniyor*, *Film eski*, *Film birleştirilemedi*); tıklayınca Teslim
+       açılır, nedeni orada birleştirme düğmesinin altında yazar. İzleyicide izlenen kare yerinde kalır. Film yenilenirken
+       beklenmez: izleyici çekimlerin kliplerini zaman çizelgesinin son hâliyle (sıra, kırpma, hız, geçiş) oynatır, sesler,
+       yazılar ve üst izdeki görseller de son hâlleriyle çalınır ve görünür (*canlı önizleme*; `lib/liveFilm.ts`). Henüz hiç
+       birleştirilmemiş filmde de izleyicinin **Film** düğmesi böyle çalışır. Bitmemiş çekim
+       yüzünden bekleyen değişiklik, son çekim bitince kendiliğinden filme girer.
+     - İz başlığında, üzerine gelince, **göz** (üst iz gizlenir, filme girmez), **hoparlör** (izdeki kanallar susar; çekimlerin kendi sesi
+       değişmez) ve **kilit** (iz düzenlenmez). Ses kliplerinde dalga biçimi görünür.
+     - Seçili klibin özellikleri sağdaki panelde: zaman, süre, aç/kapat; seste ses düzeyi ve solmalar; görsel/videoda
+       opaklık, ölçek, konum, döndürme, sığdır/doldur, solmalar; metinde yazı, boyut, renk, kalınlık, hizalama, kutu,
+       kontur, gölge. Seçili görsel ya da metin izleyicide kutu olarak görünür: sürükle = konum, köşe = ölçek.
+   - Sağda **denetçi**, dört sekmede. **Üret** tek başına yeterlidir: görsel (tıkla ya da üstüne bırak, hemen yüklenir),
+     **Durağan** (kamera sabit, video aynı görselde biter) ya da **Hareketli** (serbest ilerler) ve tahmini fiyatı üstünde
+     yazan tek düğme (**Videoyu üret**, klibi olan çekimde **Bu sahneyi baştan üret**). Üretimi engelleyen bir şey varsa
+     düğmenin üstünde tek cümleyle nedeni yazar; görseli onaylı ama kilitlenmemiş varlıkta düğmenin yerine **Onaylı görselle
+     devam et** gelir: projenin `asset_min_status` ayarını `still_approved` yapar (üretim başlatmaz). **Kurgu**: hız, ses düzeyi, kırpma,
+     geçiş. **Ses**: diyalog ve **Müziği değiştir** (*Sekansın tamamı* sekans müziğini değiştirir, hiçbir çekim yeniden
+     üretilmez; *Yalnızca bu çekim* çekime özel müzik koyar); **Sekans**: bütçe tavanı, film kanalları ve **Stem yükle**.
+     **Ayrıntı**: video ayarları (çözünürlük, süre, model sesi), motor ve kamera hareketi, **İyileştir**, başlangıç karesi ve
+     zincir, **Varlıklar** ve **Nesne bağla**, rafine havuz ve **Bunu kullan** (yalnızca ses ve montaj yeniden çalışır), renk
+     bağlantısı, **Yöntem**. Yönetici modunda ayrıca koşul, uç nokta, referans numaraları, **Kuru çalıştır**, tamamlama ve
+     upscale ile **Elle düzeltme**.
    Her eylemden sonra panel hangi aşamaların çalışacağını yazar.
 6. **Karşılaştır** sayfası aynı çekimin 2–4 adayını yan yana, tek taşıma çubuğuyla **eşzamanlı** oynatır (denetçide
    **Adayları karşılaştır**; aday şeridinde <kbd>Shift</kbd>+tık ile istediğin klipleri seçebilirsin):
@@ -212,6 +273,9 @@ curl -s localhost:8000/api/projects/<id>/overview | jq .scenes[0].status
 
 ### Senaryo biçimi
 
+Düzenleyici arka uca aşağıdaki düz metni gönderir (`POST /api/projects/{id}/script`); API'yi doğrudan kullanırken ya da hazır
+bir senaryoyu yapıştırırken bu biçim geçerlidir.
+
 ```
 İÇ. TERK EDİLMİŞ DÖKÜMHANE - GECE          ← sahne başlığı (İÇ., DIŞ., İÇ/DIŞ., INT., EXT.)
 
@@ -244,14 +308,15 @@ Karakter adındaki uzantılar (`KEREM (D.S.)`) atılır. Duygu, Türkçe kök s�
 İki katman vardır:
 
 ```bash
-make test    # tam paket: Docker içinde, PostgreSQL, Redis ve MinIO ile (~4 dk)
+make test-quick   # geliştirirken: yalnızca değişen dosyalarla ilgili testler (BASE=HEAD~1: son commit de dahil; VIDEO=0: klip üretenler atlanır)
+make test         # tam paket, canlıya almadan önce: Docker içinde, PostgreSQL, Redis ve MinIO ile
 make smoke   # uçtan uca duman testi: gerçek HTTP ve worker ile (~2 dk)
 ```
 
 - **`make web-test`** panelin tip denetimini ve birim testlerini (metinler, karşılaştırma mantığı, tasarım sözleşmesi) çalıştırır; makinede Node 22 gerekir.
 - **`make test`**, veritabanı ve nesne deposu gerektiren testleri de çalıştırır. Geliştirme verinize dokunmaz: `hellgrind_test` adlı ayrı bir veritabanı ve `hellgrind-test` adlı ayrı bir kova kullanır. Depo kökündeki `db/` klasörünü bağlar ki testler şemayı kurabilsin; `frontend/src`'yi de bağlar ki `test_panel_next.py` panelin çağırdığı her uç noktanın arka uçta o yöntemle var olduğunu ve her durum, duygu, varlık ve olay değerinin Türkçe karşılığı olduğunu denetleyebilsin.
 - **CI** (`.github/workflows/ci.yml`) Ubuntu üzerinde FFmpeg ve espeak-ng ile `DRY_RUN=1 pytest -q` çalıştırır; ayrı bir iş paneli derler (`npm ci`, tip denetimi, birim testleri, `next build`). CI'da veritabanı servisi ve kalite skorlayıcısının modelleri yoktur; altyapı ya da gerçek model gerektiren testler kendiliğinden *atlanır*. Tam doğrulama `make test` iledir (imajda modeller hazırdır).
-- **`make smoke`** şunları denetler: ücretli çağrılar engelli; ana projede kare onayı zorunludur: onaysız çekimlerde hiçbir varyasyon üretilmez, storyboard PDF'i dört çekimi sırayla içerir, taslak geçiş yalnızca test turu çalıştırır ve kaba kurguyu kendiliğinden birleştirir, iyileştirme geçişi yalnızca işaretli çekimi tam tura alır; film altın saat stil kılavuzuyla üretilir ve iki farklı çekimin prompt'u aynı önekle başlar; stil değişince önizleme dört çekimi ve sanal maliyeti listeler, onaydan önce hiçbir şey üretilmez, etkinleştirince çekimler yeni önekle yeniden üretilir; yeni projede örnek senaryonun dört çekimi de engellenir ve hiçbir şey harcanmaz; taslak varlık kilitlenemez; gerçek bir dönüş videosu yüklenince 8 kare örneklenir; varlıklar (ücretsiz modda hareket testi olmadan) kilitlenince çekimler üretilir, panelden bağlanan taslak bir nesneyi içeren çekim kilitlenene dek engelli kalır ve hiç harcama yapmaz; örnek senaryo 4 sahneye ayrılıp hepsi `done` olur, her sahnede rafine havuz 1–3 klip, bilerek bozulan siyah ve donmuş klipler elenmiştir; yalnızca müzik değişince yalnızca montaj çalışır ve harcama değişmez; küratör seçimi yalnızca ses ve montajı çalıştırır; değişiklik yoksa plan boştur; film 4 sahneyle birleşir ve sekans müziği kesmelerde sürer; dış çekim üretim harcaması olmadan biter ve rafine #1'in elle düzeltmesi yalnızca ses ve montajı çalıştırır; renk değişince yalnızca renk ve montaj çalışır, bilerek farklı renklendirilen çekim süreklilik uyarısı üretir ve önerilen düzeltme uygulanınca uyarı kalkar; sekans müziği değişince yalnızca film yeniden birleştirilir; panel eylemleri (seçim, iyileştirme işareti, kare onayı ve değişiklik isteği, varlık kilidi, revizyon, stil etkinleştirme, baştan üretim) kürasyon kaydına sahne, varyasyon ve skor bağlamıyla düşer; metrikler panelin gördüğü sayılarla tutarlıdır; EDL dört çekimi doğru in/out zaman kodlarıyla içerir; çekim paketi zip'i açılır ve her çekimin diyalog, müzik ve efekt stem'leri çekim süresindedir; projenin her sanal çağrısı servis geçmişinde bir satırdır, işlenen tutarların toplamı harcamaya eşittir ve CSV her çağrıyı içerir; bütün çekimler MiniMax H3'e yönlenir; sekans tavanı (0,10 USD) dolunca yalnızca o sekans durur, diğeri biter; 0,05 USD'lik projede sahne `frozen`, proje `paused` olur, harcama bütçeyi aşmaz ve yeni render isteği 423 döner (H3 bir klibi birkaç sentlik sanal GPU süresiyle ürettiği için bütçeler küçüktür). Başarıyla biterse **TÜM KONTROLLER GEÇTİ** yazar. Geliştirme veritabanına `duman-testi` başlıklı projeler ekler, hiçbir şeyi silmez. Ücretli mod açıksa hiçbir şey başlatmadan durur (çıkış kodu 2): önce panelden ücretsiz moda dönün.
+- **`make smoke`** şunları denetler: ücretli çağrılar engelli; ana projede kare onayı zorunludur: onaysız çekimlerde hiçbir varyasyon üretilmez, storyboard PDF'i dört çekimi sırayla içerir, taslak geçiş yalnızca test turu çalıştırır ve kaba kurguyu kendiliğinden birleştirir, iyileştirme geçişi yalnızca işaretli çekimi tam tura alır; film altın saat stil kılavuzuyla üretilir ve iki farklı çekimin prompt'u aynı önekle başlar; stil değişince önizleme dört çekimi ve sanal maliyeti listeler, onaydan önce hiçbir şey üretilmez, etkinleştirince çekimler yeni önekle yeniden üretilir; yeni projede örnek senaryonun dört çekimi de engellenir ve hiçbir şey harcanmaz; taslak varlık kilitlenemez; gerçek bir dönüş videosu yüklenince 8 kare örneklenir; varlıklar (ücretsiz modda hareket testi olmadan) kilitlenince çekimler üretilir, panelden bağlanan taslak bir nesneyi içeren çekim kilitlenene dek engelli kalır ve hiç harcama yapmaz; örnek senaryo 4 sahneye ayrılıp hepsi `done` olur, her sahnede rafine havuz 1–3 klip, bilerek bozulan siyah ve donmuş klipler elenmiştir; yalnızca müzik değişince yalnızca montaj çalışır ve harcama değişmez; küratör seçimi yalnızca ses ve montajı çalıştırır; değişiklik yoksa plan boştur; film 4 sahneyle birleşir ve sekans müziği kesmelerde sürer; düz kesmeden sonraki geçiş filme girer, art arda değişikliklerde yalnızca sonuncusu birleşir, filmden çıkarılan çekim filmden kalkar ve hepsi geri alınınca aynı film döner; dış çekim üretim harcaması olmadan biter ve rafine #1'in elle düzeltmesi yalnızca ses ve montajı çalıştırır; renk değişince yalnızca renk ve montaj çalışır, bilerek farklı renklendirilen çekim süreklilik uyarısı üretir ve önerilen düzeltme uygulanınca uyarı kalkar; sekans müziği değişince yalnızca film yeniden birleştirilir; panel eylemleri (seçim, iyileştirme işareti, kare onayı ve değişiklik isteği, varlık kilidi, revizyon, stil etkinleştirme, baştan üretim) kürasyon kaydına sahne, varyasyon ve skor bağlamıyla düşer; metrikler panelin gördüğü sayılarla tutarlıdır; EDL dört çekimi doğru in/out zaman kodlarıyla içerir; çekim paketi zip'i açılır ve her çekimin diyalog, müzik ve efekt stem'leri çekim süresindedir; projenin her sanal çağrısı servis geçmişinde bir satırdır, işlenen tutarların toplamı harcamaya eşittir ve CSV her çağrıyı içerir; bütün çekimler MiniMax H3'e yönlenir; sekans tavanı (0,10 USD) dolunca yalnızca o sekans durur, diğeri biter; 0,05 USD'lik projede sahne `frozen`, proje `paused` olur, harcama bütçeyi aşmaz ve yeni render isteği 423 döner (ana projenin eski h3 motoru klip başına birkaç sent tuttuğu için bütçeler küçüktür). Başarıyla biterse **TÜM KONTROLLER GEÇTİ** yazar. Geliştirme veritabanına `duman-testi` başlıklı projeler ekler, hiçbir şeyi silmez. Ücretli mod açıksa hiçbir şey başlatmadan durur (çıkış kodu 2): önce panelden ücretsiz moda dönün.
 
 ## Varlık kütüphanesi ve referans eksiksizliği
 
@@ -262,7 +327,7 @@ Referans verilmeyen bir taksiye model rastgele yolcular ekler. Bu yüzden:
 - Prompt'a her zaman "yalnızca listelenen karakterler" kısıtı eklenir; negatif prompt'a kalabalık ve fazladan kişiler yazılır.
 - **Karakter referans paketi:** 360° dönüş videosu, ifade sayfası, ses örneği ve `voice_id`. Dönüş videosundan eşit aralıkla 8 kare örneklenir; ilki yüz referansıdır. Vektörler ücretsiz modda karelerin HSV histogramlarından yerel olarak hesaplanır (gerçek yüz vektörleri ücretli aşamadadır). Ses kimliği karakterde kalır.
 - Görsel bir referans değişince varlığın **sürümü** artar ve varlık taslağa döner; sürüm görsel özete girdiği için o varlığı kullanan çekimler yeniden üretilir. Onay ve kilit durumu özete girmez: kilitlemek tek başına yeniden üretim tetiklemez. Aynı dosyayı yeniden yüklemek hiçbir şeyi değiştirmez. Kilitli varlık değiştirilemez; önce kilidi açılır.
-- **Hareket testi** her üretim gibi bütçe rezervasyonundan geçer (ücretsiz modda sanal, MiniMax H3'ün 480p GPU süresi fiyatıyla) ve gerçek anomali tespitinden geçer. Test varlığın sürümüne bağlıdır: referans ya da tarif değişince eski test onaylanamaz.
+- **Hareket testi** her üretim gibi bütçe rezervasyonundan geçer (ücretsiz modda sanal, taslak motorunun fiyatıyla) ve gerçek anomali tespitinden geçer. Test varlığın sürümüne bağlıdır: referans ya da tarif değişince eski test onaylanamaz.
 - API: `GET/POST /api/projects/{id}/assets`, `GET/PATCH /api/assets/{id}`, `POST /api/assets/{id}/references?kind=still|turnaround|expressions|voice_sample&filename=...` (dosya istek gövdesinde), `POST /api/assets/{id}/references/placeholder`, `POST /api/assets/{id}/approve-still`, `/motion-test`, `/approve-motion`, `/lock`, `/unlock`, `POST /api/scenes/{id}/assets` ve `DELETE /api/scenes/{id}/assets/{asset_id}`.
 
 ## Görsel stüdyosu (Görsel sayfası)
@@ -339,8 +404,8 @@ Rekabet avantajı aynı kaliteye daha az üretimle ulaşmak ve yönetmenin zevki
 - **Kürasyon kaydı:** durum değiştiren her API ucu (dolayısıyla her panel eylemi) başarılı olduğunda `curation_events` tablosuna bir satır yazar: eylem, sahne, varyasyon, istek, yanıtın özeti ve kalite modeli için bağlam (varyasyonun skoru, sırası, seed'i, anomalileri; sahnenin durumu, yöntemi, kesim katmanı). Başlıca eylemler: `promote` (havuzdan seçim), `upgrade_request`, `board_approve`, `board_reject`, `asset_lock`, `revision_upload`, `style_activate`, `force_rerender`. Reddedilen istekler (ör. dondurulmuş projede 423) kaydedilmez. Dışa aktarım: `GET /api/projects/{id}/curation.jsonl` (her satır bir karar); son kararlar `GET /api/projects/{id}/curation?limit=30`. İleride projeye özel kalite modeli bu veriyle eğitilecektir.
 - **Verimlilik metrikleri** (`GET /api/projects/{id}/metrics`, panelde *Teslim* sayfasının raporu): kabul edilen çekim başına üretilen varyasyon (toplam ve sekans bazında), bitmiş film dakikası başına sanal maliyet, sekansların varyasyon ve harcama payları, eleme nedenleri (kalite kontrolü, havuza giremedi, yeni üretimle değişti, üretilemedi…), test turu başarı oranı ve ortalama düzeltme turu, kaba kurgudan finale iyileştirilen çekim oranı, harcama kalemleri. Varyasyon sayımına yalnızca çekim üretimleri girer (hareket testleri varlığa aittir, dış çekim bir üretim değildir); harcama projenin defterinden gelir.
 - **Profesyonel dışa aktarma** (`GET /api/projects/{id}/export?format=...`, birleştirilmiş filmin kesme listesinden; film yoksa 409):
-  - `edl`: CMX3600 EDL, 24 fps, non-drop. Her çekim bir olaydır; makara adı çekim kodudur (`S001SH01`), kayıt zaman kodları kesme listesinin in/out değerleridir, `FROM CLIP NAME` paketteki dosyayı gösterir.
-  - `otio`: OpenTimelineIO JSON (`Timeline.1`; görüntü ve ses izleri, renk sıçraması olan çekimlerde işaretçi).
+  - `edl`: CMX3600 EDL, 24 fps, non-drop. Her çekim bir olaydır; makara adı çekim kodudur (`S001SH01`), kayıt zaman kodları kesme listesinin in/out değerleridir, `FROM CLIP NAME` paketteki dosyayı gösterir. Kurgu ekranının geçişi `D` (erime) olayı olur, türü `EFFECT NAME` satırındadır; kırpma kaynağın giriş noktasına, hız `M2` satırına yazılır.
+  - `otio`: OpenTimelineIO JSON (`Timeline.1`; görüntü ve ses izleri, geçişler, kırpma ve hız; renk sıçraması olan çekimlerde işaretçi).
   - `package`: zip; `film.edl`, `film.otio`, `kesme_listesi.json`, `kurasyon.jsonl` ve her çekim için `NNN_KOD/` klasörü: `final.mp4`, `rafine/` (havuzdaki adaylar, revizyonlar dahil), `stems/dialogue.wav`, `music.wav`, `sfx.wav` (48 kHz, çekim süresinde; sekans müziği çekime düşen dilimiyle) ve `cekim.json`. EDL ile birlikte açıldığında stem'ler çekimlerin yerine oturur.
 
 ## Kalite skoru
@@ -421,23 +486,49 @@ Sektörde diyalog animasyondan önce kaydedilir; çekim süresi ve tempo sesten 
   - Model 19 M etkin parametreli, int8 ONNX (~56 MB), CPU'da gerçek zamanın ~14 katı hızlıdır; çalıştırıcısı repodadır
     (`app/quality/duyu`, değiştirilmeden alındı).
 - **Toplu yükleme:** dosyalar sürükle-bırak ile, birden çok seçilebilir.
-  - Adı `S001_SH01_2.wav` biçimindeki dosya o çekimin 2. repliğine kendiliğinden eşlenir; eşlenemeyenler ayrı listede elle atanır.
+  - Adı `S001_SH01_2.wav` biçimindeki dosya o çekimin 2. repliğine kendiliğinden eşlenir.
+  - Öteki ses dosyaları yüklenir ve sunucuya eşletilir (`POST /api/projects/{id}/voice/match`, yalnızca öneri,
+    hiçbir şey değişmez; `app/post/voice_match.py`):
+    - Ad: `S001_SH01.wav` çekimin, `S001.wav` sahnenin bütün replikleri (sahne kaydı). Adında karakter adı ve sıra
+      numarası varsa (`ayse_03.wav`) karakterin 3. repliği öneri olur.
+    - İçerik: kayıt sessizliklerinden parçalanıp parça parça yerelde yazıya dökülür (Duyu-small; uzun kayıt tek
+      seferde belirgin kötü dökülür) ve tek tek repliklerle ya da aynı sekansın ardışık replik dizileriyle
+      karşılaştırılır. Ön eleme kelime gövdesiyle (ilk 4 harf: ekler ve döküm hataları adayı düşürmez), karar harf
+      hata oranıyladır. En iyi aday birden çok replikse kayıt sahne kaydıdır. Adı geçen karakterin dosyasında tek
+      replik adayları o karakterinkilerdir; içerik addan önce gelir, içerik anlaşılmazsa ad yedek öneridir.
+    - Bir replik en çok bir dosyaya önerilir. Zayıf (harf hatası %30'dan çok) ya da ikinci adaydan belirgin iyi
+      olmayan öneri "emin değil" olarak elle seçime düşer, seçili gelir. Ses denetimi kapalıysa ya da model yoksa
+      yalnızca addan eşlenir.
+  - Eşlenemeyenler ayrı listede elle atanır: replik, birden çok replikli çekim ("bütün çekim") ya da sahne ("bütün
+    sahne") seçilebilir.
   - Dosya önce `POST /api/projects/{id}/voice/upload?filename=…` ile içerik-adresli depoya gider, süresi ölçülür.
-  - Sonra mevcut `PUT /api/scenes/{id}/audio` (`source: upload`, `replaces: replik`) ile repliğin yerine geçer.
+  - Tek replik mevcut `PUT /api/scenes/{id}/audio` (`source: upload`, `replaces: replik`) ile repliğin yerine geçer.
   - Senaryo yeniden işlenince final kayıt korunur (`params.line_hash`).
+- **Sahne kaydı** (`POST /api/projects/{id}/voice/take {key, filename, track_ids}`, kürasyon `voice_take`;
+  `app/post/takes.py`): birden çok repliği taşıyan tek kayıt sessizliklerden replik sayısı kadar parçaya bölünür ve
+  parçalar film sırasıyla repliklerin final kaydı olur.
+  - Konuşma bölümleri FFmpeg `silencedetect` ile bulunur (eşik kaydın tepe seviyesinin 32 dB altı; 0,25 sn'den kısa
+    sessizlik bölmez). Bölme en uzun sessizliklerden yapılır: oyuncunun replik içindeki duraklaması repliği bölmez.
+    Konuşma bölümü replik sayısından azsa kayıt bölünmez ve neden yazılır.
+  - Parçalar konuşmanın 0,12 sn öncesinden sonrasına kadar kesilir, komşusunun ortasını geçmez; kayıttaki yeri
+    kanalın `params.take` alanına yazılır. Her parça ses denetiminden geçer: yanlış yerden bölünen replik "Uyuşmuyor" olur.
+  - Kilitte gerçek duraklar korunur: aynı kayıttaki ardışık repliklerin arası kayıttaki sessizlik kadardır (sabit
+    0,35 sn yerine); kayıt çekimden çekime geçiyorsa aradaki sessizlik iki çekimin çıkış ve giriş paylarına yarı yarıya
+    bölünür. Animatik de aynı zamanlamayı kullanır.
 - **Sesi kilitle** sekans başına çalışır ve onay ister (`POST /api/sequences/{id}/voice-lock {"locked": true}`):
   - Kilitli sekansta "Kilitli" rozeti görünür, replik düzenleme ve yükleme kapanır.
   - Kilidi açmak ayrı onay ister. İkisi de kürasyon kaydına düşer (`voice_lock`, `voice_unlock`).
-- **Çekim süresi sesten:** kilitte, görüntüsü henüz üretilmemiş çekimlerin süresi ve replik zamanlaması ölçülen sesten hesaplanır. Formül: 0,4 sn giriş payı + replikler (aralarında 0,35 sn) + 0,6 sn çıkış payı, 2–10 sn ile sınırlı.
+- **Çekim süresi sesten:** kilitte, görüntüsü henüz üretilmemiş çekimlerin süresi ve replik zamanlaması ölçülen sesten hesaplanır. Formül: 0,4 sn giriş payı + replikler (aralarında 0,35 sn; sahne kaydında kayıttaki sessizlik) + 0,6 sn çıkış payı. Alt sınır 2 sn; üst sınır çekimin video motorunun tek istekte ürettiği en uzun süredir (H3 Max 15, Seedance 2.5 ve Kling 4.0 30, Happy Wan 45, FLUX 3 Max 20 sn; eski motorlarda 10 sn). Sınıra çekilen çekim kilit sonucunda listelenir.
   - Çekim panelde "sesten" etiketiyle görünür (`scenes.duration_source = voice`, migration 031).
   - Görüntüsü üretilmiş çekim değişmez; yalnızca uyarı verilir. Planlayıcı değişmedi: "diyalog değişince görüntü yeniden üretilmez" kuralı yönetmen onayı bekliyor.
-- **Proje ayarı `voice_first`** (varsayılan kapalı; Ses sayfası › Ses-önce ayarı, yönetici):
+- **Proje ayarı `voice_first`** (varsayılan kapalı; yeni proje formunda ve henüz işlenmemiş projede **Ses kayıtlarım hazır**, sonra Ses sayfası › Ayrıntı):
+  - Yeni projede açılırsa senaryo işlenince görüntü üretilmez, Ses sayfası açılır: kayıtlar yüklenir, sekansın sesi kilitlenir, çekim süreleri kayıtlardan gelir.
   - Açıkken sesi kilitlenmemiş sekansta görüntü üretimi başlamaz. Dağıtım `awaiting_voice` döner; planlayıcı aynı kalır.
   - Yapılacaklar listesi "N sekansın sesi kilitlenmedi" ve "N replik final sesi bekliyor" eksiklerini gösterir.
 - **Animatik** (Storyboard › Animatik): çekimleri geçici ya da final sesle, sesin süresine göre dizer. Görseli hiç olmayan çekim kart olarak görünür.
   - **Hareketli animatik:** görseli olan çekim (yönetmenin yüklediği ilk kare, onaylı storyboard karesi, kadronun ve mekânın referans görselleri) durağan kare yerine sahnelenir. Beyaz zeminli görseller kesik kâğıt gibi yerleşir, karakterler duyguya göre oynar (nefes, iç çekme, gülme, boyun bükme, sıçrama…), kamera çekimin hareketini yapar, replikler alt yazı olarak görünür. Boyalı (zemini beyaz olmayan) kare arka plan olur, yalnızca kamera hareket eder.
   - Sahneleme planı çekimin `staging` alanındadır (JSON: konum, boy, hareketler, kamera anahtar kareleri). Boşsa kurallardan çıkarılır (kadraj, kamera hareketi, duygu, kadro). Bir çekim seçilince panelde düzenlenir, önizlenir ve kurallara döndürülür (`GET/PUT/DELETE /api/scenes/{id}/staging`, `POST /api/scenes/{id}/staging/preview`).
-  - **Claude ile yaz** (`POST /api/scenes/{id}/staging/write`, yalnızca ücretli modda; ücretsiz modda düğme kapalıdır ve çağrı yapılmaz): Claude çekimin ilk karesini, replik zamanlarını ve kuralların planını görüp aynı biçimde bir plan yazar: grup görselini karakterlere böler (katmanda `crop: [x0, x1]`, dilimler yerinde durur ve ayrı oynar), hareketleri anlatımın zamanlamasına oturtur, kamera hareketine gerekçe verir (panelde Türkçe not olarak görünür). Her çağrıdan önce izin kartı çıkar (tür "llm"), bütçe rezervasyonundan geçer; çekim başına yaklaşık 0,05 $. Geçersiz plan hatalarıyla bir kez geri gönderilir; yine geçersizse plan değişmez.
+  - **Yapay zekâ ile yaz** (`POST /api/scenes/{id}/staging/write`, yalnızca ücretli modda; ücretsiz modda düğme kapalıdır ve çağrı yapılmaz): Claude çekimin ilk karesini, replik zamanlarını ve kuralların planını görüp aynı biçimde bir plan yazar: grup görselini karakterlere böler (katmanda `crop: [x0, x1]`, dilimler yerinde durur ve ayrı oynar), hareketleri anlatımın zamanlamasına oturtur, kamera hareketine gerekçe verir (panelde Türkçe not olarak görünür). Her çağrıdan önce izin kartı çıkar (tür "llm"), bütçe rezervasyonundan geçer; çekim başına yaklaşık 0,05 $. Geçersiz plan hatalarıyla bir kez geri gönderilir; yine geçersizse plan değişmez.
   - **Kukla rehberi** (`preview?dummy=true`): aynı planın görünüş taşımayan sürümü (düz renkli, adı yazılı siluetler; boyalı karede yalnızca çizgiler). Video modeline hareket ve kamera rehberi olarak verilmek içindir.
   - **Kukla rehberini video modeline ver** (çekim başına, `PUT /api/scenes/{id}/staging/guide {"on": true}`, varsayılan kapalı): sahnenin isteğine rehber referans videosu olarak eklenir (H3 Max `reference_video_urls`, istemde "Video 1"; Seedance 2.5 `video_urls`, "@Video1"). Rehber çekimin video süresiyle çizilir; parçadaki çekimlerin rehberleri sırayla tek videoda birleşir ve yalnızca parçanın **her** çekiminde açıksa gönderilir (H3 Max 2–15 sn). Üretimde yerel ve ücretsiz çizilir, sonra fal deposuna yüklenir. Bedeli artırır: H3 Max referans videosunu token'la sayar (ör. 480P 5 sn ≈ 12.480 token, 768P 5 sn ≈ 32.256 token; 4.096 token dahil, fazlası 0,02 $ / 1000), Seedance girdi saniyesini ekler. Ek bedel anahtarın yanında ve planın tahmininde görünür. Rehber görüntü özetine girer: plan değişince çekim yeniden üretilir.
   - Yerel çizilir ve FFmpeg ile birleştirilir (`POST /api/projects/{id}/animatic`; çıktı `animatic/{proje}/{özet}.mp4` ve kesme listesi). Çekim klipleri içerik-adreslidir; değişmeyen çekim yeniden çizilmez. Ücretsizdir.
@@ -564,10 +655,10 @@ mesajla gider; "bu çekimde havada uçan bir şey var, düzelt" demek yeter.
 ## Bütçe ve Kill-Switch
 
 - Her çağrı önce `reserve` (atomik, limit aşılacaksa reddeder ve projeyi dondurur), sonra `commit` ya da hata durumunda `release` yapar.
-- `spent ≥ limit × soft_budget_ratio` olunca *yumuşak limit* bayrağı kalkar: yeni tam dalga başlatılmaz, sahneler eldeki adaylarla tamamlanır.
+- `spent ≥ limit × soft_budget_ratio` olunca *yumuşak limit* bayrağı kalkar: çok adaylı modda yeni tam dalga başlatılmaz, sahneler eldeki adaylarla tamamlanır; tek aday modunda üretim bütçe bitene kadar sürer. Panel **Bütçe azaldı** uyarısını bir kez, birkaç saniye gösterir; bütçe artırılınca bayrak iner.
 - Hız bekçisi 30 saniyede bir son 10 dakikanın harcamasına bakar; `max_spend_per_10min` aşılırsa projeyi dondurur. Panel, yeni projeyi bu sınır bütçenin yarısı olacak şekilde açar: yerel motor saniyeler içinde üretir ve Seedance seçilmiş çekimler varsayılan 20 USD sınırını filmin ortasında doldurabilirdi.
 - Bayat rezervasyon toplayıcı 5 dakikada bir, 60 dakikadan eski ve eşi olmayan rezervasyonları iade eder.
-- Fiyatlar `backend/pricing.yaml` dosyasındadır: fal.ai fiyatları (Ekim 2026) ve MiniMax H3 için kiraladığınız makinenin saatlik ücreti ile video saniyesi başına GPU süresi (`self_hosted.h3`). Periyodik olarak güncelleyin.
+- Fiyatlar `backend/pricing.yaml` dosyasındadır: fal.ai, Higgsfield, ElevenLabs ve Claude fiyatları (Ekim 2026). Periyodik olarak güncelleyin.
 
 ### Ücretli ek işlemler için izin
 
@@ -582,8 +673,8 @@ denetim bütçe rezervasyonunun girişinde, `killswitch.spend`). İzin yokken ç
 - **Reddet:** çağrı yapılmaz. Reddedilen dudak senkronunda çekim senkronsuz biter; diğer türlerde çekim "İzin verilmedi"
   hatasıyla durur ve **Bu sahneyi baştan üret** izni yeniden sorar.
 
-Video üretimi (H3 Max, Seedance, previs aktarımı, hareket testi) ve makinenin boşta bedeli izin istemez; ücretsiz modda hiçbir
-şey sorulmaz. İzin beklerken çekim **İzin bekliyor** durumunda kalır ve zincirin sonraki aşamaları çalışmaz; izin verilince
+Video üretimi (H3 Max, Seedance, previs aktarımı, hareket testi), senaryo çevirisi ve Claude'un klip yorumu izin istemez;
+ücretsiz modda hiçbir şey sorulmaz. İzin beklerken çekim **İzin bekliyor** durumunda kalır ve zincirin sonraki aşamaları çalışmaz; izin verilince
 çekim kaldığı yerden sürer. Kararlar kürasyon kaydına yazılır. API: `GET /api/consent`, `POST /api/consent/{id}/grant`
 (`scope: once|session`), `POST /api/consent/{id}/deny`, `POST /api/consent/allow` (bekleyen istek olmadan önceden izin),
 `POST /api/consent/session/revoke`. İstek içinde yapılan ücretli çağrı izin beklerse uç nokta 428 döner; panel izni alınca
@@ -600,8 +691,7 @@ isteği yineler.
 - **Ayrıntı:** sağlayıcıya gerçekten giden her istek (model ya da uç nokta, sağlayıcının istek kimliği, çözünürlük, kare sayısı,
   tohum, LoRA, belirteç ya da karakter sayısı, istem), tahmin ve işlenen tutar, süre, deneme numarası, bütçe rezervasyonu ve
   varsa hata (anahtar değerleri maskelenir). İstek kimliğiyle tutarı sağlayıcının panelinde doğrulayabilirsiniz; fal.ai yanıtı
-  fatura tutarı döndürmediği için işlenen tutar fiyat tablosundan hesaplanır. MiniMax H3 işlerinde görev (t2va, fl2va,
-  ref2va), adım sayısı ve sunucunun bildirdiği GPU süresi görünür; tutar bu süre × saatlik ücrettir.
+  fatura tutarı döndürmediği için işlenen tutar fiyat tablosundan hesaplanır.
 - **Özet:** gerçek ve sanal harcama, başarısız ve süren çağrılar; servis, model, işlem, proje ve gün dağılımı.
 - **CSV indir:** süzgece uyan bütün çağrılar (UTF-8, Excel uyumlu).
 
@@ -615,8 +705,7 @@ işaretlenir. API: `GET /api/history`, `GET /api/history/summary`, `GET /api/his
 
 Alt banttaki **Ayarlar** düğmesi (ya da mod rozeti) yönetici modunda bütün ücretli servisleri tek yerde gösterir ve düzenletir:
 
-- **Servisler:** MiniMax H3 · vast.ai (video; kendi GPU sunucunuz), fal.ai (isteğe bağlı: Seedance, Flux kareleri, previs
-  aktarımı, dudak senkronu), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
+- **Servisler:** fal.ai (video: H3 Max ve Seedance; kareler, previs aktarımı, dudak senkronu), Higgsfield (isteğe bağlı: Kling 4.0 ve Happy Wan video), ElevenLabs (seslendirme) ve Anthropic (Hermes LLM). Her biri için anahtarın durumu (yalnızca maskeli: son 4 hane), **Bağlantıyı sına**, model ve uç nokta kimlikleri
   (varsayılana dönme ve model sayfası bağlantısıyla), motor seçimi (`TTS_ENGINE`, `HERMES_MODE`), kullanıldığı yerler, ilgili
   fiyatlar, bugüne kadarki harcama ve sağlayıcının hesap paneli bağlantısı.
 - **Çalışma modu:** ücretsiz moddan ücretli moda geçiş, kutuya **ücretli moda geç** yazılarak onaylanır ve herhangi bir projede
@@ -629,31 +718,20 @@ Değişiklikler `.env` dosyasına (fiyatlar `backend/pricing.yaml`'a) yazılır;
 `worker-gen` ve `beat` konteynerlerine bağlar. Servisler **yeniden başlatılmadan** yeni ayarı kullanır: kayıt Redis'teki bir sayacı artırır, API
 her istekte ve worker her görevden önce sayacı görüp `.env`'i yeniden okur. Panel yalnızca beyaz listedeki ücretli servis
 ayarlarını yazabilir; veritabanı ve depo ayarlarına dokunamaz. Bağlantı sınaması yalnızca ücretsiz, salt okunur doğrulama
-uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai kuyruk durumu, H3 sunucusunun `/health` ucu) ve
+uçlarına gider (Anthropic model listesi, ElevenLabs hesap bilgisi, fal.ai ve Higgsfield kuyruk durumu) ve
 üretim yapmaz.
 
-### MiniMax H3 ile ücretli deneme
+### Ücretli deneme
 
-ElevenLabs, Anthropic ve fal.ai olmadan, yalnızca kendi H3 sunucunuzla gerçek üretimi denemek için (sunucu kurulumu:
-*Video motoru: MiniMax H3* bölümü):
-
-1. **Ayarlar › MiniMax H3 · RunPod**: RunPod API anahtarını ve uç nokta kimliğini girip kaydedin (volume, worker imajı ve
-   uç nokta kurulumu: `backend/runpod/README.md`), ardından **Bağlantıyı sına**: bakiye, uç noktanın veri merkezi (izinli
-   liste) ve worker durumu görünmeli. Ücretli moda geçtikten sonra **Ayarları uç noktaya uygula** GPU tiplerini, veri merkezini,
-   volume'u, en az 0 worker'ı ve boşta bekleme süresini uç noktaya yazar. Konuşma motoru yerel (`okur` ya da `espeak`), Hermes `rules` ve fal.ai anahtarı boş kaldıkça diğer servisler
-   çağrılmaz; Çalışma modu listesinde "gerekmez" görünür.
-2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (RunPod anahtarı ve uç noktası ya da kalite
-   skorlayıcısı hazır değilse düğme kapalıdır).
-3. **Senaryo › Yeni proje**: yoğunluk olarak **MiniMax H3 denemesi** seçin. Bu seçim:
-   - bütçeyi 3 USD yapar;
-   - **Deneme senaryosu**nu doldurur: İngilizce, tek çekim, 3 saniye, diyalogsuz; Kerem `[CHARACTER: Kerem]` ile kadroya alınır;
-   - çekim başına en çok 2 test ve 2 tam klip üretir, 480p, düzeltme turu yok;
-   - varlık onay akışını ve hareket testlerini atlar (referans kontrolü yalnızca uyarır).
-   Panel çekim başına en yüksek GPU maliyetini fiyat tablosundan hesaplar. **Senaryoyu işle ve üret**'e basın.
-   Çekim FL2VA'dır: ilk kare için ComfyUI `keyframe.json`, fal.ai anahtarı ya da denetçiden yüklenen bir kare gerekir;
-   hiçbiri yoksa çekim "ilk kare bekliyor" diye durur, kareyi yükleyip **Bu sahneyi baştan üret**'e basın.
-4. **Kurgu** sayfasında adayları izleyin. Her klip ilk kareden H3'te üretilir ve videonun kendisi puanlanır.
-5. Bitince **Ayarlar › Çalışma modu › Ücretsiz moda dön** ve kullanmıyorsanız makineyi vast.ai'de durdurun.
+1. **Ayarlar › fal.ai**'den anahtarı girin ve **Bağlantıyı sına**'ya basın; Türkçe senaryo için Anthropic anahtarı da gerekir.
+2. **Ayarlar › Çalışma modu**: kutuya "ücretli moda geç" yazıp onaylayın (fal.ai anahtarı ya da kalite skorlayıcısı hazır
+   değilse düğme kapalıdır).
+3. **Senaryo › Yeni proje**: bütçeyi düşürün (ör. 3 USD), kısa ve diyalogsuz tek bir paragraf yazın ve **Senaryoyu işle ve
+   üret**'e basın. Daha da ucuz deneme ayarları (480p, en çok 2 test + 2 tam klip, varlık onayı yalnızca uyarır, ses yerel)
+   API'deki `trial` ön ayarındadır (`GET /api/meta` → `presets.trial`, `POST /api/projects` → `settings`). Tahmini maliyet
+   `POST /api/estimate` ile hesaplanır.
+4. **Kurgu** sayfasında adayları izleyin.
+5. Bitince **Ayarlar › Çalışma modu › Ücretsiz moda dön**.
 
 ### Karakter referansıyla üretim
 
@@ -663,10 +741,9 @@ kareleri ve storyboard karesi Flux LoRA yerine **Flux Kontext** (`fal-ai/flux-pr
 bu görselden çizilir: yüz, saç, göz ve kıyafet korunur, sahne, poz ve kadraj prompt'tan gelir. Video yine bu kareden
 (Seedance) üretilir. Görsel fal deposuna bir kez yüklenir (ücretsiz).
 
-MiniMax H3 çekimlerinde (varsayılan) Flux kullanılmaz: karakterin durağan görseli ilk kareye Qwen-Image-Edit-2511 ile
-girer (RunPod worker'ında, `edit_keyframe.json`; image 1 ana karakter), video bu kareden FL2VA ile üretilir. Çekim elle
-Ref2VA'ya alınırsa çekimdeki bütün karakterlerin durağan görselleri (en çok 9) istekte referans olarak gider ve istemde
-`<Picture 1> is Kerem` gibi eşlenir.
+Taslak ve final motorlarında (H3 Max, Seedance 2.5) Flux kullanılmaz: kare yolunda karakterin durağan görseli ilk kareye
+Qwen-Image-Edit-2511 ile girer (fal.ai'de; image 1 ana karakter), video bu kareden üretilir. Referans modunda (varsayılan)
+çekimdeki karakterlerin, nesnelerin ve mekânın referans görselleri doğrudan video isteğine gider.
 
 - Kontext tek görsel alır: çekimde birden çok referanslı karakter varsa ilki kullanılır. LoRA'sı olan karakterde LoRA
   kazanır.
@@ -684,13 +761,43 @@ senkronu bu projede hiç çağrılmaz. fal.ai anahtarı tanımlı değilse de du
 
 ### Prompt çevirisi
 
-Görüntü modelleri (MiniMax H3, Flux, Seedance) İngilizce istemi izler; Türkçe tarifle sahneyle ilgisiz görüntü üretirler. Ücretli
-modda bestecinin çıktısındaki Türkçe metinler (çekim tarifi, mekân ve nesne adları ve tarifleri) sağlayıcıya gitmeden yerel
-bir modelle (Helsinki-NLP opus-mt-tr-en, Apache 2.0, imajda sabit sürümle; ücretsiz, ağ kullanmaz) İngilizceye çevrilir.
-Yalnızca Türkçe cümleler çevrilir; kamera ve stil ifadeleri ile İngilizce yazılmış senaryo olduğu gibi gider. Karakter adları
-korunur ("Gül", "Işıl" kelime olarak çevrilmez). Senaryo, çekim tarifi ve görsel özet Türkçe kalır; çeviri hiçbir çekimi
-yeniden üretmez. Model yoksa Türkçe tarifli ücretli üretim para harcanmadan durur. Gönderilen istem, varyasyonun kaydında
-(`params.prompt`) durur. `PROMPT_TRANSLATION=off` çeviriyi kapatır, `on` ücretsiz modda da açar.
+Senaryoyu Türkçe yazar ve Türkçe görürsünüz; görüntü ve video modellerine her zaman İngilizce gider. Türkçe metinleri
+(çekim tarifi, yönetmen notu, varlık tarifleri, mekân ve nesne adları, stil kılavuzu) **Claude** çevirir
+(`ANTHROPIC_API_KEY`; model `TRANSLATION_MODEL`, Ayarlar › Anthropic).
+
+- **Görmek için** Senaryo sayfasında paragrafın sağındaki küçük çeviri simgesinin üstüne gelin. Gösterilen metin modele giden
+  metnin aynısıdır. Henüz çevrilmemişse Claude o anda senaryonun çevrilmemiş bütün paragraflarını birlikte çevirir (film
+  kayıtlı olmalı: **Filmi kaydet** senaryoyu işlemeden filmi oluşturur).
+- Simgeye hiç bakmasanız da eksik çeviri üretimden hemen önce yapılır. Claude çağrılamıyorsa (anahtar yok, bütçe yetmiyor)
+  çekim Türkçe istemle üretilmez, sebebi çekimin hatasında yazar.
+- Çeviriler saklanır (`translations` tablosu): metin değişmedikçe yeniden çevrilmez. Çeviri görsel özete girmez, hiçbir çekimi
+  yeniden üretmez. Bütün film tek istekte çevrildiği için bedeli birkaç senttir; projenin bütçesinden düşer, izin penceresi
+  sormaz ve Geçmiş'te "Senaryo çevirisi" olarak görünür.
+- Karakter adları değişmez. Ad Türkçe bir sözse ilk geçtiği yerde İngilizcesi eklenir: `Sincap (the squirrel) walks…`. Replikler
+  çevrilmez, Türkçe seslendirilir.
+- Ücretsiz modda Claude çağrılmaz; yerel çizici Türkçe tarifi olduğu gibi kullanır. API: `POST /api/translations/lookup`
+  (yalnızca saklananlar), `POST /api/projects/{id}/translations` (eksikleri çevirir). Gönderilen istem varyasyonun kaydında
+  (`params.prompt`) durur.
+
+### Claude'un klip yorumu
+
+Ücretli modda üretilen her adaya **Claude** bakar: klipten saniyede bir kare alır (en az 6, en çok 16), bunları klibin başladığı
+görselle (ör. kitap sayfası), karakterlerin onaylı görselleriyle ve sahnenin metniyle karşılaştırır. Bir kusurdan şüphelenirse o
+bölgeye büyütülmüş ve daha sık karelerle **ikinci kez** bakar, yorum bu ikinci bakışın kararıdır. Yorum Kurgu'da solda,
+**Adaylar** sütununda seçili klibin altında görünür.
+
+- **Ne yazar:** sonuç (**Uygun**, **Küçük kusur**, **Sorunlu**), tek cümlelik özet, birkaç sözcükle kusurlar ve saniyeleri, bir öneri
+  (ör. "Durağan'ı seçip yeniden üretin"). Panelde model adı yazmaz. Kusura basınca izleyici o saniyeyi gösterir. Küçük resmin köşesindeki nokta sonucun rengidir.
+- **Yalnızca yorumdur:** adayın durumu, film ve kalite kapısı değişmez, yeni aday üretilmez. Kapının ölçümleri çizim tarzında ve
+  karede küçük kalan karakterde yanılabildiği için ikinci bir gözdür.
+- **Ne zaman:** yeni aday oluşunca ve elle düzeltilmiş klip yüklenince kendiliğinden; çok adaylı modda yalnızca rafine havuz.
+  Klip başına tek yorum ödenir. Sahnenin metni sonradan değişirse yorumun altında **Yeniden kontrol ettir** çıkar.
+- **Eski klipler:** klibin altındaki **Kontrol ettir** ya da Ayarlar › Üretim ayarları'ndaki **Yorumu olmayan N klibi
+  kontrol ettir** (ikisi de fiyatıyla). Kendiliğinden kontrol aynı sayfadan kapanır (proje ayarı `clip_review`).
+- **Bedel:** klip başına yaklaşık 0,05-0,11 $ (süreye ve ikinci bakış gerekip gerekmediğine göre). Filmin bütçesinden düşer, izin penceresi sormaz ve Geçmiş'te
+  "Klip yorumu" olarak görünür. Kalan bütçe yetmiyorsa yorum atlanır, üretim durmaz.
+- Model `REVIEW_MODEL` (Ayarlar › Anthropic), ikinci bakışın çabası `REVIEW_EFFORT`. Ücretsiz modda Claude çağrılmaz. API:
+  `GET` ve `POST /api/projects/{id}/claude-review`, `POST /api/scenes/{id}/claude-review?variation_id=`.
 
 Proje ücretli moda geçmeden önce oluşturulursa çekimler hemen yerel motorla üretilir ve sonradan geçişte yeniden üretilmez;
 o durumda Kurgu'da **Bu sahneyi baştan üret** kullanın. Sanal bütçe tavanı ücretli modda gerçek harcamanın da sınırıdır:
@@ -701,16 +808,17 @@ dolunca Kill-Switch üretimi durdurur.
 
 ## Video motoru: fal.ai (taslak MiniMax H3 Max, final Seedance 2.5)
 
-RunPod uç noktası ve volume silindi: kendi barındırdığımız MiniMax H3 **kapalıdır** (`H3_PLATFORM=kapali`, varsayılan;
-dakikalık RunPod görevi ve bağlantı sınaması hiçbir RunPod çağrısı yapmaz, Ayarlar kartı "RunPod: kapalı (endpoint
-silindi)" der). Kod duruyor: `H3_PLATFORM=runpod` ile yeniden açılır. Yönetmenin ücretli karşılaştırma testinde (aynı 5
+Kendi barındırdığımız MiniMax H3 kaldırıldı: RunPod 2026-12-02'de, vast.ai 2026-12-04'te (kod, ComfyUI iş akışları, makine
+yönetimi ve ayarlar). `.env`'de kalan `H3_*`, `VAST_*` ve `RUNPOD_*` satırları yok sayılır (`H3_KEYFRAME_REFERENCE` dışında),
+silinebilir. Yönetmenin ücretli karşılaştırma testinde (aynı 5
 referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak için **MiniMax H3 Max** seçildi; Kling O3 elendi.
 
 - **İş akışı:** yeni çekimler taslak motoruyla (`VIDEO_DRAFT_ENGINE=h3max`, proje ayarı `draft_engine` önce gelir) üretilir:
   çekim başına tek klip (kalite kapısından kalırsa en çok `fal_clip_attempts`, varsayılan 2). Beğenilen çekimde denetçideki
   **Seedance 2.5 ile yükselt** (ya da "İyileştir" işareti + iyileştirme geçişi) final motoruyla (`VIDEO_FINAL_ENGINE=seedance25`)
   yeniden üretir: aynı kare ve referanslar kullanılır (görsel özet motor ailesini görür, kare yeniden çizilmez), eski klip
-  varyasyon olarak kalır. Eski `h3` çekimleri hata vermez; denetçi "Bu motor kapalı; H3 Max'e geç" önerir (tek tık).
+  varyasyon olarak kalır. Eski `h3` çekimlerinin hazır klipleri filmde kalır; ücretli modda
+  yeniden üretilemezler, denetçi H3 Max'e geçmeyi önerir (tek tık).
 - **Mod (çekim başına):** onaylı başlangıç karesi (yüklenen kare ya da onaylanmış storyboard karesi) varsa image-to-video
   (bitiş karesi varsa `end_image_url`), yoksa reference-to-video: karakter, nesne ve mekân referans görselleri bu sırayla
   numaralanır, istem her birini tarifi ve numarasıyla yazar (Seedance `@Image1`, H3 Max `Image 1`; tarifteki `[Image1]` de
@@ -727,14 +835,14 @@ referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak iç
 - **Kuru çalıştır:** `POST /api/scenes/{id}/render?dry_run=true` ve `GET /api/projects/{id}/render-plan?dry_run=true`
   fal.ai'ye gitmeden uç noktayı, tam istek gövdesini (dosyalar yerel anahtar ve SHA-256 olarak; yükleme yapılmaz), referans
   numaralandırmasını, maliyet tahminini ve motor/mod gerekçesini döndürür.
-- **Kareler fal.ai'de** (`KEYFRAME_PLATFORM=fal`): Qwen-Image-2512 (`fal-ai/qwen-image-2512`, 0,02 $/MP), Qwen-Image-Edit-2511
+- **Kareler fal.ai'de**: Qwen-Image-2512 (`fal-ai/qwen-image-2512`, 0,02 $/MP), Qwen-Image-Edit-2511
   (`fal-ai/qwen-image-edit-2511`, 0,03 $/MP; zincir, compose, kırp + iyileştir), açı değişimi Multiple Angles LoRA ile
   (`fal-ai/qwen-image-edit-2511/lora`, 0,035 $/MP; `loras[].path` Hugging Face adresi, istem "<sks> azimut yükseklik
   uzaklık" biçiminde). Hazır `fal-ai/qwen-image-edit-2511-multiple-angles` uç noktası açıyı sayıyla ister ve "<sks>" metnini
   almaz, bu yüzden kullanılmaz. Kapılar (kimlik, kopya, ölçek, renk, çerçeve, sıçrama) değişmedi. Lightning'in fal karşılığı
   yok: `lightning` = 10 adım + `acceleration: high` (fiyat adımdan bağımsız).
 - **Lisans:** fal.ai'deki MiniMax H3 Max "Commercial use" etiketlidir: çıktılarına lisans ya da bölge kısıtı uygulanmaz
-  (yalnızca kendi barındırdığımız MiniMax H3'ün kısıtları sürer).
+  (kendi barındırdığımız MiniMax H3 ile üretilmiş eski kliplerin kısıtları sürer, bkz. *Eski MiniMax H3 klipleri: lisans*).
 
 ### En düşük maliyet, taslak tamamlama ve upscale
 
@@ -747,7 +855,7 @@ referans, 10 sn, 16:9) kalite için **Seedance 2.5**, ucuz ve hızlı taslak iç
 - **Taslağı 1080p'ye tamamla:** taslağın `draft_id`'si ve 7 günlük geçerliliği sahneye yazılır, panelde kalan süre görünür.
   Onay ekranı tahmini (ör. "≈ 11,6 $") ve daha ucuz seçeneği ("Upscale ile 1080p (≈ 0,07 $)") gösterir; bütçeyi aşan ya da
   süresi dolmuş tamamlama reddedilir. Tamamlanan parça klibi yeniden çekimlere kesilir; taslak kesimleri varyasyon kalır.
-- **Upscale (1080p):** klip, çekim ya da son montajdan önce bütün film; `UPSCALE_ENDPOINT` (varsayılan
+- **Upscale (1080p):** panelde klip ve çekim bazında; bütün film yalnızca API'den (Çekimler sekmesindeki düğme kaldırıldı); `UPSCALE_ENDPOINT` (varsayılan
   `fal-ai/bytedance-upscaler/upscale/video`: 30 fps'e kadar 1080p 0,0072 $/sn, 2K 0,0144, 4K 0,0288; 60 fps'te 2 kat, pro 10
   kat). Seçenekler: `fal-ai/kandinsky6-vsr` (0,00036 $ / çıktı MP / kare; en çok ~5 sn), `fal-ai/seedvr/upscale/video`
   (0,001 $ / MP), `fal-ai/flashvsr/upscale/video` (0,0005 $ / MP), `blackforestlabs/flux-video-upscale` (precise 1080p
@@ -879,47 +987,75 @@ referans görselleri ve senaryodan üretilir.
 - **Seedance 2.5 ile yükselt:** tek adımlı onay (tahmini toplam gösterilir); referans modunda bütün sahne yükseltilir, bu
   onay final planlarının onayıdır. Tahmin kalan bütçeyi aşarsa reddedilir.
 
-## Video motoru: MiniMax H3 (RunPod Serverless) — kapalı
+## Higgsfield motorları: Kling 4.0 ve Happy Wan — isteğe bağlı
 
-Ücretli modda test turu, tam tur, hareket testi, karakter dönüş videosu ve düzenlenmiş ilk kareden video **MiniMax H3**
-ile üretilir. Varsayılan platform **RunPod Serverless**: modeller bir Network Volume'da (CA-MTL-1), iş geldikçe worker açılır,
-iş yokken sıfır worker (kurulum, fiyat ve bütçe: `backend/runpod/README.md`). vast.ai arka ucu **deneyseldir ve kapalıdır**
-(Ayarlar › MiniMax H3 · RunPod › Platform: `vast`); aşağıdaki *Sunucu*, *Yedek makine*, *Sertifika sabitleme* ve *Makine
-yönetimi* bölümleri yalnızca vast.ai içindir, bilinen sorunları *vast.ai: bilinen sorunlar*'dadır. Yeni her çekim H3'e yönlenir; bir çekimi **Seedance** (fal.ai) ile
-üretmek isterseniz Kurgu › denetçi › **Motor** listesinden seçin. Seçim, senaryo yeniden işlense de korunur.
+fal.ai'ye ek olarak iki model Higgsfield'in API'siyle kullanılabilir: **Kling 4.0** (motor kimliği `kling4`) ve Alibaba'nın
+**Happy Wan**'ı (`happywan`; 2026-12-07'de MAGI-2'nin yerine geldi). Varsayılan değildirler; şu yollardan biriyle seçilirler:
 
-> **Lisans: önce okuyun.** MiniMax H3 Community License, modelin ve **çıktılarının** (filmin) Avrupa Birliği, Birleşik
-> Krallık, Güney Kore ve ABD'de kullanılmasını, çalıştırılmasını, barındırılmasını, dağıtılmasını ve gösterilmesini ayrı
-> izin olmadan kapsamaz (§V.4). Çıktılar MiniMax H3 ve türevleri dışındaki hiçbir yapay zekâ modelini geliştirmek için
-> kullanılamaz (§V.3). Yıllık geliri 20 milyon USD'yi aşan ticari kullanım yazılı izin ister; ticari ürünün arayüzünde
-> "MiniMax H3" görünmelidir. Bu bir hukuki görüş değildir: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
+- **Çekim denetçisi:** motor seçicide "Kling 4.0 (Higgsfield)" ya da "Happy Wan (Higgsfield)".
+- **Proje ayarı:** `draft_engine` / `final_engine` (Ayarlar › Üretim ayarları).
+- **Ayarlar › fal.ai › Taslak / Final video motoru:** `VIDEO_DRAFT_ENGINE` (yeni çekimler) ya da `VIDEO_FINAL_ENGINE`
+  ("yükselt").
 
-### Bölge: izinli liste
+Anahtar **Ayarlar › Higgsfield**'e `KEY_ID:KEY_SECRET` biçiminde girilir (console.higgsfield.ai'de oluşturulur; iki parça
+iki nokta üst üsteyle birlikte). **Bağlantıyı sına** var olmayan bir isteğin durumunu okur (404 = anahtar kabul edildi);
+kuyruğa iş girmez. Taslak ya da final motoru Higgsfield'de iken anahtar yoksa ücretli moda geçilmez. Bakiye fal.ai'den
+ayrıdır ve Higgsfield konsolundan yüklenir.
 
-Yasaklı liste yerine **izinli liste** kullanılır (`backend/app/core/regions.py`, her arka uç): yalnızca açıkça onaylanmış
-veri merkezleri ve ülkeler kabul edilir, konumu bilinmeyen makine ya da teklif hiçbir zaman seçilmez.
+### Kling 4.0
 
-- **RunPod:** varsayılan **CA-MTL-1, CA-MTL-2, CA-MTL-3** (Kanada). **EUR-NO-1** (Norveç) ve **EUR-IS-*** (İzlanda) Ayarlar ›
-  **Kuzey veri merkezleri** açıkken (varsayılan kapalı). Uç noktanın veri merkezi kısıtı RunPod'dan okunur; kısıt yoksa,
-  izinli olmayan bir merkez varsa ya da okunamazsa üretim başlamaz.
-- **vast.ai:** varsayılan yalnızca Kanada; Kuzey açıkken Norveç ve İzlanda.
-- **Her zaman yasaklı** (izinli listede olsa da): AB, Birleşik Krallık, Güney Kore, ABD ve denizaşırı toprakları. ABD:
-  Porto Riko, Guam, ABD Virjin Adaları, Amerikan Samoası, Kuzey Mariana Adaları, ABD Küçük Dış Adaları. AB en dış bölgeleri:
-  Kanarya Adaları, Fransız Guyanası, Réunion, Guadeloupe, Martinik, Mayotte, Saint-Martin, Azorlar, Madeira. Panel daha önce
-  iki kez Porto Riko önermişti: ülke kodu yasaklı listede olmadığı için geçiyordu.
+- **Yalnızca ilk kareden (image-to-video, `kling-video/v4.0/image-to-video`):** çekimin yüklenen karesi (ör. kitap sayfası)
+  ya da onaylı storyboard karesi videonun ilk karesidir; kare yoksa çekim üretilmez. Referans görselleri gitmez, denetçideki
+  koşul seçimi bu motorda yoktur. Son kare "İlk kareyle aynı" seçilirse `end_image_url` olarak gider.
+- **Sınırlar (API referansı ve ücretsiz `/estimate` ucu, 2026-12-04):** süre 3–30 sn (tam sayı), 720p ya da 1080p. Oran, ses,
+  tohum ve negatif istem alanı yoktur; model her zaman sesli üretir, "Model sesi: Kapalı" iken ses indirilirken silinir.
+- **Çözünürlük:** çekimin kendi seçimi, yoksa proje ayarı `kling4_resolution`, yoksa 720p.
+- **Maliyet:** 720p 0,1257 $, 1080p 0,1879 $ / video saniyesi (`pricing.yaml › higgsfield_video.kling4`): 10 sn'lik çekim
+  1,26 $ / 1,88 $.
+- **Süre:** Higgsfield'de 5 sn'lik 720p klip 15 dakika sürdü. Panel bir işi en çok 58 dakika bekler; başlamış iş o zaman da
+  kaybolmaz: "Bu sahneyi baştan üret" aynı videoyu beklemeyi sürdürür, ikinci kez ödenmez.
 
-### Kompozisyon: seed değil koşul
+### Happy Wan
 
-Aynı seed farklı çözünürlükte farklı kompozisyon verir; bu yüzden H3 çekimlerinde kompozisyon koşulla kontrol edilir.
-Denetçideki **H3 koşulu** her çekim için seçilir:
+MAGI-2 (`magi2`) bu hesapta hiç açılmadı (403 `model_unavailable`) ve kaldırıldı; yerine Happy Wan geldi. Migration 055
+MAGI-2 seçili çekimleri ve proje ayarlarını Happy Wan'a geçirir; `magi2` yalnızca eski kayıtların etiketidir, seçilemez.
+
+- **Model (Higgsfield API referansı, 2026-12-07):** image-to-video (`alibaba/happy-wan/image-to-video`: ilk kare ve / veya
+  son kare, en az biri) ve reference-to-video (`alibaba/happy-wan/reference-to-video`: en çok 50 görsel, 10 video (toplam en
+  çok 45 sn), 10 ses). Süre 2–45 sn (tam sayı), 480p / 720p / 1080p, istem en çok 25.000 karakter; tohum ve negatif istem
+  alanı yok. Yazıdan video da var (`alibaba/happy-wan/text-to-video`), hat kullanmaz.
+- **Çözünürlük:** çekimin kendi seçimi, yoksa proje ayarı `happywan_resolution`, yoksa 480p.
+- **Plan ve istem fal.ai motorlarıyla ortaktır:** referans modu, tüm sahne parçaları (45 sn'ye kadar tek istek), kuru
+  çalıştırma ve plan onayı, kukla rehberi (`video_urls`), ses referansı (`audio_urls`, WAV'a çevrilir), video kapıları ve
+  yükseltme aynı yoldan geçer. Referans görselleri istemde sırayla "Image 1", "Image 2" diye anılır (atıf sözdizimi
+  belgelenmemiştir; ilk gerçek denemede doğrulayın). reference-to-video `image_url` almaz: sürekli geçişte önceki klibin son
+  karesi Seedance'taki gibi `image_urls`'ün başına gider ve referans numaraları bir kayar.
+- **Kuyruk (`app/live/higgsfield_video.py`, Kling 4.0 ile ortak):** dosyalar imzalı adrese yüklenir (anahtar yükleme
+  adresine gitmez), iş `Idempotency-Key` ile gönderilir, durum 2 sn'den 10 sn'ye artan aralıkla sorgulanır. Kuyruk doluysa
+  (429) `Retry-After` kadar beklenip yeniden gönderilir. Gönderilen iş Redis'e ve çekime yazılır: worker yeniden başlarsa iş
+  yeniden gönderilmez, sürdürülür. 401 (anahtar), 402/403 (bakiye) ve `model_unavailable` üretimi durdurur; diğer 4xx ve
+  içerik denetimi (`nsfw`) yeniden denenmez, mesaj denetçide görünür; 5xx'te iş bir kez yeniden gönderilir. Zaman aşımında
+  (iki motorda da 29 dk) iş bir kez daha beklenir, sonra kuyruktaysa iptal edilir. Kill-Switch de kuyruktaki işi iptal eder.
+  Başlamış iş iptal edilemez; kaydı durur ve aynı istek yeniden üretilince sürdürülür.
+- **Maliyet:** (referans videolarının saniyesi + istenen video saniyesi) × çözünürlüğün saniye ücreti: 480p 0,05 $, 720p
+  0,10 $, 1080p 0,20 $ (`pricing.yaml › higgsfield_video.happywan`; görsel ve ses referansı ücretsiz, üretilen ses dahil).
+  10 sn'lik 480p sahne 0,50 $ (H3 Max 480P liste fiyatı aynı, ölçülen faturası %5 fazla); kukla rehberi de gönderilirse
+  rehberin saniyeleri eklenir. İki motorda da Higgsfield yanıtı fatura tutarı döndürmez; kesin tutar Higgsfield
+  konsolundadır. Servis geçmişinde "Higgsfield" satırı olarak görünür.
+
+## Kare yolu: ilk kare, zincir ve süreklilik (`VIDEO_INPUT_MODE=keyframe`)
+
+Aynı seed farklı çözünürlükte farklı kompozisyon verir; bu yüzden kare yolunda kompozisyon seed'le değil koşulla kontrol
+edilir. Denetçideki koşul her çekim için seçilir (kısaltmalar H3 döneminden kalma: FL2VA image-to-video, Ref2VA
+reference-to-video):
 
 - **İlk kareden (FL2VA, varsayılan; karakterli çekimlerde de):** çekimin storyboard karesinin yazısız hâli (ya da
   yönetmenin yüklediği kare) her varyasyonun ilk karesidir; test turu (480p) ve tam tur (720p) aynı kareden başlar. Ücretli
-  modda kare RunPod worker'ında çizilir: karakterli çekimde **Qwen-Image-Edit-2511** ile karakterin onaylı referansından
-  (`edit_keyframe.json`; image 1 ana karakter — çekim tarifinde adı ilk geçen —, image 2 / 3 ikinci karakter ya da mekân;
+  modda kare fal.ai'de çizilir: karakterli çekimde **Qwen-Image-Edit-2511** ile karakterin onaylı referansından
+  (image 1 ana karakter — çekim tarifinde adı ilk geçen —, image 2 / 3 ikinci karakter ya da mekân;
   istem "Elif is the person in image 1" diye başlar, ardından çekim tarifi, kamera ve proje stili), karaktersiz çekimde
-  Qwen-Image ile metinden (`keyframe.json`). Ayarlar: `KEYFRAME_CHARACTER_PROVIDER` (qwen_edit varsayılan | qwen) ve
-  `QWEN_EDIT_MODE` (Tam 40 adım cfg 4 / Orta 20 adım cfg 4 / Lightning 4 adım cfg 1; projede Senaryo › Yoğunluk'tan da
+  Qwen-Image-2512 ile metinden. Ayarlar: `KEYFRAME_CHARACTER_PROVIDER` (qwen_edit varsayılan | qwen) ve
+  `QWEN_EDIT_MODE` (Tam 40 adım / Orta 20 adım / Lightning 10 adım, hızlandırma yüksek; projede Ayarlar › Üretim ayarları'ndan da
   seçilir). Kare videoyla aynı kalite kapısından geçer;
   Qwen-Image-Edit karesinde ayrıca karedeki yüz referansa SFace ile en az `identity_threshold` (0,60) benzemelidir. Geçemezse
   yeni seed'le en çok 2 kez yeniden çizilir (her deneme maliyetiyle harcama geçmişine yazılır); yine olmazsa çekim "Kare
@@ -1080,218 +1216,44 @@ Denetçideki **H3 koşulu** her çekim için seçilir:
     **Bu kareyi ve sonrakileri yeniden çiz** aynı işi tek kare için yapar.
   - **Görsel önbelleği:** yeniden çizilen kare aynı dosyaya yazılır; panel adresi kare sürümünü taşır (`&v=`) ve
     `storyboard/` dosyaları ETag ile her seferinde doğrulanır.
-  - **Şerit incelemesinde boşta bekleme:** kare işinden sonra 15 dk boyunca uç noktanın boşta beklemesi
-    `RUNPOD_REVIEW_IDLE_S` (300 sn) olur, sonra `RUNPOD_IDLE_TIMEOUT_S`'e döner; art arda yeniden çizimler soğuk başlatma
-    (~195 sn) ödemez. Boşta süre geçerli değerle faturalanır.
   - **Süre:** H3 kare sayısını 17n+5'e yukarı yuvarlar (4 sn → 4,46 sn); montajda hedef süreye kesilir. Devam eden çekim
     baştan kesilir, varış ucu korunur.
-- **Karakter referanslarıyla (Ref2VA, elle seçilir):** çekim bazında denetçiden seçilir; kare çizilmez. Çekimdeki karakterlerin
-  referans seti (durağan görsel, ifade sayfası ve dönüş videosundan önden, yandan, arkadan üç kare; karakterler arasında
-  paylaşılan en çok 9 görsel) ve varsa ilk kare gider; istemde `<Picture 1>, <Picture 2> show Kerem` gibi eşlenir. Ref2VA
-  ayrı bir model bölümüdür: SGLang'de ikinci bir sunucu (`--model-variant ref2va`), ComfyUI'de `r2v.json` iş akışı.
+- **Karakter referanslarıyla (Ref2VA, reference-to-video):** kare çizilmez; karakter, nesne ve mekân referans görselleri
+  istekte gider ve istemde numaralarıyla anılır.
 
-**Negatifler:** model CFG damıtılmıştır, negatif istem almaz. Stil kılavuzunun ve çekimin negatifleri istemin sonuna
+**Negatifler:** video motorları negatif istem almaz. Stil kılavuzunun ve çekimin negatifleri istemin sonuna
 **pozitif kısıt** olarak eklenir ("bulanık" yerine "sharp focus with crisp, clean contours", "kalabalık" yerine "only the
 listed characters are present"); istenmeyen şeyin adı isteme yazılmaz. Tanınmayan terimler servis geçmişinde "kısıta
 çevrilemeyen negatifler" olarak görünür: kılavuzda pozitif bir ifadeyle yeniden yazın (`backend/app/style/constraints.py`).
 
-### Sunucu: ComfyUI (varsayılan) ya da SGLang (deneysel)
-
-Ayarlar › MiniMax H3 › **Arka uç**:
-
-- **ComfyUI** (varsayılan; `/upload/image`, `/prompt`, `/history`, `/view`). Kendi ölçtüğünüz kurulum (int8_convrot, Turbo
-  8 adım) bu arka uçla kullanılır. İş akışlarını ComfyUI'de **Workflow › Export (API)** ile kaydedip değişen değerleri yer
-  tutucuyla değiştirin ve Ayarlar › MiniMax H3 › **ComfyUI iş akışları**ndan yükleyin (`t2v`, `i2v`, `r2v`, `keyframe`;
-  ayrıntı: `comfy-workflows/README.md`). Hazır `i2v`, `r2v` ve `keyframe` iş akışları ComfyUI 0.39.0'ın resmî şablonlarından üretildi (`comfy-workflows/`). GPU süresi
-  ComfyUI geçmişindeki başlangıç ve bitiş zamanından okunur.
-- **SGLang** (deneysel; resmî sunucu, `/v1/videos`). Tek RTX 5090'da benim tarafımdan ölçülmedi: SGLang tarifindeki
-  ölçümler BF16 + aktarım (5090, 480p, 20 adım: 112 sn) ve INT8 (4090, 768p, 20 adım: ~300 sn) içindir. Denemek için tek
-  5090'da planım: resmî BF16 bileşenler, çalışırken `--quantization convrot_int8`, turbo LoRA (9 adım) ve katman katman
-  aktarım:
-  ```bash
-  PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-  sglang serve --model-path MiniMaxAI/MiniMax-H3 --model-variant fl2va --host 127.0.0.1 --port 18010 \
-    --quantization convrot_int8 --performance-mode memory \
-    --layerwise-offload-components dit,text_encoder,vae --layerwise-resident-layers video_vae=36 \
-    --lora-path larryvrh/MiniMax-H3-Turbo-Lora --lora-weight-name minimax_h3_turbo_v4_step600_ema.safetensors \
-    --lora-merge-mode auto --warmup-resolutions 1280x704 --warmup-num-frames 124
-  ```
-
-**Erişim (açık port yok):** ComfyUI makinede `127.0.0.1`'de dinler. Ya SSH tüneli
-(`ssh -N -L 8188:127.0.0.1:8188 -p <SSH portu> root@<makine IP>`; adres `http://host.docker.internal:8188`) ya da vast.ai
-Instance Portal'ın kimlik doğrulamalı vekili (`PORTAL_CONFIG` girdisi `localhost:8188:18188:/:ComfyUI`; adres
-`https://<IP>:<8188'in dış portu>`, **Portal belirteci** `WEB_PASSWORD` ya da `OPEN_BUTTON_TOKEN`). Portal kendinden imzalı
-sertifika kullanır: o adreste **Sunucu sertifikası** `pin` olmalıdır (bkz. *Sertifika sabitleme*).
-
-**Makine gereksinimi:**
-
-| | ComfyUI (int8, `setup.sh`) | SGLang (deneysel) |
-|---|---|---|
-| GPU | RTX 5090 32 GB | RTX 5090 32 GB (ya da 24 GB+ ve aktarım) |
-| Sistem belleği | **128 GB** (en az 96): ilk gerçek denemede yalnızca H3 kapsayıcıda ~94 GB kullandı (sayfa önbelleği dahil); Qwen-Image ~30 GB ekler | en az 128 GB |
-| Disk | **200 GB** (en az 150): H3 budanmış int8 FL2VA + Ref2VA DiT (2 × 21 GB), NVFP4 metin kodlayıcı (15,7 GB), VAE'ler (3,4 GB), turbo LoRA'lar (4 GB), Qwen-Image-2512 fp8 + metin kodlayıcı + VAE (~30 GB), ComfyUI ve PyTorch | en az 250 GB (resmî BF16 bileşenleri) |
-| İndirme | **1 Gbps**: modeller ~105 GB (1 Gbps'te ~15 dk; yavaş bağlantıda saatler) | aynı |
-
-Bu üç koşul Ayarlar › MiniMax H3'ten değiştirilir (`H3_MIN_RAM_GB`, `H3_MIN_DISK_GB`, `H3_MIN_INET_MBPS`; RAM 96'nın, disk
-150'nin altına inmez). Dosya boyutları Hugging Face'teki dosya listelerinden alındı (Ekim 2026); RAM ölçümü sizin ilk
-denemenizden.
-
-### Yedek makine ve `setup.sh`
-
-vast.ai'de durdurulan makinenin GPU'su başkasına kiralanabilir; o zaman makine yeniden açılmaz. **Otomatik başlatma** açıksa
-ve makine 5 dakikada açılmazsa (ya da vast.ai başlatmayı reddederse) Hell Grind yedek makine arar:
-
-1. **Teklif:** aynı GPU tipinde (**Yeni makinenin GPU'su** boşsa eski makineninki), **fiyat tavanı** (varsayılan 0,95 $/sa)
-   altında, en az **RAM** (128 GB), **disk** (200 GB) ve **indirme hızı** (1000 Mbps; modeller ~105 GB), güvenilirliği
-   %98+, doğrulanmış ve AB/BK/G. Kore/ABD dışındaki tekliflerden en ucuzu. Bölge süzgeci vast.ai'de ve burada iki kez
-   uygulanır; konumu bilinmeyen teklif hiç seçilmez.
-2. **Onay:** **Yedek makine** ayarı `ask` (varsayılan) ise öneri Ayarlar › MiniMax H3 › **Makine**'de **Onayla ve kirala**
-   ile onay bekler; `auto` ise tavan altındaki teklif sormadan kiralanır; `off` yedek makineyi kapatır. Çekim bu arada
-   Türkçe bir açıklamayla durur.
-3. **Kiralama ve kurulum:** teklif `vastai/base-image` ile kiralanır; `backend/vast/setup.sh` isteğe gömülür (gzip +
-   base64, vast.ai'nin 16 KB onstart sınırı içinde; ya da **setup.sh adresi**nden indirilir). Betik ComfyUI'yi (güncel),
-   PyTorch'u (CUDA 12.8), MiniMax H3 modellerini (Comfy-Org: `minimax_h3_fl2va_pruned_int8_convrot`,
-   `minimax_h3_ref2va_pruned_int8_convrot`, `qwen3vl_32b_minimax_h3_nvfp4_awq`, `minimax_h3_video_vae_fp16`,
-   `minimax_h3_audio_vae_fp32`, FL2V turbo 8 adım ve Ref2V turbo 4 adım LoRA'ları) ve görsel modelini kurar, ComfyUI'yi
-   `127.0.0.1:18188`'de bir supervisor servisi olarak başlatır. Portal `8188`'den kimlik doğrulayarak açar; parola mevcut
-   portal belirteciniz (yoksa üretilip Ayarlar'a yazılır).
-4. **Ayarlar:** yeni makine kimliği, adresi (`https://<IP>:<dış port>`), portal belirteci ve sertifika ayarı (`pin`) `.env`'e yazılır;
-   bütün servisler yeniden başlatılmadan yeni makineyi kullanır. Kurulum sürerken boşta durdurma devre dışıdır (indirme
-   süresi boşta bekleme olarak bütçeye yazılır).
-5. **Eski makine:** yeni makine yanıt verince eski makine **yalnızca ürettiği her çıktı yerel depoda doğrulanmışsa** (bkz.
-   *Çıktı güvencesi*) ve çalışmıyorsa **silinir**: diski ve üzerindeki her şey gider, disk ücreti durur. Eksik çıktı varsa
-   makine silinmez ve Ayarlar'da işaretlenir. Kurulum başarısız olursa yeni makine durdurulur, eskisi silinmez.
-
-**İlk makine (Yeni makine kirala):** Ayarlar › MiniMax H3 › **Makine** › **Yeni makine kirala** aynı akışı ilk makine için
-çalıştırır: teklif aranır (yukarıdaki koşullar), öneri onayınıza sunulur, onaylarsanız kiralanır ve `setup.sh` ile kurulur;
-kimlik, adres, belirteç ve `pin` Ayarlar'a yazılır. Hiçbir makine silinmez (Ayarlar'da bir makine varsa o da kalır). Ücretli
-mod gerekir; ücretli moda geçmek için artık yalnızca vast.ai API anahtarı yeterlidir (makine yokken üretim başlamaz).
-
-**Kurulumu izleme:** kiralama aşamaları ve süreleri (sırada → kiralanıyor → açılıyor → kuruluyor → hazır) Makine bölümünde
-görünür. `setup.sh` günlüğü (`/var/log/hellgrind/setup.log`) portalın kimlik doğrulamalı **8189** portundan okunur
-(`PORTAL_CONFIG` girdisi `localhost:8189:18189:/:Hellgrind kurulum`, makinede `python3 -m http.server` yalnızca
-`127.0.0.1:18189`'da) ve panelde **Kurulum günlüğü** altında 5 sn'de bir tazelenir: aşama süreleri, her indirmenin boyutu,
-süresi ve hızı, sonda **toplam kurulum süresi** ve portal sertifikasının SHA-256 parmak izi. Makinede doğrudan:
-`tail -f /var/log/hellgrind/setup.log` (vast.ai konsolundaki terminal ya da SSH).
-
-`setup.sh`'yi elle de kullanabilirsiniz: kendi makinenize kopyalayıp `bash setup.sh` (ortam: `HG_IMAGE_MODEL`,
-`HG_H3_TEXT_ENCODER`, `HG_COMFY_PORT`, `HG_LOG_PORT`, `HF_TOKEN`). İlk kez kendi gözetiminizde deneyin: bu akış sahte bir
-vast.ai'yle sınandı, gerçek bir kiralamada çalıştırılmadı.
-
-### Çıktı güvencesi
-
-Makinede üretilen hiçbir çıktı yalnızca makinede kalmaz:
-
-- Her H3 işi (video ve storyboard karesi) gönderilir gönderilmez kayda geçer (`h3_outputs`: makine, sunucu, iş kimliği).
-- İş bitince sunucunun yanıtı (çıktı dosyaları, GPU süresi) kayda yazılır ve çıktı **hemen** indirilir. İndirilen bayt sayısı
-  sunucunun bildirdiği `Content-Length` ile karşılaştırılır (yarım indirme yeniden denenir).
-- Ham çıktı ve iş meta verisi (sunucu yanıtı, kaynak bilgisi; JSON) yerel nesne deposuna içerik adresli yazılır
-  (`h3-outputs/ab/<sha256>.mp4|.png|.json`); depodaki kopyaların boyutu ve SHA-256'sı yeniden okunarak doğrulanır. Ancak o
-  zaman kayıt `stored` olur. Doğrulanamayan çıktı üretimi geçici hatayla durdurur; yeniden denemede aynı iş beklenir,
-  yeniden üretilmez.
-- Ham kopya, varyasyonun (meta verisi yazılmış, gerekirse kesilmiş) videosundan ayrıdır ve elenen varyasyonlarla silinmez:
-  yerel depo kabaca iki kat büyür.
-- Makine çalışırken boşta bekleme görevi, yarım kalmış indirmeleri (worker çöktü, indirme hatası) yeniden dener. ComfyUI
-  yeniden başlayıp geçmişini kaybettiyse çıktı, işe özgü dosya önekinden (`{{filename_prefix}}` = `hellgrind/<tür>_<iş özeti>`)
-  bulunur; bu yüzden iş akışlarınızın kaydetme düğümünde `{{filename_prefix}}` kullanın.
-- Ayarlar › MiniMax H3 › Makine › **Çıktı güvencesi**: makine başına yerel depodaki, yalnızca makinedeki ve üretilemeyen
-  çıktılar. Eksik çıktısı olan eski makine için **Eksikleri indir, sonra sil** (makine çalışmıyorsa başlatılır, saatlik ücret
-  işler; hepsi doğrulanınca silinir) ya da **Kayıp say ve sil** (açık onayla).
-
-### Sertifika sabitleme
-
-**Sunucu sertifikası** ayarı (`H3_TLS_MODE`): `verify` (olağan doğrulama; gerçek sertifikalı adres), `pin` (panelden kiralanan
-makinenin varsayılanı), `off` (doğrulama yok). `pin` kipinde ilk başarılı bağlantıda (kimlik doğrulamalı sağlık yanıtı 200)
-portal sertifikasının SHA-256 parmak izi adres başına kaydedilir; sonraki her bağlantıda el sıkışmadan hemen sonra, istek ve
-belirteç gönderilmeden önce karşılaştırılır. Farklı sertifika üretimi durdurur ve panelde uyarı çıkar: makineyi bilerek
-yenilediyseniz `setup.sh` günlüğündeki parmak iziyle karşılaştırıp **Sabitlemeyi sıfırla**'ya basın. Sertifika el sıkışmadan
-okunamazsa ya da kaydedilemezse bağlantı doğrulamasız sürer ve panelde uyarı görünür. vast.ai'nin makine yeniden
-başlatılınca sertifikayı yenileyip yenilemediği gerçek bir makinede doğrulanmadı; yenilerse ilk bağlantı uyuşmazlıkla durur.
-
 ### Toplu üretim: önce kareler, sonra videolar
 
 Birden çok sahne birlikte işlenirken (**Hepsini üret**, senaryo işleme, taslak geçiş, stil ve renk değişikliği) önce bütün
-storyboard kareleri (H3 makinesinde görsel modeliyle) kuyruğa girer; videolar (H3) ancak son kare bitince kuyruğa alınır. GPU'da
-model her çekimde değil bir kez değişir. Karesi başarısız olan sahnenin videosu düşer; dondurma (Kill-Switch) bekleyen videoları
+storyboard kareleri kuyruğa girer; videolar ancak son kare bitince kuyruğa alınır. Karesi başarısız olan sahnenin videosu düşer; dondurma (Kill-Switch) bekleyen videoları
 da iptal eder. Bu arada aynı sahne ikinci kez kuyruğa verilmez ("toplu üretimde" yanıtı). Tek sahnelik üretim eskisi gibidir.
 
-### vast.ai: bilinen sorunlar (ilk gerçek deneme, Ekim 2026)
+### Eski MiniMax H3 klipleri: lisans
 
-vast.ai arka ucu **deneyseldir ve varsayılan olarak kapalıdır** (Ayarlar › MiniMax H3 › Platform: `runpod`). İlk gerçek
-denemede görülen ve henüz düzeltilmeyen sorunlar; arka uç yeniden açılırsa önce bunlar ele alınmalı:
+Kendi barındırdığımız MiniMax H3 (RunPod, vast.ai) kaldırıldı, ama onunla üretilmiş klipler projelerde durur ve MiniMax H3
+Community License'a bağlıdır:
 
-- **Pazaryeri modeli otonom hatta uymuyor:** durdurulan makinenin GPU'su başkasına kiralandı, makine yeniden başlatılamadı;
-  her yeni makine ~35 dk kurulum (model indirme) istiyor.
-- **Makine kendiliğinden "exited" oldu:** kurulumdan ~10 dk sonra. Panelde durdurma olayı ya da boşta bekleme maliyet kaydı,
-  vast.ai denetim günlüğünde de durdurma kaydı yok. Boşta durdurma mı (olay yalnızca son etkin proje varken yazılıyor), yoksa
-  kapsayıcı mı kendi kapandı, belirsiz.
-- **Sertifika sabitleme `TypeError` ile başarısız oldu** (portal bağlantısında; ayrıntı ve düzeltme bekliyor).
-- **Portal Host/Origin 403:** Instance Portal (Caddy) vekili ComfyUI arayüzünü Host/Origin denetimi yüzünden bozuyor;
-  Cloudflare Quick Tunnel da güvenilir çalışmadı.
-- **Kurulum günlüğü:** kapsayıcının RAM sınırı cgroup'tan okunamıyor (vast.ai kapsayıcıya sınır koymayabilir); günlükte
-  sunucunun toplam RAM'i yazar, kiralanan pay teklifte görünür. Ortak panel kusurları (otomatik kaydırma, arka plandaki sekmede
-  geride kalan sayaç, bitmiş 4/4 aşamasının "şu an" görünmesi, boş "boş disk" değeri) düzeltildi.
+> Lisans, modelin **çıktılarının** (filmin) Avrupa Birliği, Birleşik Krallık, Güney Kore ve ABD'de kullanılmasını,
+> dağıtılmasını ve gösterilmesini ayrı izin olmadan kapsamaz (§V.4). Çıktılar MiniMax H3 ve türevleri dışındaki hiçbir yapay
+> zekâ modelini geliştirmek için kullanılamaz (§V.3). Yıllık geliri 20 milyon USD'yi aşan ticari kullanım yazılı izin ister;
+> ticari ürünün arayüzünde "MiniMax H3" görünmelidir. Bu bir hukuki görüş değildir:
+> https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
 
-### Storyboard görsel modeli ve lisanslar
-
-FL2VA'nın ilk karesi bir görsel modelinden gelir. Hell Grind kendi makinenizde yalnızca Apache 2.0 lisanslı modeller kurar
-(**Storyboard görsel modeli** ayarı; lisanslar Hugging Face model kartlarından doğrulandı, Ekim 2026):
-
-| Model | Lisans | ComfyUI dosyaları | Not |
-|---|---|---|---|
-| **Qwen-Image-2512** (önerilen, varsayılan) | Apache 2.0 | `qwen_image_2512_fp8_e4m3fn` (20,4 GB), `qwen_2.5_vl_7b_fp8_scaled` (9,4 GB), `qwen_image_vae` | İstem bağlılığı ve kompozisyonu güçlü; iş akışı `comfy-workflows/keyframe.json` (resmî şablon, 50 adım, cfg 4) |
-| **Qwen-Image-Edit-2511** (karakterli ilk kare) | Apache 2.0 | `qwen_image_edit_2511_fp8mixed` (20,5 GB), Lightning LoRA `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16` (0,85 GB), metin kodlayıcı ve VAE Qwen-Image ile ortak | Karakterin referansından kare; iş akışı `comfy-workflows/edit_keyframe.json` (resmî şablon `image_qwen_image_edit_2511`, workflow-templates v0.11.78) |
-| FLUX.1 [schnell] | Apache 2.0 | `flux1-schnell-fp8` (17,2 GB) | 4 adımda hızlı, kalite ve istem bağlılığı daha düşük; `keyframe.flux-schnell.json` |
-| FLUX.1 [dev] | FLUX.1 [dev] Non-Commercial License v1.1.1 | kurulmaz | Model ticari amaçla çalıştırılamaz (BFL'den ayrı lisans gerekir); çıktıları ticari kullanılabilir ama rakip model eğitiminde kullanılamaz |
-
-`comfy-workflows/keyframe.json` hazırdır (Qwen-Image-2512); FLUX.1 [schnell] için `examples/keyframe.flux-schnell.json`'u Ayarlar'dan `keyframe` olarak yükleyin.
+- Hattın model eğitimine giden tek yolu kürasyon kaydıdır (projeye özel kalite modeli için). `curation.jsonl` dışa
+  aktarılırken gerçek H3 kliplerine bağlı kararlar ve H3 klibi üretilmiş sahnelerin kararları çıkarılır
+  (`X-Hellgrind-H3-Records` başlığında sayısı; `?include_h3=true` denetim içindir ve onları `training_allowed: false`
+  işaretiyle verir). Çekim paketi H3 çıktısı içeriyorsa `MINIMAX_H3.txt` bildirimi eklenir (`app/core/licensing.py`).
+- Hatta LoRA ya da başka model eğitimi yapan kod yoktur.
+- `h3_outputs` tablosu ve nesne deposundaki `h3-outputs/` dosyaları o dönemin ham çıktılarıdır; korunur, yeni kayıt eklenmez.
 
 **fal.ai üzerinden Flux:** fal'ın FLUX.1 [dev] LoRA sayfası çıktıların ticari kullanıma açık olduğunu belirtir ("All
 generated images are cleared for commercial use"); Flux Kontext [pro] BFL'in ücretli API modelidir. fal yolunu kullanırken
 model ve çıktı lisansı fal'ın kullanım koşullarına bağlıdır; ticari dağıtımdan önce fal ve BFL koşullarını kendiniz
 doğrulayın. Bu bir hukuki görüş değildir.
-
-### Makine yönetimi ve bütçe
-
-Ayarlar › MiniMax H3'e **vast.ai API anahtarı** (ücretli kilidin anahtarı) ve **makine kimliği** girilir:
-
-- **Boşta durdurma:** kuyruk **Boşta durdurma** dakikası (varsayılan 10) boş kalırsa ve sunucunun kendi kuyruğu da boşsa
-  makine vast.ai API'siyle durdurulur. Ücretsiz moda dönerken çalışan makine de durdurulur.
-- **Boşta bekleme bedeli:** makine çalışırken kuyruk boşsa geçen süre saatlik ücretle son etkin projenin bütçesine yazılır
-  ("GPU makinesi boşta"); Kill-Switch ve hız bekçisi bunu görür, bütçe yetmezse makine hemen durdurulur.
-- **Otomatik başlatma** (isteğe bağlı): iş geldiğinde durmuş makine başlatılır ve sunucu hazır olana dek beklenir.
-- **Elle:** Ayarlar'da **Makineyi başlat / durdur** (yalnızca ücretli modda). Durdurulmuş makinenin diski vast.ai'de
-  ücretlenmeye devam eder; makinenin GPU'su başkasına kiralanmışsa yeniden başlatma başarısız olabilir.
-- **Bölge:** makinenin konumu izinli listede değilse üretim başlamaz (bkz. *Bölge: izinli liste*).
-- **Bağlantıyı sına:** vast.ai'den makinenin durumu, saatlik ücreti, konumu ve GPU'su (ücretsiz okuma) ve sunucunun sağlık
-  ucu. İş başlatmaz.
-
-**Fiyatlar** (`pricing.yaml` › `self_hosted.h3`, sizin ölçümünüz): saatlik 0,95 $ (0,79-0,95 aralığının üstü, tutucu),
-480p'de video saniyesi başına 8 GPU saniyesi (864x480: 40,8 sn, model yüklemesi dahil), 720p'de 16,5 (1280x704: 85 sn).
-720p kademesi bu yüzden 1280x704 tuvalde üretilir. Rezervasyon bu tahminle yapılır; işlenen tutar sunucunun bildirdiği GPU
-süresi × saatlik ücrettir.
-
-### Lisans koruması
-
-- Her H3 klibinin kaydına ve MP4 meta verisine (`comment`, `copyright`) kaynak bilgisi yazılır: model, **Model sürümü**
-  (Ayarlar'da), arka uç, görev, adım sayısı, sunucu ve vast.ai'nin bildirdiği konumu, lisans ve "başka modelleri eğitmek
-  için kullanılamaz" notu.
-- Hattın model eğitimine giden tek yolu kürasyon kaydıdır (projeye özel kalite modeli için). `curation.jsonl` dışa
-  aktarılırken gerçek H3 kliplerine bağlı kararlar ve H3 klibi üretilmiş sahnelerin kararları çıkarılır
-  (`X-Hellgrind-H3-Records` başlığında sayısı; `?include_h3=true` denetim içindir ve onları `training_allowed: false`
-  işaretiyle verir). Çekim paketi H3 çıktısı içeriyorsa `MINIMAX_H3.txt` bildirimi eklenir.
-- Hatta LoRA ya da başka model eğitimi yapan kod yoktur. H3 çıktılarını (ör. dönüş videosu karelerini) Flux LoRA gibi başka
-  bir modelin eğitiminde kullanmayın; H3'ün kendi LoRA'sı lisansa göre H3 türevidir ve serbesttir.
-
-### Bilinmesi gerekenler
-
-- **Hız:** brifing yoğunluğu (10 test + 50'ye kadar tam klip) tek makinede çekim başına saatler sürebilir; önizleme ya da
-  deneme yoğunluğuyla başlayın. Bir çekimin görsel aşaması 6 saati aşarsa görev kuyruğa yeniden düşebilir (Celery
-  `visibility_timeout`).
-- **Süre 4-15 sn, 24 fps:** daha kısa çekim 4 sn üretilir ve çekim süresine kesilir.
-- **H3'ün kendi sesi kullanılmaz:** montaj yalnızca görüntüyü alır.
-- **fal.ai isteğe bağlıdır:** anahtarı yoksa storyboard karesi H3 makinesinde (keyframe.json, Qwen-Image-2512) ya da yerel
-  çizilir, dudak senkronu atlanır; Seedance, mekân ve nesne referans görseli üretimi ve previs aktarımı fal.ai anahtarı ister.
 
 ## Ücretli mod kilitli
 
@@ -1306,8 +1268,6 @@ süresi × saatlik ücrettir.
 
 | Modül | Ne yapar |
 |---|---|
-| `live/vast_h3.py` | MiniMax H3, vast.ai makinesinde; arka uç SGLang (`/v1/videos`) ya da ComfyUI (`/prompt`, `/history`, `/view`). t2va, fl2va (ilk kareden), ref2va (karakter referans setiyle); negatifler pozitif kısıt olur; her klibe kaynak bilgisi yazılır. Tutar ölçülen GPU süresinden. Gönderilmiş iş yeniden denemede yeniden üretilmez. |
-| `live/vast_box.py`, `live/vast_api.py` | Makine yönetimi: iş kaydı, boşta bekleme bedeli, boşta durdurma, otomatik başlatma, bölge denetimi, yedek makine (teklif, onay, kiralama, `vast/setup.sh` ile kurulum, eski makineyi silme); vast.ai API'si. |
 | `live/fal_video.py` | İsteğe bağlı. Flux LoRA ile ilk kare (`fal-ai/flux-lora`), sonra Seedance (`bytedance/seedance-2.0/fast/image-to-video`; eski çekimlerde Wan 2.2 `fal-ai/wan/v2.2-a14b/image-to-video`); dudak senkronu `fal-ai/sync-lipsync/v2/pro`; previs aktarımı `fal-ai/wan/v2.2-a14b/video-to-video`. 429, 5xx ve zaman aşımı yeniden denenir. |
 | `live/elevenlabs.py` | `eleven_multilingual_v2`; duygu `stability` ve `style` değerlerine eşlenir. |
 | `live/hermes_llm.py` | LangGraph akışı: `Send` ile paralel çıkarma, doğrulama, en çok 2 tur onarım. Çıktı şeması kural tabanlı ayrıştırıcıyla aynı; replikler eksiltilemez ya da uydurulamaz. |
@@ -1316,19 +1276,19 @@ Uç nokta kimlikleri ve parametreler fal.ai ve ElevenLabs belgelerinden doğrula
 
 Ücretli modda akış:
 
-- **Video:** varsayılan olarak MiniMax H3 doğrudan video üretir (bkz. *Video motoru: MiniMax H3*).
+- **Video:** varsayılan olarak fal.ai'de MiniMax H3 Max (taslak) ve Seedance 2.5 (final) doğrudan video üretir (bkz. *Video motoru: fal.ai*).
 - **Önce görsel, sonra video (Seedance çekimleri):** her varyasyonun ilk karesi (Flux) ayrı üretilir, depoya konur ve videoyla aynı eşikle puanlanır (siyah ya da tek renk kare ve eşik altı skor elenir). Elenen karenin videosu hiç istenmez; panelde "ilk karede elendi, video üretilmedi" yazar. Video yalnızca geçen kareden üretilir; varyasyonun bedeli kare + videodur. Ücretsiz modda yerel motor doğrudan video çizer.
 - **Storyboard karesi** bestecinin prompt'uyla tek bir Flux karesidir; üzerine çekim bilgisi yazılır. fal.ai anahtarı yoksa yerel kare çizilir (ücretsiz).
 - **Previs rehberi** Wan 2.2 video-to-video ile stile aktarılır (`strength` 0,65: hareket ve kompozisyon rehberden, görünüm stil kılavuzundan). Ücretsiz modda rehber renklendirilip kullanılır ve aynı uç noktanın fiyatı sanal olarak düşer.
-- **Referans üretimi** (*Varlıklar* sayfasında *Referans üret*): karakter için MiniMax H3'ten yörünge hareketli 4 sn'lik dönüş videosu (durağan görseli varsa ondan başlar), mekân ve nesne için tek Flux karesi (fal.ai). Ücretsiz moddaki yerel taslak da artık bu fiyattan düşer.
-- **Hareket testi** varlığın onaylı referans görselinden başlar (H3'e ilk kare olarak verilir, Flux çağrılmaz): sınanan, onaylanan referansın kendisidir.
-- **Düzenlenmiş ilk kare** yüklenince varyasyonun motoruyla (H3'te fl2va) prompt, seed, çözünürlük ve süresiyle videoya çevrilir; bedeli yalnızca videodur. Aynı kare yeniden yüklenirse yeniden ödenmez.
+- **Referans üretimi** (*Varlıklar* sayfasında *Referans üret*): karakter için taslak motorundan yörünge hareketli 4 sn'lik dönüş videosu (durağan görseli varsa ondan başlar), mekân ve nesne için tek Flux karesi (fal.ai). Ücretsiz moddaki yerel taslak da artık bu fiyattan düşer.
+- **Hareket testi** varlığın onaylı referans görselinden başlar (taslak motoruna ilk kare olarak verilir, Flux çağrılmaz): sınanan, onaylanan referansın kendisidir.
+- **Düzenlenmiş ilk kare** yüklenince varyasyonun motoruyla prompt, seed, çözünürlük ve süresiyle videoya çevrilir; bedeli yalnızca videodur. Aynı kare yeniden yüklenirse yeniden ödenmez.
 - İstek içindeki ücretli çağrının hataları Türkçe yanıtlanır: kilit 409, bütçe 423, sağlayıcının geçici hatası (3 denemeden sonra) 503.
 
 Bilinmesi gerekenler:
 
 - fal yanıtı fatura tutarı döndürmez; harcama `pricing.yaml` tahminidir. `tts_per_1k_chars` ve `llm_per_million_tokens` kalemleri doğrulanmış değildir: ücretli moda geçmeden önce kendi planınıza göre güncelleyin.
-- Seedance en az 4 sn üretir ve tohum kabul etmez; 3 sn'lik bir çekim 4 sn faturalanır. MiniMax H3 de en az 4 sn üretir (kesilir), tohum alır. Wan (eski çekimler) 17–161 kare (16 fps) üretir.
+- Seedance en az 4 sn üretir ve tohum kabul etmez; 3 sn'lik bir çekim 4 sn faturalanır. Wan (eski çekimler) 17–161 kare (16 fps) üretir.
 - **Ücretli modda kalite kapısı gerçek skorlayıcıyı kullanır** (bkz. *Kalite skoru*). Sahte skor ücretli modda hiçbir koşulda kabul edilmez; gerçek skorlayıcı kullanılamıyorsa (paket ya da model dosyası yok) kademeli üretim para harcanmadan önce durur. Sırada: düşük skorda istemi revize eden düzeltme grafiği, Pinecone ile karakter vektörleri ve iki katmanlı önbellek, kürasyon kayıtlarından projeye özel kalite modeli.
 - Ücretli entegrasyonları denemek için ayrıca `pip install -r backend/requirements-live.txt` gerekir. Bunu açık onay olmadan yapmayın; `DRY_RUN=0` ile hiçbir şeyi açık onay olmadan çalıştırmayın.
 
@@ -1348,35 +1308,15 @@ Bilinmesi gerekenler:
 | `VOICE_CHECK` | `auto` | `auto`: Duyu-small modeli varsa replik sesleri yazıya dökülüp metinle karşılaştırılır; `off`: denetim yok |
 | `QUALITY_SCORER` | `auto` | `auto`: ücretsiz modda sahte, ücretli modda gerçek skor; `dry`: her zaman sahte (ücretli modda üretim başlamaz); `real`: her zaman gerçek (ücretsiz modda da denenebilir) |
 | `SCORE_FACE_WEIGHT` | `0.4` | Birleşik skorda yüz kimliğinin payı (karede yüz görünüyorsa) |
-| `PROMPT_TRANSLATION` | `auto` | `auto`: ücretli modda Türkçe tarifler İngilizceye çevrilir; `on`: her zaman; `off`: hiç (senaryoyu İngilizce yazın) |
-| `VAST_API_KEY`, `FAL_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir); MiniMax H3'ün kilidi vast.ai API anahtarıdır |
-| `H3_PLATFORM` | `runpod` | MiniMax H3'ün platformu: `runpod` (Serverless) ya da `vast` (deneysel, kapalı) |
-| `RUNPOD_API_KEY`, `RUNPOD_ENDPOINT_ID`, `RUNPOD_NETWORK_VOLUME_ID` | boş | RunPod anahtarı, Serverless uç nokta ve modellerin volume'u |
-| `RUNPOD_DATACENTER` / `H3_ALLOW_NORDIC` | `CA-MTL-1` / `false` | Volume'un veri merkezi; Kuzey merkezlerini (EUR-NO-1, EUR-IS-*) izinli listeye ekle |
-| `RUNPOD_GPU_TYPES` / `RUNPOD_IDLE_TIMEOUT_S` / `RUNPOD_MIN_BALANCE_USD` | `RTX 5090,RTX PRO 6000` / `60` / `10` | Uç noktanın GPU tipleri, worker'ın boşta bekleme süresi (sn), bakiye eşiği ($) |
-| `RUNPOD_GPU_POOLS` | `auto` | **Ayarları uç noktaya uygula**'nın yazdığı GPU havuzları: `auto` (GPU tiplerinden) ya da ör. yalnızca `ADA_32_PRO` (RTX 5090; RTX PRO 6000 havuzu eklenmeden `RUNPOD_WORKERS_MAX` 2-3 worker) |
-| `RUNPOD_REVIEW_IDLE_S` | `300` | Storyboard şeridi incelemesinde (son kare işinden sonra 15 dk) geçici boşta bekleme, sn; `0` kapalı |
-| `H3_UNET_VARIANT` | `fp8_scaled` | H3 DiT dosyası: `fp8_scaled` (cu128 worker imajı) ya da `int8_convrot` (cu130 torch'lu imaj gerekir); klip meta verisine yazılır |
-| `RUNPOD_MAX_PENDING_JOBS` | `6` | Bir projede RunPod'da aynı anda en çok bekleyen/çalışan iş; fazlası yer açılana dek gönderilmez |
+| `TRANSLATION_MODEL` | `claude-opus-5-5` | Türkçe senaryoyu görüntü modelleri için İngilizceye çeviren Claude modeli |
+| `REVIEW_MODEL`, `REVIEW_EFFORT` | `claude-opus-5-5`, `medium` | Üretilen her adaya yorum yazan Claude modeli ve şüpheli anlara ikinci bakışın çabası (low, medium, high, xhigh, max) |
+| `FAL_KEY`, `HIGGSFIELD_KEY`, `ELEVENLABS_API_KEY`, `ANTHROPIC_API_KEY` | boş | Ücretli servis anahtarları (panelin Ayarlar sayfasından da girilir) |
 | `KEYFRAME_CHARACTER_PROVIDER` | `qwen_edit` | Karakterli çekimin ilk karesi: `qwen_edit` (Qwen-Image-Edit-2511, karakterin onaylı referansından) ya da `qwen` (Qwen-Image, yalnızca metinden; kimlik kayabilir) |
-| `QWEN_EDIT_ANGLES` | `off` | Multiple Angles LoRA (kesmede açı değişimi); `on` yalnızca dosya volume'da `models/loras/` altındaysa |
+| `QWEN_EDIT_ANGLES` | `off` | Multiple Angles LoRA (kesmede açı değişimi); fal.ai'de `QWEN_EDIT_ANGLES_LORA_URL` adresinden yüklenir |
 | `QWEN_EDIT_ANGLES_LORA` | `qwen-image-edit-2511-multiple-angles-lora.safetensors` | LoRA dosya adı (fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA, Apache-2.0) |
 | `QWEN_EDIT_ANGLES_STRENGTH` | `0.9` | LoRA gücü (önerilen 0,8-1,0) |
 | `QWEN_EDIT_ANGLES_MODE` | `full` | Açı karesinin kalitesi (`full` / `medium` / `lightning`; Lightning ile uyumu ilk gerçek koşuda karşılaştırılacak) |
 | `QWEN_EDIT_MODE` | `full` | Karakterli ilk kare kalitesi: `full` 40 adım cfg 4 (~195 sn), `medium` 20 adım cfg 4 (~100 sn), `lightning` 4 adım cfg 1 (~15 sn); proje ayarı `qwen_edit_mode` önce gelir |
-| `REFERENCE_FAL_FALLBACK` | `false` | Referans görseli için RunPod'da Qwen-Image yoksa fal.ai Flux'a düş (FLUX.1 [dev] ağırlıkları ticari olmayan lisanslı) |
-| `VAST_INSTANCE_ID` | boş | H3 makinesinin vast.ai kimliği (boşta durdurma, otomatik başlatma, konum) |
-| `H3_BACKEND` | `comfyui` | `comfyui` ya da `sglang` (deneysel) |
-| `H3_ENDPOINT_URL` / `H3_REF_ENDPOINT_URL` | boş | SGLang FL2VA ya da ComfyUI adresi; Ref2VA sunucusu (ComfyUI'de boşsa aynı sunucu) |
-| `H3_API_KEY` | boş | Portal belirteci (isteğe bağlı; SSH tünelinde gerekmez) |
-| `H3_MODEL` / `H3_MODEL_REVISION` / `H3_STEPS` | `MiniMaxAI/MiniMax-H3` / boş / `9` | Model kimliği, klip meta verisine yazılan sürüm, adım sayısı (sunucudaki kurulumla aynı) |
-| `H3_IDLE_STOP_MINUTES` / `H3_AUTO_START` | `10` / `false` | Boşta durdurma süresi (0: kapalı) ve iş gelince durmuş makineyi başlatma |
-| `H3_TLS_MODE` | `verify` | Sunucu sertifikası: `verify`, `pin` (ilk bağlantıda parmak izini sabitle; panelden kiralanan makine), `off` |
-| `H3_REPLACE_MODE` | `ask` | Yedek makine: `ask` (her zaman sor), `auto` (fiyat tavanı altındaysa sormadan), `off` |
-| `H3_MAX_DPH` / `H3_MIN_RAM_GB` / `H3_MIN_DISK_GB` / `H3_MIN_INET_MBPS` | `0.95` / `128` / `200` / `1000` | Yeni ve yedek makine koşulları (RAM en az 96, disk en az 150) |
-| `H3_GPU_NAME` / `H3_BOX_IMAGE` / `H3_SETUP_SCRIPT_URL` | boş / `vastai/base-image:@vastai-automatic-tag` / boş | Yedek makinenin GPU'su (boş: eskisininki), imajı ve setup.sh adresi (boş: isteğe gömülür) |
-| `H3_IMAGE_MODEL` / `H3_SETUP_TIMEOUT_S` | `qwen-image-2512` / `5400` | setup.sh'nin kurduğu storyboard görsel modeli; kurulumun en uzun süresi |
-| `H3_TIMEOUT_S` / `H3_START_TIMEOUT_S` / `H3_COMFY_WORKFLOW_DIR` | `3600` / `900` / `/config/comfy` | Tek işin en uzun süresi, otomatik başlatmada bekleme, ComfyUI iş akışı klasörü (`./comfy-workflows`) |
 | `FAL_FLUX_ENDPOINT`, `FAL_WAN_ENDPOINT`, `FAL_SEEDANCE_ENDPOINT`, `FAL_LIPSYNC_ENDPOINT`, `FAL_WAN_V2V_ENDPOINT` | fal.ai model kimlikleri | Ücretli üretimin uç noktaları; `.env.example`'daki değerler varsayılandır |
 | `ELEVENLABS_MODEL` / `HERMES_MODEL` | `eleven_multilingual_v2` / `claude-sonnet-5-5` | Seslendirme ve senaryo ayrıştırma modelleri |
 | `ELEVENLABS_LANGUAGE` | `tr` | ElevenLabs dil kodu (`tr` ya da `auto`). `eleven_v4` ve `eleven_v3` dili Türkçeye sabitler; `eleven_multilingual_v2` dil kodu almaz ve bazı kelimeleri (ör. "Nine") İngilizce okuyabilir. Model ya da dil değişince ElevenLabs replikleri ayrı bir anahtarla yeniden seslendirilir (Ses › Geçici sesleri üret); eski dosyalar silinmez |
@@ -1387,15 +1327,13 @@ Bilinmesi gerekenler:
 | `PROMPT_WRITER` | `llm` | Sahne istemi: `llm` (Hermes modeli yönetmen tarzı istem yazar; ücretli, anahtar yoksa ya da ücretsiz modda kurallara düşer) ya da `rules` |
 | `CONFIG_ENV_FILE` | `/config/.env` (docker-compose) | Panelin yazdığı ayar dosyası; boşsa panelden düzenleme kapalıdır |
 
-Proje ayarları (proje oluştururken verilir; Senaryo › Yoğunluk'tan aday sayıları, çözünürlükler ve kimlik eşiği değiştirilir): `clip_threshold` 0,85 · `identity_threshold` 0,60 (insan karakterde 0-1 yüz kimliği — SFace kosinüsünün aynı kişi eşiği 0,363 çevresinde — bunun altında kalan ya da yüzü hiç görünmeyen aday rafine havuza giremez; kısa kenarı 80 px'ten küçük yüzde kimlik ölçülmez, eleme olmaz) · `look_threshold` 0,80 ve `look_dino_threshold` 0,84 (insan olmayan karakter — robot, hayvan, yaratık —: kare/klip ile referans arasındaki OpenCLIP görüntü benzerliği ve karenin kırpımlarıyla DINOv2 benzerliği; ikisi de geçmeli; yüz aranmaz) · `continuity_threshold` 0,80 · `cut_continuity_threshold` 0,60 · `transition_threshold` 0,80 · `qwen_edit_mode` boş (Ayarlar'daki QWEN_EDIT_MODE; full / medium / lightning) · `excellent_threshold` 0,92 · `min_pass_rate` 0,3 · `probe_n` 10 · `full_n` 50 · `wave_size` 10 · `refined_k` 3 · `max_correction_rounds` 2 · `probe_resolution` 480p · `full_resolution` 720p · `soft_budget_ratio` 0,8 · `max_spend_per_10min` 20 · `loudness_lufs` −23 · `lint_strictness` block (`off`: kontrol yok, `warn`: olay yazılır ama üretilir, `block`: engellenir) · `asset_min_status` locked (ya da `still_approved`, `motion_tested`).
+Proje ayarları (proje oluştururken verilir; Ayarlar › Üretim ayarları'ndan aday sayıları, çözünürlükler ve kimlik eşiği değiştirilir): `clip_threshold` 0,85 · `identity_threshold` 0,60 (insan karakterde 0-1 yüz kimliği — SFace kosinüsünün aynı kişi eşiği 0,363 çevresinde — bunun altında kalan ya da yüzü hiç görünmeyen aday rafine havuza giremez; kısa kenarı 80 px'ten küçük yüzde kimlik ölçülmez, eleme olmaz) · `look_threshold` 0,80 ve `look_dino_threshold` 0,84 (insan olmayan karakter — robot, hayvan, yaratık —: kare/klip ile referans arasındaki OpenCLIP görüntü benzerliği ve karenin kırpımlarıyla DINOv2 benzerliği; ikisi de geçmeli; yüz aranmaz) · `continuity_threshold` 0,80 · `cut_continuity_threshold` 0,60 · `transition_threshold` 0,80 · `qwen_edit_mode` boş (Ayarlar'daki QWEN_EDIT_MODE; full / medium / lightning) · `excellent_threshold` 0,92 · `min_pass_rate` 0,3 · `probe_n` 10 · `full_n` 50 · `wave_size` 10 · `refined_k` 3 · `max_correction_rounds` 2 · `probe_resolution` 480p · `full_resolution` 720p · `soft_budget_ratio` 0,8 · `max_spend_per_10min` 20 · `loudness_lufs` −23 · `lint_strictness` block (`off`: kontrol yok, `warn`: olay yazılır ama üretilir, `block`: engellenir) · `asset_min_status` locked (ya da `still_approved`, `motion_tested`) · `clip_review` açık (ücretli modda her yeni adaya Claude yorum yazar).
 
 ## Depo yapısı
 
 ```
 docker-compose.yml  Makefile  .env.example
 db/init/001_core.sql           ilk şema (PostgreSQL ilk açılışta uygular)
-comfy-workflows/               MiniMax H3 ComfyUI iş akışları: i2v, r2v, keyframe (ComfyUI 0.39.0 resmî şablonlarından;
-                               exported/: dışa aktarılan hâller ve make_templates.py), panel yazar
 frontend/                      yapım stüdyosu paneli: Next.js (App Router) + TypeScript + SWR, statik dışa aktarım
   src/app/                     sayfa, kök düzen, globals.css (tasarım belirteçleri)
   src/components/              AppFrame (alt bant), PageBar (beş ana sekme ve üstlerinde açılan sayfa menüsü), ProjectManager, SettingsPage (ücretli servisler), HistoryPage (servis geçmişi), ScriptPage, StylePage, AssetsPage, BoardPage, EditPage
@@ -1422,21 +1360,18 @@ backend/
     api/         projects, scenes, methods, grade, sequences, storyboard, assets, style, budget, history, export, services, panel,
                  plan, deps, uploads
     worker/      celery_app, tasks, dispatch
-    live/        ücretli kilit (guard), runpod_h3 (MiniMax H3, RunPod Serverless), vast_h3, vast_box ve vast_api (deneysel),
-                 h3_outputs (çıktı güvencesi), tls_pin, fal_video, elevenlabs, hermes_llm, probe
-    core/regions izinli bölgeler (RunPod veri merkezleri, vast.ai ülkeleri)
+    live/        ücretli kilit (guard), fal_engines (H3 Max, Seedance 2.5), fal_qwen (kareler), fal_video,
+                 higgsfield_video (Kling 4.0, Happy Wan), elevenlabs, hermes_llm, translate_llm, probe
   requirements-live.txt        yalnızca ücretli entegrasyonlar için ek bağımlılıklar
   requirements-quality.txt     gerçek kalite skorlayıcısı (ücretsiz, yerel modeller; imajda kurulu)
   scripts/smoke.py  scripts/fetch_models.py   duman testi; model dosyalarını indirip doğrulama
-  runpod/                      RunPod: setup_volume.sh (modeller Network Volume'a), worker/ (Dockerfile, handler.py), README.md
-  vast/setup.sh                MiniMax H3 makinesi kurulumu (vast.ai, deneysel: ComfyUI, H3 int8 modelleri, görsel modeli)
   tests/
 ```
 
 ## Sorun giderme
 
 - **Panel boş ya da "Sunucuya ulaşılamıyor" diyor:** `docker compose ps` ile servisleri, `docker compose logs api worker` ile günlükleri kontrol edin.
-- **Sahneler "Engellendi" diyor:** çekimdeki bir varlık henüz kilitli değil. Satırdaki eksik referans bağlantısına tıklayıp varlığı onay akışından geçirin, sonra *Engellenen çekimleri yeniden dene*'ye basın. Referans kontrolünü bir proje için kapatmak isterseniz proje ayarlarında `lint_strictness: "off"` verin.
+- **Sahneler "Engellendi" diyor:** çekimdeki bir varlık henüz kilitli değil. Satırdaki eksik referans bağlantısına tıklayıp varlığı onay akışından geçirin, sonra Varlıklar sayfasında *Engellenen çekimleri yeniden dene*'ye basın. Referans kontrolünü bir proje için kapatmak isterseniz proje ayarlarında `lint_strictness: "off"` verin.
 - **Üretim başlamıyor:** worker çalışıyor mu? Proje dondurulmuş olabilir (bütçe rayındaki uyarı bandı); *Üretime devam et*'e basın.
 - **Sıfırdan başlamak:** `make reset` veritabanı ve MinIO dahil **her şeyi siler**; çalıştırmadan önce emin olun.
 - **`/panel/` "Panel derlenmemiş" diyor:** imaj panelsiz derlenmiş (ör. `docker build backend` ile, compose'un `frontend` bağlamı olmadan). `docker compose up -d --build` paneli imajın ilk aşamasında derler.

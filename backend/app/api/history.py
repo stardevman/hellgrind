@@ -40,8 +40,13 @@ AGG_KEYS = ("calls", "failed", "running", "real_calls", "virtual_calls", "real_u
             "reserved_usd")
 
 
+# Kaldırılmış servisler: Ayarlar'da yoklar, ama geçmişteki çağrıları adıyla görünür.
+RETIRED = {"runpod": {"name": "MiniMax H3 · RunPod (kaldırıldı)", "console": "https://console.runpod.io/serverless"},
+           "h3": {"name": "MiniMax H3 (eski çekimler)"}}        # ücretsiz modda yerel çizilen eski "h3" çekimleri
+
+
 def service_name(service: str) -> str:
-    return SERVICES[service]["name"] if service in SERVICES else "Diğer"
+    return {**RETIRED, **SERVICES}.get(service, {}).get("name", "Diğer")
 
 
 class Filter:
@@ -82,7 +87,7 @@ def _item(r) -> dict:
         "duration_s": (float(d["idle_seconds"]) if d.get("idle_seconds") is not None
                        else round((r.finished_at - r.started_at).total_seconds(), 2) if r.finished_at else None),
         "service": r.service, "service_name": service_name(r.service),
-        "console": SERVICES.get(r.service, {}).get("console"),
+        "console": {**RETIRED, **SERVICES}.get(r.service, {}).get("console"),
         "operation": r.operation, "operation_title": OPERATIONS.get(r.operation, r.operation),
         "label": r.label, "model": r.model, "model_inferred": bool(d.get("model_inferred")),
         "request_id": r.request_id, "mode": MODE_OF[r.dry_run], "mode_inferred": bool(d.get("mode_inferred")),

@@ -23,7 +23,7 @@ import math
 from app.budget import pricing
 from app.config import settings
 
-H3_SECONDS = (4, 15)                 # açık model 4-15 sn üretir (kısa çekim kesilir); live/vast_h3.SECONDS ile aynı
+H3_SECONDS = (4, 15)                 # eski H3 motoru 4-15 sn üretirdi (kısa çekim kesilir)
 EDIT_ATTEMPTS = 3                    # Qwen-Image-Edit karesi: ilk deneme + 2 yeniden deneme (engine/storyboard.EDIT_RETRIES)
 
 
@@ -104,9 +104,7 @@ def fal_shot(cfg: dict, code: str, duration_s: float, engine: str, mode: str = "
 def summarize(shots: list[dict], prices: dict | None = None) -> dict:
     models = {s["frame"] for s in shots if s["frame"] in ("qwen", "qwen_edit")} | \
         {s["mode"] for s in shots if s["engine"] == "h3"} | ({"qwen_edit"} if any(s.get("end_frame") for s in shots) else set())
-    rp = pricing.serverless(prices) if settings.h3_platform == "runpod" else None
-    cold = pricing.estimate_runpod(float(rp.get("cold_start_seconds", 0)), None, prices) if rp else 0.0
-    loads = round(cold * len(models), 4)
+    loads = 0.0                                  # model yükleme bedeli yok: kareler ve videolar sağlayıcıda
     return {"shots": shots, "model_loads": len(models), "cold_start_usd": loads,
             "end_frames": sum(bool(s.get("end_frame")) for s in shots),
             "end_frame_usd": round(sum(s.get("end_frame_usd", 0.0) for s in shots), 4),
@@ -167,7 +165,7 @@ def from_project(s, project_id: str, cfg: dict) -> dict:
     parts_seen: set = set()
     plans = plans_for(s, project_id)
     angles_on = settings.qwen_edit_angles == "on" and bool(settings.qwen_edit_angles_lora)
-    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)):
+    for sc in s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False)).order_by(Scene.seq_order, Scene.scene_code)):
         group = sc.sequence_id or sc.project_id
         prev, previous[group] = previous.get(group), sc
         if (sc.method or "generate") == "external":
@@ -222,7 +220,7 @@ def fal_estimate(s, sc, cfg: dict, engine: str | None = None) -> dict:
     fp = visual_fingerprint(sc, chars, assets, bible.active_version(s, sc.project_id))
     refs = fal_plan.references(sc, chars, assets, strict_refs(cfg))
     frame = sc.keyframe_key or (sc.board_key if sc.board_hash == fp and sc.board_status == "approved" else None)
-    mode, _ = fal_plan.choose_mode(sc, frame, "upload" if sc.keyframe_key else "board", refs)
+    mode, _ = fal_plan.choose_mode(sc, frame, "upload" if sc.keyframe_key else "board", refs, engine)
     usable = frame or (sc.board_key if sc.board_hash == fp and sc.board_status != "changes_requested" else None)
     frame_usd = pricing.estimate_keyframe("h3", model="qwen_edit") if mode == "i2v" and not usable else 0.0
     images = len(refs) if mode == "ref" else 1

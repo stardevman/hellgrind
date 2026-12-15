@@ -36,7 +36,9 @@ BOARD_ACTIONS = {"approved": "board_approve", "changes_requested": "board_reject
 
 
 def _scenes(s: Session, project_id: str) -> list[Scene]:
-    return s.scalars(select(Scene).where(Scene.project_id == project_id).order_by(Scene.seq_order, Scene.scene_code)).all()
+    """Filmin çekimleri, sırayla (senaryodan çıkanlar hariç: kareleri çizilmez, PDF'e girmez)."""
+    return s.scalars(select(Scene).where(Scene.project_id == project_id, Scene.left_script.is_(False))
+                     .order_by(Scene.seq_order, Scene.scene_code)).all()
 
 
 def _storyboard_plan(s: Session, project_id: str) -> dict:
@@ -186,8 +188,8 @@ def draw_board(scene_id: SceneId, paid: bool = False, s: Session = Depends(get_s
         chars, assets = load_characters(s, sc.id), load_assets(s, sc.id)
         strict = strict_refs(project_settings(s.get(Project, sc.project_id).settings))
         if board_source("fl2va", True, keyframe_model(sc, chars, assets, strict)) not in PAID_SOURCES:
-            raise HTTPException(409, f"{sc.scene_code}: ücretli kare kaynağı yok (RunPod'da keyframe.json / "
-                                     "edit_keyframe.json iş akışı ya da fal.ai anahtarı); kare yeniden çizilemez.")
+            raise HTTPException(409, f"{sc.scene_code}: ücretli kare kaynağı yok (fal.ai anahtarı "
+                                     "tanımlı değil); kare yeniden çizilemez.")
     sc.status, sc.last_error = "storyboard", None
     s.commit()
     from app.worker import tasks
@@ -403,12 +405,15 @@ def flag_upgrade(scene_id: SceneId, body: UpgradeIn, s: Session = Depends(get_se
 @curated(lambda kw, r: "cut_include" if kw["body"].included else "cut_exclude")
 def set_in_cut(scene_id: SceneId, body: CutIn, s: Session = Depends(get_session)):
     """Çekimi filmden çıkarır ya da geri alır. Video ve kayıtlar silinmez; montaj, kaba kurgu ve dışa aktarma
-    (EDL, OTIO, paket) yalnızca dahil çekimleri kullanır. Para harcamaz; filmi yeniden birleştirmek panelden yapılır."""
+    (EDL, OTIO, paket) yalnızca dahil çekimleri kullanır. Para harcamaz; film kendiliğinden yeniden birleşir."""
     sc = scene_or_404(s, scene_id)
     sc.in_cut = body.included
+    if body.included:                                # senaryodan çıkmış çekimi yönetmen geri aldı: yeniden filmin çekimi
+        sc.left_script = False
     s.commit()
     killswitch.event(str(sc.project_id), "cut_include" if body.included else "cut_exclude", scene=sc.scene_code)
-    return {"scene_id": scene_id, "in_cut": sc.in_cut}
+    from app.api.sequences import reassemble
+    return {"scene_id": scene_id, "in_cut": sc.in_cut, "stages": reassemble(str(sc.project_id))}
 
 
 @router.post("/projects/{project_id}/draft-pass")

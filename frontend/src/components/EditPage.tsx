@@ -2,25 +2,36 @@
 /* Kurgu sayfası (kurgu yazılımı düzeni): solda çekim havuzu ve olaylar, ortada zaman kodlu izleyici ve çekimin
    adayları, sağda denetçi, altta görüntü/diyalog/müzik izleriyle zaman çizelgesi. İzleyici ve oynatma kafası
    birbirine bağlıdır: filmde oynarken kafa çekimler üzerinde ilerler, cetvele tıklamak filmi oraya sarar. */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import {
+  memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject,
+} from "react";
 import { api } from "@/lib/api";
 import { parseIds, playable, toggle } from "@/lib/compare";
 import { promoteText } from "@/lib/mixing";
-import { EMOTION_COLOR, ENGINE_TR, WORKING } from "@/lib/i18n";
 import { resolutionBadge } from "@/lib/finishing";
+import { LIVE, liveCut, type LiveCut } from "@/lib/liveFilm";
+import { cleanUrl, liveOverlays, livePlan } from "@/lib/liveMix";
 import { pickMedia, posterOf } from "@/lib/media";
 import { readFlag, usePanel, writeFlag } from "@/lib/panel";
-import { clock, dispatchText, eventText, tileSpec, usd, usdTr } from "@/lib/text";
-import { noteAt } from "@/lib/client";
-import { qcMarks } from "@/lib/delivery";
-import { FPS, filmToTimeline, layout, rulerStep, timecode, timelineToFilm, type Layout } from "@/lib/timeline";
+import { reviewMark } from "@/lib/review";
+import { clock, eventText, tileSpec, usd } from "@/lib/text";
+import { FPS, filmToTimeline, layout, sameFrame, shotWindow, timecode, timelineToFilm, type Layout, type ShotClip } from "@/lib/timeline";
 import { toggleCut, useShotMenu } from "./ShotMenu";
-import type { DispatchAll, PromoteResult, RenderPlan, Scene, Variation } from "@/lib/types";
+import type { CutClip, Film, PromoteResult, Scene, Variation } from "@/lib/types";
 import { SafeAreas, SafeToggle } from "./Broadcast";
+import { ClipReview } from "./ClipReview";
 import { Icon } from "./icons";
-import { UpscaleConfirm } from "./Finishing";
 import { Inspector } from "./Inspector";
+import { TL_NOTE } from "./MediaAdd";
 import { StatusDot, shortcutTarget } from "./ui";
+import { ClipPanel } from "./timeline/ClipPanel";
+import { EditProvider, useEditing } from "./timeline/editing";
+import { useFilmLine } from "./timeline/FilmStatus";
+import { Timeline } from "./timeline/Timeline";
+import { useLiveMix } from "./timeline/useLiveMix";
+import { LivePlayer, type Playback } from "./timeline/LivePlayer";
+import { CleanFrame, HoldFrame, LiveOverlays, type Moved } from "./timeline/LiveOverlays";
+import { ViewerGuide } from "./timeline/ViewerGuide";
 
 type Mode = "shot" | "film";
 const INSP_KEY = "hg-inspector";     // denetçi açık mı (tarayıcıda hatırlanır; varsayılan kapalı)
@@ -28,14 +39,17 @@ const INSP_KEY = "hg-inspector";     // denetçi açık mı (tarayıcıda hatır
 /* ---------- oynatıcı durumu (izleyici ile zaman çizelgesi paylaşır) ---------- */
 
 function usePlayer() {
-  const ref = useRef<HTMLVideoElement | null>(null);
+  const ref = useRef<Playback | null>(null);
   const pending = useRef<number | null>(null);
+  const resume = useRef(false);                           // yeni video yüklenince oynamaya başlasın
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
+  const [mute, setMute] = useState(false);                // yalnızca dinlemeyi susturur: filme yazılmaz, sayfa yenilenince açılır
+  const [loaded, setLoaded] = useState<string | null>(null);    // karesi ekranda olan video
 
-  const bind = useCallback((el: HTMLVideoElement | null) => { ref.current = el; }, []);
+  const bind = useCallback((el: Playback | null) => { ref.current = el; }, []);
   const seek = useCallback((t: number) => {
     const v = ref.current;
     if (v && v.readyState >= 1) { v.currentTime = Math.max(0, Math.min(t, (v.duration || t) - 0.001)); setTime(v.currentTime); }
@@ -45,6 +59,8 @@ function usePlayer() {
   const pause = useCallback(() => { ref.current?.pause(); }, []);
   const toggle = useCallback(() => { const v = ref.current; if (v) { if (v.paused) play(); else pause(); } }, [play, pause]);
   const step = useCallback((dt: number) => { const v = ref.current; if (v) { v.pause(); seek(v.currentTime + dt); } }, [seek]);
+  /** Video değişince (yeni film, başka kaynak) t anından sürer; `on`: oynayarak. */
+  const carry = useCallback((t: number, on: boolean) => { pending.current = t; resume.current = on; }, []);
 
   useEffect(() => {                                       // oynarken zaman kodu kare hızında güncellenir
     if (!playing) return;
@@ -55,66 +71,52 @@ function usePlayer() {
   }, [playing]);
 
   const events = {
-    onLoadedMetadata: (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    onLoadedMetadata: (e: At) => {
       const v = e.currentTarget;
       setDuration(v.duration || 0);
       if (pending.current != null) { v.currentTime = Math.min(pending.current, (v.duration || 0) - 0.001); pending.current = null; }
       setTime(v.currentTime);
+      if (resume.current) void v.play().catch(() => setPlaying(false));
+      else setPlaying(!v.paused);                         // önceki video oynarken değiştiyse düğme "duraklat"ta kalmasın
+      resume.current = false;
     },
+    onLoadedData: (e: At) => { if (!e.currentTarget.seeking) setLoaded(e.currentTarget.getAttribute("src")); },
+    onDurationChange: (e: At) => { setDuration(e.currentTarget.duration || 0); if (!playing) setTime(e.currentTarget.currentTime); },
     onPlay: () => setPlaying(true),
     onPause: () => setPlaying(false),
-    onEnded: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (loop) { e.currentTarget.currentTime = 0; void e.currentTarget.play(); } else setPlaying(false); },
-    onTimeUpdate: (e: React.SyntheticEvent<HTMLVideoElement>) => { if (!playing) setTime(e.currentTarget.currentTime); },
-    onSeeked: (e: React.SyntheticEvent<HTMLVideoElement>) => setTime(e.currentTarget.currentTime),
+    onEnded: (e: At) => { if (loop) { e.currentTarget.currentTime = 0; void e.currentTarget.play(); } else setPlaying(false); },
+    onTimeUpdate: (e: At) => { if (!playing) setTime(e.currentTarget.currentTime); },
+    onSeeked: (e: At) => { setTime(e.currentTarget.currentTime); setLoaded(e.currentTarget.getAttribute("src")); },
   };
-  return { ref, bind, seek, play, pause, toggle, step, time, duration, playing, loop, setLoop, events, pending };
+  return { ref, bind, seek, play, pause, toggle, step, carry, time, duration, playing, loop, setLoop, mute, setMute, loaded, events, pending };
 }
+type At = { currentTarget: Playback };
 type Player = ReturnType<typeof usePlayer>;
 
-/* ---------- çekim havuzu ---------- */
-
-/** Projenin kuru çalıştırma toplamı (GET render-plan?dry_run=true): taslak motoruyla bütün çekimler ve final motoruna
-    yükseltme. Yüklenecek dosyaların SHA-256'sını hesapladığı için yoklanmaz; "Hesapla" ile elle okunur. */
-function PlanTotal({ projectId }: { projectId: string }) {
-  const { busy, frozen } = usePanel();
-  const [plan, setPlan] = useState<RenderPlan | null>(null);
-  const [up, setUp] = useState(false);
-  const [state, setState] = useState<"" | "busy" | string>("");
-  const run = () => {
-    setState("busy");
-    api.get<RenderPlan>(`/projects/${projectId}/render-plan?dry_run=true`)
-      .then((r) => { setPlan(r); setState(""); })
-      .catch((e: Error) => setState(e.message));
-  };
-  const off = plan ? plan.scenes.filter((r) => r.disabled).length : 0;
-  const requests = plan ? plan.requests ?? plan.scenes.filter((r) => r.cost).length : null;
-  const over = plan?.remaining_usd != null && plan.total_usd > plan.remaining_usd;
-  return (
-    <div className="pad stack" style={{ borderBottom: "1px solid var(--line)", gap: 4 }}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <span className="small">Tahmini toplam (taslak{requests != null ? `, ${requests} istek` : ""}) <b className="mono">{plan ? usdTr(plan.total_usd) : "—"}</b></span>
-        <button className="btn ghost" type="button" disabled={state === "busy"} onClick={run}
-          title={plan?.input_mode === "reference"
-            ? "Her sahnenin fal.ai isteği gönderilmeden hesaplanır (kuru çalıştırma); bir parça (aynı sahnenin çekimleri) tek istektir"
-            : "Her çekimin fal.ai isteği gönderilmeden hesaplanır (kuru çalıştırma)"}>{state === "busy" ? "Hesaplanıyor…" : plan ? "Yeniden hesapla" : "Hesapla"}</button>
-      </div>
-      {plan?.remaining_usd != null && (
-        <span className={`small ${over ? "warn" : "dim"}`}>Kalan bütçe <b className="mono">{usdTr(plan.remaining_usd)}</b>
-          {over && " · taslak tahmini kalan bütçeyi aşıyor"}</span>
-      )}
-      {plan && (
-        <span className="small dim">Final'e yükseltme <b className="mono">{usdTr(plan.upgrade_total_usd)}</b>
-          <span className="faint"> · {ENGINE_TR[plan.engines.draft] ?? plan.engines.draft} → {ENGINE_TR[plan.engines.final] ?? plan.engines.final}</span></span>
-      )}
-      {off > 0 && <span className="warn small">{off} çekim kapalı motorda (RunPod): denetçiden H3 Max'e geçin.</span>}
-      <button className="btn" type="button" aria-expanded={up} disabled={busy || frozen}
-        title={frozen ? "Üretim durduruldu, önce Üretime devam et" : "1080p altındaki bütün kazanan klipler; uç nokta, klip başına tahmin, toplam ve kalan bütçe gösterilir"}
-        onClick={() => setUp(!up)}>Bütün filmi 1080p'ye upscale et (son montajdan önce)</button>
-      {up && <UpscaleConfirm scope="project" id={projectId} onClose={() => setUp(false)} />}
-      {state && state !== "busy" && <span className="bad small">{state}</span>}
-    </div>
-  );
+/** Canlı film: film yenilenirken izleyicinin videosu yerine çekimlerin klipleri oynar (geçiş, kırpma, sıra hemen görünür). */
+function LiveView({ cut, player }: { cut: LiveCut; player: Player }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [p] = useState(() => { const x = new LivePlayer(); x.setShots(cut.shots, cut.duration); return x; });
+  const ev = useRef(player.events);
+  useEffect(() => { ev.current = player.events; });
+  const { bind } = player;
+  const start = useRef(cut);
+  useLayoutEffect(() => {
+    const at = { currentTarget: p };
+    const on: [string, () => void][] = [
+      ["loadeddata", () => ev.current.onLoadedData(at)], ["seeked", () => ev.current.onSeeked(at)], ["play", () => ev.current.onPlay()],
+      ["pause", () => ev.current.onPause()], ["ended", () => ev.current.onEnded(at)], ["durationchange", () => ev.current.onDurationChange(at)]];
+    for (const [k, f] of on) p.addEventListener(k, f);
+    p.attach(box.current!);
+    bind(p);
+    ev.current.onLoadedMetadata(at);
+    return () => { bind(null); for (const [k, f] of on) p.removeEventListener(k, f); p.detach(); };
+  }, [bind, p]);
+  useLayoutEffect(() => { if (start.current !== cut) { start.current = cut; p.setShots(cut.shots, cut.duration); } }, [cut, p]);
+  return <div ref={box} className="live-box" onClick={player.toggle} />;
 }
+
+/* ---------- çekim havuzu ---------- */
 
 /** Müşteri notları: sürüm, zaman kodu, çekim ve metin; çözüldü / çözülmedi. Nota tıklamak çekimi seçer. */
 function ClientNotes() {
@@ -141,8 +143,8 @@ function ClientNotes() {
   );
 }
 
-function ShotBin({ onPick }: { onPick: () => void }) {
-  const { ov, scene, selectScene, projectId, busy, frozen, act, note } = usePanel();
+function ShotBin({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fresh: boolean) => void }) {
+  const { ov, scene, selectScene } = usePanel();
   const [tab, setTab] = useState<"shots" | "takes" | "events" | "notes">("takes");
   const [openMenu, menu] = useShotMenu();
   if (!ov) return null;
@@ -150,19 +152,6 @@ function ShotBin({ onPick }: { onPick: () => void }) {
   const groups = ov.sequences.map((q) => ({ q, scenes: ov.scenes.filter((s) => s.sequence_id === q.id) }))
     .concat([{ q: null as never, scenes: ov.scenes.filter((s) => !ov.sequences.some((q) => q.id === s.sequence_id)) }])
     .filter((g) => g.scenes.length);
-  const blocked = ov.scenes.filter((s) => s.status === "blocked").length;
-  // Klibi hazır ama "Sırada"da kalmış çekimler (ör. kare hazırlama ya da donma sonrası): görüntü üretmeden tamamlanır.
-  const stuck = ov.scenes.filter((s) => ["pending", "parsed", "storyboard", "frozen"].includes(s.status) && s.final_url).length;
-  const finish = () => act(async () => {
-    const r = await api.post<DispatchAll>(`/projects/${projectId}/finish-pending`);
-    const x = dispatchText(r);
-    note("inspector", x.text || "Bekleyen çekimler tamamlandı.", x.bad ? "err" : "ok");
-  }, "inspector");
-  const retry = () => act(async () => {
-    const r = await api.post<DispatchAll>(`/projects/${projectId}/render-all`);
-    const x = dispatchText(r);
-    note("inspector", x.text, x.bad ? "err" : "ok");
-  }, "inspector");
   return (
     <section className="pnl bin" data-tour="edit-bin">
       <div className="pnl-tabs" role="tablist" aria-label="Havuz">
@@ -176,7 +165,7 @@ function ShotBin({ onPick }: { onPick: () => void }) {
         )}
       </div>
       <div className={`pnl-b${tab === "takes" ? " takes" : ""}`}>
-        {tab === "notes" ? <ClientNotes /> : tab === "takes" ? <Takes onPick={onPick} /> : tab === "events" ? (
+        {tab === "notes" ? <ClientNotes /> : tab === "takes" ? <Takes onPick={onPick} onSeek={onSeek} /> : tab === "events" ? (
           <ol className="ev">
             {ov.events.length ? ov.events.map((e, i) => {
               const x = eventText(e, codes);
@@ -185,21 +174,6 @@ function ShotBin({ onPick }: { onPick: () => void }) {
           </ol>
         ) : (
           <>
-            {projectId && <div className="adv"><PlanTotal key={projectId} projectId={projectId} /></div>}
-            {stuck > 0 && (
-              <div className="pad stack" style={{ borderBottom: "1px solid var(--line)", gap: 6 }}>
-                <span className="small dim">{stuck} çekimin klibi hazır ama durumu "Sırada": görüntü üretilmeden tamamlanabilir.</span>
-                <button className="btn primary" type="button" disabled={busy || frozen} onClick={finish}
-                  title={frozen ? "Üretim durduruldu, önce Üretime devam et" : "Klip korunur; eksik ses, renk ya da montaj varsa yalnızca onlar çalışır"}>
-                  Bekleyen {stuck} çekimi tamamla
-                </button>
-              </div>
-            )}
-            {blocked > 0 && (
-              <div className="pad" style={{ borderBottom: "1px solid var(--line)" }}>
-                <button className="btn" type="button" style={{ width: "100%" }} disabled={busy || frozen} onClick={retry} data-tour="retry-blocked">Engellenen çekimleri yeniden dene ({blocked})</button>
-              </div>
-            )}
             {groups.map((g) => (
               <div key={g.q?.id ?? "none"}>
                 <div className="bin-seq">
@@ -222,7 +196,7 @@ function ShotBin({ onPick }: { onPick: () => void }) {
                         <StatusDot status={sc.status} />
                         <span className="mono faint">{usd(sc.spent_usd)}</span>
                         {sc.cut_tier === "draft" && <span className="tag warn">Taslak</span>}
-                        {sc.engine_disabled && <span className="tag bad" title="MiniMax H3 (RunPod) kapalı: denetçiden H3 Max'e geçin">Motor kapalı</span>}
+                        {sc.engine_disabled && <span className="tag bad" title="Kendi MiniMax H3 motorumuz kaldırıldı: denetçiden H3 Max'e geçin">Motor kaldırıldı</span>}
                         {sc.upgrade_requested && <span className="tag info">İyileştirilecek</span>}
                         {sc.in_cut === false && <span className="tag" title="Montaj ve dışa aktarma bu çekimi atlar">Filmde yok</span>}
                         {sc.generation && <span className="tag warn" title={`${sc.generation.message} Farklı üretimden: ${sc.generation.mismatched.join(", ")}.`}>karma üretim</span>}
@@ -242,8 +216,14 @@ function ShotBin({ onPick }: { onPick: () => void }) {
 
 /* ---------- izleyici ---------- */
 
-function Viewer({ mode, setMode, player, src, poster, label, right }: {
+function Viewer({ mode, setMode, player, src, poster, label, right, guide, silent, live }: {
   mode: Mode; setMode: (m: Mode) => void; player: Player; src: string | null; poster: string | null; label: string; right: string;
+  /** Anında dinleme: sesler zaman çizelgesinden gelir, filmin eski sesi susar. */
+  silent: boolean;
+  /** Canlı film (src LIVE iken). */
+  live: LiveCut | null;
+  /** İzleyicinin üstüne çizilen katman (seçili klibin dönüştürme kutusu); ekran öğesini ölçer. */
+  guide?: (screen: RefObject<HTMLDivElement | null>) => ReactNode;
 }) {
   const { ov, filmKind, setFilmKind, varId, setVar } = usePanel();
   const p = player;
@@ -254,37 +234,41 @@ function Viewer({ mode, setMode, player, src, poster, label, right }: {
         <h2>İzleyici</h2>
         <div className="seg" role="group" aria-label="Kaynak">
           <button type="button" aria-pressed={mode === "shot"} onClick={() => setMode("shot")}>Çekim</button>
-          <button type="button" aria-pressed={mode === "film" && filmKind === "final"} disabled={!ov?.timeline}
+          <button type="button" aria-pressed={mode === "film" && filmKind === "final"} disabled={!ov?.timeline && !live}
+            title={ov?.timeline || live ? undefined : "Önce bir çekim üretin"}
             onClick={() => { setFilmKind("final"); setMode("film"); }}>Film</button>
-          <button type="button" aria-pressed={mode === "film" && filmKind === "draft"} disabled={!ov?.draft_timeline}
-            onClick={() => { setFilmKind("draft"); setMode("film"); }}>Kaba kurgu</button>
+          {ov?.draft_timeline && <button type="button" aria-pressed={mode === "film" && filmKind === "draft"}
+            onClick={() => { setFilmKind("draft"); setMode("film"); }}>Kaba kurgu</button>}
         </div>
         <span className="grow" />
         <SafeToggle />
         {mode === "shot" && varId && <button className="btn ghost" type="button" onClick={() => setVar(null)}>Sonuca dön</button>}
       </header>
       <div className="screen" ref={screen}>
-        {src
-          ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline {...p.events}
+        {src === LIVE && live ? <LiveView cut={live} player={p} /> : src
+          ? <video key={src} ref={p.bind} src={src} poster={poster ?? undefined} preload="metadata" playsInline muted={silent || p.mute} {...p.events}
               onClick={p.toggle} />
-          : <p className="none">{mode === "film" ? "Henüz film yok. Teslim sayfasından birleştirin." : "Henüz video yok."}</p>}
+          : <p className="none">{mode === "film" ? "Henüz film yok." : "Henüz video yok."}</p>}
+        {src && <HoldFrame src={src} film={p.ref} loaded={p.loaded === src} />}
         {src && <SafeAreas box={screen} />}
+        {guide?.(screen)}
         <div className="osd"><span>{label}</span>{right && <span className="mono">{right}</span>}</div>
       </div>
       <div className="transport">
         <div className="btns">
-          <button className="btn ghost icon-btn" type="button" aria-label="Başa sar" onClick={() => p.seek(0)} disabled={!src}><Icon.toStart /></button>
-          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare geri" onClick={() => p.step(-1 / FPS)} disabled={!src}><Icon.stepBack /></button>
-          <button className="btn icon-btn" type="button" aria-label={p.playing ? "Duraklat" : "Oynat"} onClick={p.toggle} disabled={!src}>
+          <button className="btn ghost icon-btn" type="button" aria-label="Başa sar" title="Başa sar (Home)" onClick={() => p.seek(0)} disabled={!src}><Icon.toStart /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare geri" title="Bir kare geri (←) · bir saniye: J" onClick={() => p.step(-1 / FPS)} disabled={!src}><Icon.stepBack /></button>
+          <button className="btn icon-btn" type="button" aria-label={p.playing ? "Duraklat" : "Oynat"} title={`${p.playing ? "Duraklat" : "Oynat"} (Boşluk)`} onClick={p.toggle} disabled={!src}>
             {p.playing ? <Icon.pause /> : <Icon.play />}
           </button>
-          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare ileri" onClick={() => p.step(1 / FPS)} disabled={!src}><Icon.stepFwd /></button>
-          <button className="btn ghost icon-btn" type="button" aria-label="Döngü" aria-pressed={p.loop} onClick={() => p.setLoop(!p.loop)}><Icon.loop /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label="Bir kare ileri" title="Bir kare ileri (→) · bir saniye: L" onClick={() => p.step(1 / FPS)} disabled={!src}><Icon.stepFwd /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label="Döngü" title="Döngü" aria-pressed={p.loop} onClick={() => p.setLoop(!p.loop)}><Icon.loop /></button>
+          <button className="btn ghost icon-btn" type="button" aria-label={p.mute ? "Sesi aç" : "Sesi kapat"} aria-pressed={p.mute}
+            title={p.mute ? "Sesi aç" : "Sesi kapat (filmi etkilemez)"} onClick={() => p.setMute(!p.mute)}>{p.mute ? <Icon.speakerOff /> : <Icon.speaker />}</button>
         </div>
         <span className="tc" aria-label="Zaman kodu">{timecode(p.time)}<small>/ {timecode(p.duration)}</small></span>
         <input className="scrub" type="range" min={0} max={p.duration || 0} step={1 / FPS} value={Math.min(p.time, p.duration || 0)}
           aria-label="Konum" disabled={!src} onChange={(e) => { p.pause(); p.seek(Number(e.target.value)); }} />
-        <span className="keys faint tiny"><kbd>Boşluk</kbd> <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd><kbd>↓</kbd></span>
       </div>
     </section>
   );
@@ -302,7 +286,8 @@ const Tile = memo(function Tile({ v, prev, selected, picked, onPick, sceneId, on
   const t = tileSpec(v, prev);
   const badge = resolutionBadge(v);
   const cls = ["tile", t.state === "passed" ? "" : t.state, selected ? "selected" : "", picked ? "compare-pick" : ""].filter(Boolean).join(" ");
-  const label = t.label + (badge ? ` · ${badge.long}` : "") + (picked ? " · karşılaştırmada" : "") + (usable(v) ? " · zaman çizelgesine sürükleyerek filme koy" : "");
+  const mark = reviewMark(v.claude);
+  const label = t.label + (badge ? ` · ${badge.long}` : "") + (mark ? ` · ${mark.title}` : "") + (picked ? " · karşılaştırmada" : "") + (usable(v) ? " · zaman çizelgesine sürükleyerek filme koy" : "");
   const drag = (e: DragEvent<HTMLButtonElement>) => {
     e.dataTransfer.setData("text/x-hg-variation", JSON.stringify({ scene: sceneId, variation: v.id }));
     e.dataTransfer.effectAllowed = "move";
@@ -320,6 +305,7 @@ const Tile = memo(function Tile({ v, prev, selected, picked, onPick, sceneId, on
         {badge ? <span className="res" aria-hidden="true">{badge.short}</span> : null}
         {picked ? <span className="cmp">K</span> : null}
         {v.rank ? <span className="rank">{v.rank === 1 ? "filmde" : v.rank}</span> : null}
+        {mark ? <i className={`cl ${mark.tone}`} aria-hidden="true" /> : null}
       </button>
     </>
   );
@@ -339,6 +325,7 @@ function TakePop({ v, prev, top, left }: { v: Variation; prev?: Variation; top: 
         {!t.label.includes(t.fate) && <span className="dim">{t.fate}</span>}
         <span className="mono tiny dim">{v.score != null ? `skor ${v.score.toFixed(3)}` : "skor yok"}{badge ? ` · ${badge.long}` : v.resolution ? ` · ${v.resolution}` : ""}{v.seed != null ? ` · seed ${v.seed}` : ""}</span>
         {v.anomalies?.length ? <span className="warn tiny">{v.anomalies.join(", ")}</span> : null}
+        {v.claude?.status === "done" && <span className="tiny">{v.claude.summary}</span>}
       </div>
     </div>
   );
@@ -355,7 +342,8 @@ function usePromote(sc: Scene) {
   }, "inspector"), [act, note, setVar, sc.id]);
 }
 
-function Takes({ onPick }: { onPick: () => void }) {
+/** onSeek(saniye, fresh): klibin o anını göster; fresh: izleyicideki video değişiyor. */
+function Takes({ onPick, onSeek }: { onPick: () => void; onSeek: (t: number, fresh: boolean) => void }) {
   const { scene: sc, varId, setVar, compareRaw, setCompare, openCompare, admin, busy } = usePanel();
   const [showAll, setShowAll] = useState(false);
   const [hover, setHover] = useState<{ v: Variation; top: number; left: number } | null>(null);
@@ -377,216 +365,122 @@ function Takes({ onPick }: { onPick: () => void }) {
   const chosen = varId ? sc.variations.find((v) => v.id === varId) : undefined;
   const hidden = admin || showAll ? [] : sc.variations.filter((v) => !playable(v) && !["queued", "running", "generated"].includes(v.status));
   const shown = hidden.length ? sc.variations.filter((v) => !hidden.includes(v)) : sc.variations;
+  const openAll = !admin && showAll && hidden.length === 0 && sc.variations.some((v) => !playable(v));      // elenenler açık
+  const judged = chosen ?? winner ?? sc.variations.find(playable);      // yorumu görünen aday
+  const showAt = (t: number) => {
+    const fresh = Boolean(judged) && (varId ? varId !== judged!.id : judged!.rank !== 1);
+    if (fresh) setVar(judged!.id);
+    onSeek(t, fresh);
+  };
   return (
     <>
       <div className="takes-bar">
         <span className="faint tiny mono">{sc.scene_code} · {winner ? `${sc.variations.filter(playable).length} izlenebilir` : `${probe} test + ${sc.variations.length - probe} tam`}</span>
-        {chosen ? (
+        {chosen && (
           chosen.rank === 1 ? <span className="tag ok">Filmde bu oynuyor</span>
-            : usable(chosen) ? <button className="btn primary" type="button" disabled={busy} onClick={() => promote(chosen)}
+            : usable(chosen) ? <button className="btn primary" type="button" disabled={busy || sc.upscaling} onClick={() => promote(chosen)}
               title="Bu adayı çekimin filmdeki klibi yapar; görüntü motoru çağrılmaz, yalnızca ses ve montaj yeniden çalışır">Filmde kullan</button>
               : <span className="faint tiny">{playable(chosen) ? "Filme konamaz: kapıdan geçmedi, karar değiştirilemez." : "İzlenebilir videosu yok."}</span>
-        ) : <span className="faint tiny">Aynı çekimin klipleri. Tıkla: izle. Beğenirsen <b>Filmde kullan</b> ya da zaman çizelgesine sürükle.</span>}
-      </div>
-      <div className="strip" aria-label={`${sc.scene_code} adayları`}>
-        {shown.length
-          ? shown.map((v, i) => <Tile key={v.id} v={v} prev={shown[i - 1]} selected={varId === v.id} picked={picked.includes(v.id)} onPick={pick} sceneId={sc.id} onHover={onHover} />)
-          : <span className="faint">Henüz klip yok</span>}
-      </div>
-      {hover && <TakePop v={hover.v} prev={sc.variations[sc.variations.indexOf(hover.v) - 1]} top={hover.top} left={hover.left} />}
-      <div className="takes-foot">
-        {hidden.length > 0 && <button className="btn ghost" type="button" onClick={() => setShowAll(true)}>{hidden.length} elenen adayı göster</button>}
-        {!admin && showAll && hidden.length === 0 && sc.variations.some((v) => !playable(v)) && <button className="btn ghost" type="button" onClick={() => setShowAll(false)}>Elenenleri gizle</button>}
-        {picked.length >= 2 && <button className="btn" type="button" onClick={() => openCompare(sc.id, picked)}>Seçilen {picked.length} klibi karşılaştır</button>}
+        )}
         <span className="legend adv" aria-label="Aday göstergeleri">
           <span><i className="refined" />havuzda</span><span><i className="rejected" />elendi</span>
           <span><i className="retired" />havuz dışı</span><span><i className="working" />üretiliyor</span>
           <span><kbd>Shift</kbd>+tık: karşılaştır</span>
         </span>
       </div>
-    </>
-  );
-}
-
-/* ---------- zaman çizelgesi ---------- */
-
-function Timeline({ lay, pos, onRuler, onClip, filmLabel }: {
-  lay: Layout; pos: number | null; onRuler: (sec: number) => void; onClip: (sc: Scene) => void; filmLabel: string;
-}) {
-  const { ov, scene, projectId, busy, act, note, setAssembling, setVar } = usePanel();
-  const scroller = useRef<HTMLDivElement>(null);
-  const [openMenu, menu] = useShotMenu();
-  const [dropOn, setDropOn] = useState<string | null>(null);
-  const readDrag = (e: DragEvent) => { try { return JSON.parse(e.dataTransfer.getData("text/x-hg-variation") || "null") as { scene: string; variation: string } | null; } catch { return null; } };
-  const drop = (sc: Scene, e: DragEvent) => {
-    e.preventDefault(); setDropOn(null);
-    const d = readDrag(e);
-    if (!d) return;
-    if (d.scene !== sc.id) { note("inspector", `Aday yalnızca kendi çekiminin (${ov?.scenes.find((x) => x.id === d.scene)?.scene_code ?? "?"}) üstüne bırakılabilir.`, "err"); return; }
-    const v = sc.variations.find((x) => x.id === d.variation);
-    if (!v) return;
-    void act(async () => {
-      const r = await api.post<PromoteResult>(`/scenes/${sc.id}/promote/${v.id}${v.rank ? "" : "?override=true"}`);
-      setVar(null);
-      const x = promoteText(r, v.rank ? "" : "Kapının kararı geçersiz kılındı. ");
-      note("inspector", x.text, x.kind);
-    }, "inspector");
-  };
-  const [width, setWidth] = useState(800);
-  const [zoom, setZoom] = useState(1);
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    setWidth(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
-  const pps = Math.max(4, ((width - 24) / Math.max(1, lay.duration)) * zoom);        // saniye başına piksel
-  const total = Math.max(width, lay.duration * pps + 24);
-  const step = rulerStep(pps);
-  const ticks = useMemo(() => {
-    const out: number[] = [];
-    for (let t = 0; t <= lay.duration + 0.001; t += step) out.push(Number(t.toFixed(3)));
-    return out;
-  }, [lay.duration, step]);
-  const x = (t: number) => t * pps;
-  useEffect(() => {                                       // oynatma kafası görünür alanda kalsın
-    const el = scroller.current;
-    if (!el || pos == null) return;
-    const px = x(pos);
-    if (px < el.scrollLeft || px > el.scrollLeft + el.clientWidth - 40) el.scrollLeft = Math.max(0, px - 60);
-  }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!ov) return null;
-  const jumps = new Set((ov.project.continuity?.pairs ?? []).filter((p) => p.jump).map((p) => p.to));
-  const done = ov.scenes.filter((s) => s.status === "done" && s.in_cut !== false).length;
-  const assemble = () => act(async () => {
-    await api.post(`/projects/${projectId}/assemble`);
-    setAssembling({ before: ov.timeline?.url ?? null, at: Date.now() });
-    note("inspector", "Film birleştirmeye alındı.", "ok");
-  }, "inspector");
-  // Cetvel: tıkla ya da basılı tutup sürükle (kafa izler); metin seçimi oluşmaz.
-  const rulerAt = (el: HTMLElement, clientX: number) => {
-    const r = el.getBoundingClientRect();
-    onRuler(Math.max(0, Math.min(lay.duration, (clientX - r.left) / pps)));
-  };
-  const rulerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    rulerAt(e.currentTarget, e.clientX);
-  };
-  const rulerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.buttons & 1) rulerAt(e.currentTarget, e.clientX);
-  };
-  const hasFx = lay.effects.length > 0;
-  const marks = (ov.client?.notes ?? []).map((n) => ({ n, t: noteAt(n, lay.shots) })).filter((m): m is { n: typeof m.n; t: number } => m.t != null);
-  const qcs = qcMarks(ov.delivery, ov.timeline?.cut?.clips ?? [], lay.shots);
-  return (
-    <section className="pnl tl" aria-label="Zaman çizelgesi" data-tour="timeline">
-      <header className="pnl-h">
-        <h2>Zaman çizelgesi</h2>
-        <span className="meta" title="Her çekim filmde kullanılan klibiyle, süresi kadar yer tutar. Bir adayı çekimin üstüne sürükleyerek filmdeki klibi değiştirebilirsin.">{ov.sequences.length} sekans · {ov.scenes.length} çekim · {filmLabel}</span>
-        <span className="grow" />
-        <div className="tl-tools">
-          <span className="tc" title="Oynatma kafası">{timecode(pos ?? 0)}</span>
-          <label className="check" title="Yakınlaştır">Ölçek
-            <input type="range" min={1} max={8} step={0.25} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zaman çizelgesi ölçeği" />
-          </label>
-          <button className="btn ghost" type="button" onClick={() => setZoom(1)}>Sığdır</button>
-          <button className="btn" type="button" disabled={!done || busy} onClick={assemble}>Tamamlanan {done} sahneyi birleştir</button>
-        </div>
-      </header>
-      <div className="tl-grid">
-        <div className="tl-heads" aria-hidden="true">
-          <div className="h-ruler" />
-          <div className="h-seq"><b>SQ</b>Sekans</div>
-          <div className="h-vid" title="Her çekimin filmde kullanılan klibi"><b>V1</b>Görüntü</div>
-          <div className="h-aud"><b>A1</b>Diyalog</div>
-          <div className="h-aud"><b>A2</b>Müzik</div>
-          {hasFx && <div className="h-aud"><b>A3</b>Efekt</div>}
-          {marks.length > 0 && <div className="h-aud" title="Müşteri notları: ilgili çekimin üstünde"><b>MN</b>Müşteri</div>}
-          {qcs.length > 0 && <div className="h-aud" title="QC raporunda kalan kontroller (final film)"><b>QC</b>Kontrol</div>}
-        </div>
-        <div className="tl-scroll" ref={scroller}>
-          <div className="tl-canvas" style={{ width: total }}>
-            <div className="ruler" onPointerDown={rulerDown} onPointerMove={rulerMove} title="Tıkla ya da sürükle: oynatma kafasını taşı">
-              {ticks.map((t) => <span key={t} style={{ left: x(t) }}>{timecode(t).slice(3, 8)}</span>)}
-            </div>
-            <div className="trk seq">
-              {lay.bands.map((b) => <span key={b.id} className="band" style={{ left: x(b.start), width: Math.max(2, x(b.end - b.start) - 2) }} title={`${b.code} · ${b.title}`}>{b.code} · {b.title}</span>)}
-            </div>
-            <div className="trk vid">
-              {lay.shots.map(({ scene: sc, start, end }) => {
-                const th = posterOf(sc);
-                const cls = ["clip", "vid", sc.status === "blocked" ? "blocked" : "", WORKING.has(sc.status) ? "work" : "", jumps.has(sc.scene_code) ? "jump" : "", sc.generation ? "mixed" : "", sc.in_cut === false ? "out" : "", dropOn === sc.id ? "drop" : ""].filter(Boolean).join(" ");
-                const extra = [sc.generation ? "karma üretim" : "", sc.split?.warning ?? ""].filter(Boolean).join(" · ");
-                return (
-                  <button key={sc.id} type="button" className={cls} aria-current={scene?.id === sc.id}
-                    style={{ left: x(start), width: Math.max(4, x(end - start) - 2), ["--clip" as string]: EMOTION_COLOR[sc.emotion] || "#6b6f78" }}
-                    title={`${sc.scene_code} · ${sc.description ?? ""}${sc.in_cut === false ? " · filmde yok" : ""}${extra ? ` · ${extra}` : ""}`} aria-label={`${sc.scene_code} çekimine git${sc.generation ? " (karma üretim)" : ""}`} onClick={() => onClip(sc)} onContextMenu={(e) => openMenu(e, sc)}
-                    onDragOver={(e) => { if (e.dataTransfer.types.includes("text/x-hg-variation")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropOn !== sc.id) setDropOn(sc.id); } }}
-                    onDragLeave={() => { if (dropOn === sc.id) setDropOn(null); }} onDrop={(e) => drop(sc, e)}>
-                    {th && <img src={th} alt="" loading="lazy" />}
-                    <span className="lbl"><b>{sc.scene_code}</b><span>{sc.description}</span></span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="trk aud">
-              {lay.dialogue.map((c) => <span key={c.id} className="clip dlg" style={{ left: x(c.start), width: Math.max(3, x(c.end - c.start) - 1) }} title={c.title}>{c.label}</span>)}
-            </div>
-            <div className="trk aud">
-              {lay.music.map((c) => <span key={c.id} className="clip mus" style={{ left: x(c.start), width: Math.max(3, x(c.end - c.start) - 1) }} title={c.title}>{c.label}</span>)}
-            </div>
-            {hasFx && (
-              <div className="trk aud">
-                {lay.effects.map((c) => <span key={c.id} className="clip sfx" style={{ left: x(c.start), width: Math.max(3, x(c.end - c.start) - 1) }} title={c.title}>{c.label}</span>)}
-              </div>
-            )}
-            {marks.length > 0 && (
-              <div className="trk aud notes">
-                {marks.map(({ n, t }) => (
-                  <button key={n.id} type="button" className={`cmark${n.resolved ? " done" : ""}`} style={{ left: x(t) }}
-                    title={`${n.label ?? ""} ${n.scene_code ?? ""} · ${n.text}${n.resolved ? " (çözüldü)" : ""}`} aria-label={`Müşteri notu: ${n.text}`}
-                    onClick={() => onRuler(t)} />
-                ))}
-              </div>
-            )}
-            {qcs.length > 0 && (
-              <div className="trk aud notes">
-                {qcs.map((q) => (
-                  <button key={q.key} type="button" className="cmark qc" style={{ left: x(q.t) }} title={`QC · ${q.name}: ${q.detail} (${q.tc})`}
-                    aria-label={`QC sorunu: ${q.name}`} onClick={() => onRuler(q.t)} />
-                ))}
-              </div>
-            )}
-            {pos != null && <div className="playhead" style={{ left: x(pos) }} />}
-          </div>
-        </div>
+      <div className="strip" aria-label={`${sc.scene_code} adayları`}>
+        {shown.length
+          ? shown.map((v, i) => <Tile key={v.id} v={v} prev={shown[i - 1]} selected={varId === v.id} picked={picked.includes(v.id)} onPick={pick} sceneId={sc.id} onHover={onHover} />)
+          : <span className="faint">Henüz klip yok</span>}
       </div>
-      {menu}
-    </section>
+      {judged && <ClipReview key={judged.id} sc={sc} v={judged} onSeek={showAt} />}
+      {hover && <TakePop v={hover.v} prev={sc.variations[sc.variations.indexOf(hover.v) - 1]} top={hover.top} left={hover.left} />}
+      {(hidden.length > 0 || openAll || picked.length >= 2) && (
+        <div className="takes-foot">
+          {hidden.length > 0 && <button className="btn ghost" type="button" onClick={() => setShowAll(true)}>{hidden.length} elenen adayı göster</button>}
+          {openAll && <button className="btn ghost" type="button" onClick={() => setShowAll(false)}>Elenenleri gizle</button>}
+          {picked.length >= 2 && <button className="btn" type="button" onClick={() => openCompare(sc.id, picked)}>Seçilen {picked.length} klibi karşılaştır</button>}
+        </div>
+      )}
+    </>
   );
 }
 
 /* ---------- sayfa ---------- */
 
+/** Çekim klibinin t anı zaman çizelgesinde nereye düşer (kırpma ve hız düşülür). */
+function shotPos(s: ShotClip, t: number): number {
+  const w = shotWindow(s.scene);
+  return Math.min(s.end, Math.max(s.start, s.start + (t - w.from) / w.speed));
+}
+
+/** İzleyicinin üst iz katmanı: anında çizilen klipler ve seçili klibin kutusu. clean: filmin üst izsiz görüntüsü (yalnızca film
+    modunda); film günceldeyken klipler zaten içindedir, yalnızca sürüklerken temiz karenin üstüne çizilir. */
+function UpperLanes({ screen, pos, lay, lanes, film, player, clean, live, clock }: {
+  screen: RefObject<HTMLDivElement | null>; pos: number | null; lay: Layout; lanes: Layout; film: Film | null; player: Player; clean: string | null; live: boolean;
+  clock: (t: number) => number;
+}) {
+  const ed = useEditing();
+  const [moved, setMoved] = useState<Moved | null>(null);
+  const hidden = (ed.lanesCfg.hidden ?? []).join(",");
+  const items = useMemo(() => liveOverlays(lanes, film, ed.overlays, new Set(hidden.split(","))), [lanes, film, ed.overlays, hidden]);
+  const editing = ed.sel.length === 1 && ed.sel[0].kind === "overlay" ? ed.sel[0].id : null;
+  const ready = player.loaded === (live ? clean : film?.url);              // izleyicideki videonun doğru karesi ekranda
+  const [under, setUnder] = useState<string | null>(null);              // katmanın en son üstüne çizildiği video
+  useEffect(() => { if (live && clean) setUnder(clean); }, [live, clean]);
+  const drawn = under != null && player.loaded === under && under !== film?.url;      // yeni filmin karesi gelene dek katman kalır
+  return (
+    <>
+      {clean && clean !== LIVE && editing && clean !== film?.url && <CleanFrame src={clean} film={player.ref} ready={ready} show={moved != null || !ready} />}
+      {clean && (live || drawn || editing) && <LiveOverlays ready={ready} show={live || drawn || moved != null} screen={screen} film={player.ref} items={items} clock={clock} moved={moved} editing={editing} />}
+      <ViewerGuide screen={screen} pos={pos} lay={lay} picture={!clean} moved={moved} setMoved={setMoved} />
+    </>
+  );
+}
+
 export function EditPage() {
-  const { ov, scene, selectScene, varId, filmKind, assembling, setAssembling, act, note } = usePanel();
+  return <EditProvider><EditWorkspace /></EditProvider>;
+}
+
+function EditWorkspace() {
+  const { ov, scene, selectScene, varId, filmKind, act, note } = usePanel();
+  const ed = useEditing();
+  const filmLine = useFilmLine();
   const [mode, setMode] = useState<Mode>("shot");
   const [inspOpen, setInspOpen] = useState(() => readFlag(INSP_KEY));
   const toggleInsp = (on: boolean) => { writeFlag(INSP_KEY, on); setInspOpen(on); };
   const player = usePlayer();
   const lay = useMemo(() => layout(ov?.scenes ?? [], ov?.sequences ?? []), [ov?.scenes, ov?.sequences]);
-  const film = (filmKind === "draft" ? ov?.draft_timeline : ov?.timeline) ?? null;
+  const made = (filmKind === "draft" ? ov?.draft_timeline : ov?.timeline) ?? null;
+  // Film kurgudan eskiyse (ya da henüz yoksa) beklenmez: izleyici çekimlerin kliplerini zaman çizelgesindeki son hâliyle oynatır.
+  const now = useMemo(() => liveCut(ov?.scenes ?? [], ov?.sequences ?? [], filmKind), [ov?.scenes, ov?.sequences, filmKind]);
+  const stale = Boolean(now) && (filmLine != null || !made);
+  const film = stale ? now!.film : made;
   const cut = film?.cut?.clips ?? [];
   const filmMode = mode === "film" && Boolean(film);
   const media = scene ? pickMedia(scene, varId) : null;
   const shot = scene ? lay.shots.find((s) => s.scene.id === scene.id) : undefined;
 
-  const waiting = Boolean(assembling && !(ov?.timeline && ov.timeline.url !== assembling.before) && Date.now() - assembling.at < 90000);
-  useEffect(() => { if (assembling && !waiting) setAssembling(null); }, [assembling, waiting, setAssembling]);
+  // Sesler, yazılar ve diğer üst iz klipleri de son hâlleriyle.
+  const live = filmMode && stale;
+  const lanes = stale ? now!.lay : lay;
+  const muted = (ed.lanesCfg.muted ?? []).join(",");
+  const plan = useMemo(() => livePlan(lanes, film, new Set(muted.split(","))), [lanes, film, muted]);
+  useLiveMix(player.ref, player.playing, live && !player.mute, plan);
+
+  // Her kurgu değişikliğinde film arka planda yenilenir ve video değişir: izlenen kare yerinde kalır, oynuyorsa sürer.
+  const clean = filmMode ? cleanUrl(film) : null;
+  const filmUrl = filmMode ? (live && clean) || film!.url : null;
+  const shownFilm = useRef<{ url: string | null; time: number; cut: CutClip[]; playing: boolean }>({ url: null, time: 0, cut: [], playing: false });
+  // Çizim sırasında (efektte değil): canlı görünüm (LiveView) kendi efektinde, üstteki efektlerden ÖNCE açılır ve
+  // konumunu o an okur; aktarım efektte kalsaydı kurguda her taşımadan sonra film başa dönerdi.
+  const carried = useRef(filmUrl);
+  if (carried.current !== filmUrl) {
+    const was = shownFilm.current;
+    if (filmUrl && was.url && was.url !== filmUrl) player.carry(sameFrame(was.time, was.cut, cut), was.playing);
+    carried.current = filmUrl;
+  }
+  useEffect(() => { shownFilm.current = { url: filmUrl, time: player.time, cut, playing: player.playing }; });
 
   // Film oynarken oynatma kafasının üstündeki çekim denetçide seçili kalır.
   const filmPos = filmMode ? filmToTimeline(player.time, cut, lay.shots) : null;
@@ -595,7 +489,7 @@ export function EditPage() {
     if (filmShot && filmShot.scene.id !== scene?.id) selectScene(filmShot.scene.id);
   }, [filmShot?.scene.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pos = filmMode ? filmPos : shot ? Math.min(shot.end, shot.start + player.time) : null;
+  const pos = filmMode ? filmPos : shot ? shotPos(shot, player.time) : null;
 
   const goTo = useCallback((sec: number) => {
     const f = film ? timelineToFilm(sec, cut, lay.shots) : null;
@@ -607,9 +501,43 @@ export function EditPage() {
     const s = lay.shots.find((y) => sec >= y.start && sec < y.end) ?? lay.shots[lay.shots.length - 1];
     if (!s) return;
     setMode("shot");
-    if (s.scene.id !== scene?.id) { player.pending.current = sec - s.start; selectScene(s.scene.id); }
-    else player.seek(sec - s.start);
+    const w = shotWindow(s.scene), t = w.from + (sec - s.start) * w.speed;
+    if (s.scene.id !== scene?.id) { player.pending.current = t; selectScene(s.scene.id); }
+    else player.seek(t);
   }, [film, cut, lay.shots, mode, player, scene?.id, selectScene]);
+
+  /** Filmi zaman çizelgesinin bu anından oynatır (ör. yeni geçişi izlemek için). */
+  const watch = useCallback((sec: number) => {
+    const f = film ? timelineToFilm(sec, cut, lay.shots) : null;
+    if (f == null) return;
+    if (mode !== "film") { player.carry(f, true); setMode("film"); }
+    else { player.seek(f); player.play(); }
+  }, [film, cut, lay.shots, mode, player]);
+
+  // Geçiş seçilince izleyici onu kendiliğinden oynatır: kesmeden biraz önce başlar, geçiş bitince durur.
+  const [show, setShow] = useState<{ id: string; type: string | null } | null>(null);
+  const until = useRef<{ from: number; to: number; in: boolean } | null>(null);
+  useEffect(() => {
+    const s = show && lay.shots.find((x) => x.scene.id === show.id);
+    if (!s || (s.scene.edit?.transition?.type ?? null) !== show.type) return;      // yeni kurgu daha gelmedi
+    setShow(null);
+    watch(Math.max(0, s.start - 1));
+    until.current = { from: s.start - 1.5, to: s.start + (s.trans?.duration ?? 0) + 1, in: false };
+  }, [show, lay.shots, watch]);
+  useEffect(() => {
+    const u = until.current;
+    if (!u || pos == null || !player.playing) return;
+    const inside = pos >= u.from && pos <= u.to;
+    if (inside) u.in = true;
+    else if (u.in) { until.current = null; if (pos > u.to && pos < u.to + 0.5) player.pause(); }       // daha uzaktaysa yönetmen başka yere gitti
+  }, [pos, player]);
+
+  /** Seçili çekimin klibinden bir an (yorumdaki bulgu): video değişiyorsa yüklenince, değişmiyorsa hemen. */
+  const showAt = useCallback((t: number, fresh: boolean) => {
+    if (fresh || mode === "film") player.carry(t, false);
+    else { player.pause(); player.seek(t); }
+    setMode("shot");
+  }, [mode, player]);
 
   const onClip = useCallback((sc: Scene) => {
     const s = lay.shots.find((y) => y.scene.id === sc.id);
@@ -625,7 +553,7 @@ export function EditPage() {
     const onKey = (e: KeyboardEvent) => {
       if (!shortcutTarget(e) || e.shiftKey) return;
       const { player: p, scene: sc, lay: l, onClip: clip, act: run, note: say } = keys.current;
-      const onButton = (e.target as HTMLElement).closest("button, a, [role=tab]");
+      const onButton = (e.target as HTMLElement | null)?.closest?.("button, a, [role=tab]");
       if ((e.key === " " && !onButton) || e.key === "k" || e.key === "K") { e.preventDefault(); p.toggle(); }
       else if (e.key === "j" || e.key === "J") p.step(-1);
       else if (e.key === "l" || e.key === "L") p.step(1);
@@ -643,23 +571,40 @@ export function EditPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Zaman çizelgesi dışına bırakılan dosyayı tarayıcı açmasın (panel kapanırdı); nereye bırakılacağı söylenir.
+  useEffect(() => {
+    const files = (e: globalThis.DragEvent) => Boolean(e.dataTransfer?.types.includes("Files"));
+    const over = (e: globalThis.DragEvent) => { if (files(e)) e.preventDefault(); };
+    const drop = (e: globalThis.DragEvent) => {
+      if (!files(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      note(TL_NOTE, "Dosyayı zaman çizelgesindeki bir ize bırakın: video ve görsel V1'e, ses A1, A2 ya da A3'e.", "err");
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => { window.removeEventListener("dragover", over); window.removeEventListener("drop", drop); };
+  }, [note]);
+
   if (!ov) return null;
-  const src = filmMode ? film!.url : media?.src ?? null;
+  const src = filmUrl ?? media?.src ?? null;
   const label = filmMode ? (filmKind === "draft" ? "Kaba kurgu" : "Film") + (filmShot ? ` · ${filmShot.scene.scene_code}` : "")
     : scene ? `${scene.scene_code} · ${media?.label ?? "video yok"}` : "";
-  const filmLabel = waiting ? "film birleştiriliyor…" : ov.timeline ? `film ${timecode(ov.timeline.cut?.clips?.at(-1)?.out_s ?? 0)}` : "film yok";
+  const right = !filmMode ? (scene ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : "")
+    : live ? "canlı önizleme" : "";
   return (
-    <div className={`page edit${inspOpen ? "" : " insp-closed"}`}>
-      <ShotBin onPick={() => setMode("shot")} />
+    <div className={`page edit${inspOpen || ed.sel.length === 1 ? "" : " insp-closed"}`}>
+      <ShotBin onPick={() => setMode("shot")} onSeek={showAt} />
       <Viewer mode={filmMode ? "film" : "shot"} setMode={setMode} player={player} src={src} poster={filmMode ? null : media?.poster ?? null}
-        label={label} right={scene && !filmMode ? `${Number(scene.duration_s).toFixed(1)} sn · ${FPS} kare/sn` : ""} />
-      {inspOpen ? <Inspector className="insp" onClose={() => toggleInsp(false)} />
+        label={label} right={right} silent={live} live={now}
+        guide={(screen) => <UpperLanes screen={screen} pos={pos} lay={lay} lanes={lanes} film={film} player={player} clean={clean} live={live} clock={plan.clock} />} />
+      {ed.sel.length === 1 ? <ClipPanel key={`${ed.sel[0].kind}:${ed.sel[0].id}`} refItem={ed.sel[0]} lay={lay} pos={pos} />
+        : inspOpen ? <Inspector className="insp" onClose={() => toggleInsp(false)} />
         : <aside className="insp-rail" aria-label="Denetçi kapalı">
           <button type="button" className="btn ghost" onClick={() => toggleInsp(true)} data-tour="inspector-open" title="Denetçiyi aç: seçili çekimin ayrıntıları, ses ve üretim ayarları">
             <Icon.chevron />Denetçi{scene?.status === "blocked" || scene?.status === "plan_review" ? <span className="tag warn">!</span> : null}
           </button>
         </aside>}
-      <Timeline lay={lay} pos={pos} onRuler={goTo} onClip={onClip} filmLabel={filmLabel} />
+      <Timeline lay={lay} pos={pos} onRuler={goTo} onClip={onClip} onWatch={watch} onTransition={(id, type) => setShow({ id, type })} />
     </div>
   );
 }

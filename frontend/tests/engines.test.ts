@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioValue, defaultResolution, engineChoices, engineShort, isFal, modeValue, parseDuration, resolutionValue, resolutionsFor } from "@/lib/engines";
+import { audioValue, defaultResolution, engineChoices, engineShort, frameOnly, isFal, modeValue, parseDuration, platformOf, resolutionValue, resolutionsFor } from "@/lib/engines";
 import { ENGINE_CHOICES, ENGINE_TR } from "@/lib/i18n";
 import { usdTr } from "@/lib/text";
 import type { VideoMeta } from "@/lib/types";
@@ -7,31 +7,42 @@ import type { VideoMeta } from "@/lib/types";
 const video: VideoMeta = {
   draft_engine: "h3max", final_engine: "seedance25",
   engines: [
-    { id: "h3max", label: "MiniMax H3 Max (fal.ai)", disabled: false },
-    { id: "seedance25", label: "Seedance 2.5 (fal.ai)", disabled: false },
-    { id: "seedance", label: "Seedance 2.0 fast (fal.ai)", disabled: false },
-    { id: "h3", label: "MiniMax H3 (RunPod)", disabled: true },
+    { id: "h3max", label: "MiniMax H3 Max (fal.ai)" },
+    { id: "seedance25", label: "Seedance 2.5 (fal.ai)" },
+    { id: "seedance", label: "Seedance 2.0 fast (fal.ai)" },
   ],
   h3max_resolutions: ["480P", "768P", "1080P"], seedance25_resolutions: ["480p", "720p", "1080p"],
   h3max_resolution: "768P", seedance25_resolution: "720p", seedance25_audio: false,
 };
 
 describe("video motorları", () => {
-  it("H3 Max varsayılan; RunPod'daki H3 kapalı ve seçilemez", () => {
-    const c = engineChoices(video);
-    expect(c.map((e) => e.id)).toEqual(["h3max", "seedance25", "seedance", "h3"]);
-    expect(c[3]).toEqual({ id: "h3", label: "MiniMax H3 (RunPod) (kapalı)", disabled: true });
-    expect(c.filter((e) => e.disabled)).toHaveLength(1);
+  it("H3 Max varsayılan; kaldırılan kendi H3'ümüz listede yok", () => {
+    expect(engineChoices(video).map((e) => e.id)).toEqual(["h3max", "seedance25", "seedance"]);
+    expect(ENGINE_CHOICES).not.toContain("h3");
   });
   it("meta yoksa yerel liste; çekimin eski motoru sona eklenir", () => {
     const c = engineChoices(undefined, "fal_wan");
     expect(c.map((e) => e.id)).toEqual([...ENGINE_CHOICES, "fal_wan"]);
     expect(c[0].label).toBe(ENGINE_TR.h3max);
-    expect(engineChoices(video, "h3").map((e) => e.id)).toHaveLength(4);
+    expect(engineChoices(video, "h3").at(-1)).toEqual({ id: "h3", label: "MiniMax H3 (eski)" });
   });
   it("kuru çalıştırma ve yükseltme yalnızca fal motorlarında", () => {
     expect(isFal("h3max") && isFal("seedance25")).toBe(true);
     expect(isFal("h3") || isFal("seedance") || isFal(null)).toBe(false);
+  });
+  it("Kling 4.0 seçilebilir, Higgsfield'da çalışır ve yalnızca ilk kareden üretir", () => {
+    expect(ENGINE_CHOICES).toContain("kling4");
+    expect(isFal("kling4")).toBe(true);
+    expect([platformOf("kling4"), platformOf("happywan"), platformOf("h3max")]).toEqual(["Higgsfield", "Higgsfield", "fal.ai"]);
+    expect([frameOnly("kling4"), frameOnly("happywan"), frameOnly("h3max")]).toEqual([true, false, false]);
+    expect(resolutionsFor("kling4", video)).toEqual(["720p", "1080p"]);
+    expect(defaultResolution("kling4", video)).toBe("720p");
+  });
+  it("Happy Wan MAGI-2'nin yerinde: seçilebilir, Higgsfield'da, 480p varsayılan", () => {
+    expect(ENGINE_CHOICES).toContain("happywan");
+    expect(ENGINE_CHOICES as readonly string[]).not.toContain("magi2");
+    expect(resolutionsFor("happywan", video)).toEqual(["480p", "720p", "1080p"]);
+    expect(defaultResolution("happywan", video)).toBe("480p");
   });
   it("motorun çözünürlükleri ve Ayarlar'daki varsayılanı", () => {
     expect(resolutionsFor("h3max")).toEqual(["480P", "768P", "1080P"]);
