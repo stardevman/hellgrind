@@ -53,7 +53,9 @@ jobs:
           grep -q '^HG-READY' "$RUNNER_TEMP/hgctl.out"
           curl -fsS http://127.0.0.1:8700/healthz; echo
           curl -fsS -o /dev/null http://127.0.0.1:8700/panel/
-          (cd "$RT/backend" && SMOKE_API=http://127.0.0.1:8700/api "$RT/python/bin/python3" -B -m scripts.smoke)
+          # Duman testi API'nin yanında veritabanına ve depoya da doğrudan bakar: servislerin ortamıyla çalışır.
+          while IFS='=' read -r k v; do export "$k=$v"; done < <("$RT/python/bin/python3" -B "$RT/hgctl.py" env)
+          (cd "$RT/backend" && SMOKE_API=http://127.0.0.1:8700/api DRY_RUN=1 "$RT/python/bin/python3" -B -m scripts.smoke)
           kill -TERM $PID
           wait $PID || true
           tail -3 "$RUNNER_TEMP/hgctl.out"
